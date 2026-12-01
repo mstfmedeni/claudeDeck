@@ -386,7 +386,16 @@ extension LocalAlerts {
         content.sound = .default
         content.userInfo = ["inbox": message.id]
         content.threadIdentifier = "inbox"
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "inbox-\(message.id)", content: content, trigger: nil))
+        // The Mac's push for it may be here already (it went out while this phone counted as
+        // away, then the connection came back): one notification per message, not two.
+        let center = UNUserNotificationCenter.current()
+        let id = message.id
+        let request = UNNotificationRequest(identifier: "inbox-\(id)", content: content, trigger: nil)
+        Task {
+            let delivered = await center.deliveredNotifications()
+            guard !delivered.contains(where: { $0.request.content.userInfo["inbox"] as? String == id }) else { return }
+            try? await center.add(request)
+        }
     }
 }
 
