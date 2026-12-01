@@ -45,12 +45,10 @@ struct InboxHeader: View {
         .controlSize(.small)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background {
-            // ⌘F while the inbox is in front.
-            Button("") { openSearch() }
-                .keyboardShortcut("f", modifiers: .command)
-                .disabled(!findKey)
-                .hidden()
+        // ⌘F (the app's key monitor, while the inbox is in front) asks for the field.
+        .onChange(of: ui.searchFocus) {
+            guard findKey || ui.searching else { return }
+            searchFocused = true
         }
     }
 

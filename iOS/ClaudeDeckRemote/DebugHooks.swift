@@ -120,6 +120,10 @@ final class DebugHooks {
                 // The inbox at that message, as a notification tap opens it.
                 try? FileManager.default.removeItem(at: url)
                 store.openInbox(at: String(file.dropLast(6)))
+            } else if file == "decisionspush.txt" {
+                // Your Decisions, as a decision's notification tap opens it.
+                try? FileManager.default.removeItem(at: url)
+                store.inboxUI.decisionsRequest = InboxShowRequest()
             } else if file == "inboxbeside.txt" {
                 // iPad: "1" the inbox beside the session (Both), "0" not.
                 let on = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == "1"

@@ -135,11 +135,7 @@ struct OwnerInboxView: View {
                     atBottom = bottom
                     if bottom { newBelow = false; markSeen() }
                 }
-                // Rows settle their heights after the first pass (lazy estimates): at the end,
-                // stay at the end, never past it (an empty screen).
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
-                    if atBottom, ui.scrollRequest == nil { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
-                }                .onChange(of: entries.count) { old, new in
+                .onChange(of: entries.count) { old, new in
                     guard new > old else { return }
                     // The owner's own send always shows.
                     if atBottom || entries.last?.isOwner == true {
@@ -160,7 +156,7 @@ struct OwnerInboxView: View {
                     // slept, and a jump to the highlighted entry reads fine.
                     DispatchQueue.main.async {
                         proxy.scrollTo(request.id, anchor: .center)
-                        // Taken (the end-pinning above waits while one is pending).
+                        // Taken: showing the inbox again later starts at its end, not here.
                         if ui.scrollRequest == request { ui.scrollRequest = nil }
                     }
                 }
@@ -719,7 +715,7 @@ struct InboxCodeBlock: View {
                 .padding(5)
             }
         }
-        .alert(run.map { "Run in \($0.target.name)?" } ?? "", isPresented: $confirming) {
+        .alert(run.map { String(localized: "Run in \($0.target.name)?") } ?? "", isPresented: $confirming) {
             if let run {
                 Button("Run It") {
                     _ = model.runInboxCommands(run.lines, in: run.target.session, message: run.target.message)

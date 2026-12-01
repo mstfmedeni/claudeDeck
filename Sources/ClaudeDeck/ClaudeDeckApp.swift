@@ -151,6 +151,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let mods = event.modifierFlags.intersection([.command, .option, .control])
             guard mods == .command else { return event }
             let keys = [event.charactersIgnoringModifiers ?? "", event.characters ?? ""]
+            // ⌘F while the Owner Inbox is in front: its search field (Esc clears it).
+            if keys.contains(where: { $0.lowercased() == "f" }) {
+                let taken = MainActor.assumeIsolated { () -> Bool in
+                    guard let self, let key = NSApp.keyWindow,
+                          (key === self.model.tabs.mainWindow && self.model.inboxUI.mainMode == .inbox)
+                            || key.identifier?.rawValue.hasPrefix("owner-inbox") == true else { return false }
+                    self.model.inboxUI.searching = true
+                    self.model.inboxUI.searchFocus += 1
+                    return true
+                }
+                return taken ? nil : event
+            }
             let step: Double??
             if keys.contains(where: { ["+", "=", "*", "?"].contains($0) }) || event.keyCode == 69 {
                 step = .some(1)

@@ -124,11 +124,6 @@ struct InboxScreen: View {
                     atBottom = bottom
                     if bottom { newBelow = false; bottomEntry = entries.last?.id; markSeen(entries) }
                 }
-                // Rows settle their heights after the first pass (lazy estimates): at the end,
-                // stay at the end, never past it (an empty screen).
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
-                    if atBottom, ui.scrollRequest == nil { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
-                }
                 // The last entry, not the count: older pages come in at the top.
                 .onChange(of: entries.last?.id) { old, new in
                     guard old != nil, new != nil, new != old else { return }
@@ -692,7 +687,7 @@ struct InboxMarkdownPhone: View {
             }
         }
         .textSelection(.enabled)
-        .alert(runTarget.map { "Run in \($0.name)?" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+        .alert(runTarget.map { String(localized: "Run in \($0.name)?") } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
             if let runTarget, let lines = confirming {
                 Button("Run It") {
                     // The same queue as the composer's text, one line per prompt, as the owner.

@@ -346,13 +346,9 @@ struct RootView: View {
             }
         }
         // A decision's notification tap: Your Decisions (in the Sessions tab on the iPhone).
-        .onChange(of: store.inboxUI.decisionsRequest, initial: true) { _, request in
-            guard let request, store.inboxUI.decisionsRequest?.token == request.token,
-                  store.activeScene == nil || store.activeScene == sceneID, store.decisions != nil else { return }
-            store.inboxUI.decisionsRequest = nil
-            if Self.usesTabs { phoneTab = .sessions }
-            selection = MacScreen.decisions
-        }
+        .onChange(of: store.inboxUI.decisionsRequest, initial: true) { showDecisionsIfAsked() }
+        // A tap that launched the app: the decisions come with the first snapshot.
+        .onChange(of: store.decisions != nil) { showDecisionsIfAsked() }
         .onChange(of: store.newWindowRequest) { _, request in
             guard let request, store.newWindowRequest?.token == request.token else { return }
             store.newWindowRequest = nil
@@ -365,6 +361,16 @@ struct RootView: View {
 
 extension RootView {
     enum PhoneTab: Hashable { case sessions, inbox, screen }
+
+    /// A decision's notification tap: Your Decisions (in the Sessions tab on the iPhone), once
+    /// the Mac's decisions are here.
+    func showDecisionsIfAsked() {
+        guard store.inboxUI.decisionsRequest != nil,
+              store.activeScene == nil || store.activeScene == sceneID, store.decisions != nil else { return }
+        store.inboxUI.decisionsRequest = nil
+        if Self.usesTabs { phoneTab = .sessions }
+        selection = MacScreen.decisions
+    }
 
     /// The detail column for a selection (a session, a Mac screen, the inbox, or nothing).
     @ViewBuilder

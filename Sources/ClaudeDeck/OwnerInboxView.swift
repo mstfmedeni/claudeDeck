@@ -68,6 +68,8 @@ final class OwnerInboxUIState {
     var filter = InboxFilter()
     /// The search field shows (⌘F); Esc clears and hides it.
     var searching = false
+    /// Bumped by ⌘F: the search field takes the keyboard.
+    var searchFocus = 0
     /// "" is every project.
     var projectFilter: String {
         get { filter.project }
