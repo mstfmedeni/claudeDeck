@@ -286,9 +286,14 @@ extension AppModel {
         }
     }
 
-    /// Decisions live in the Owner Inbox's conversation: it opens at the oldest one waiting
-    /// (or `id`). The old Decisions tab stays only for a tab restored from before.
+    /// The Decisions tab ("Your Decisions"): pending ones wait there as decisions, answered and
+    /// cancelled ones are its history. The same cards show in the Owner Inbox's conversation and
+    /// either place answers through `answerDecision`. Inbox-only mode gives way to the sessions,
+    /// so the tab is never hidden behind the inbox. `id` is highlighted briefly.
     func showDecisions(_ id: String? = nil) {
-        showOwnerInbox(scrollTo: id ?? decisions.pending.first?.id)
+        if inboxUI.mainMode == .inbox { inboxUI.mainMode = .sessions }
+        tabs.open(.decisions)
+        if let id { inboxUI.decisionFocus = InboxScrollRequest(id: id) }
+        showMainWindow()
     }
 }

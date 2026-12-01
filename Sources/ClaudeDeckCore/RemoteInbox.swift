@@ -28,8 +28,12 @@ public struct RemoteInbox: Codable, Sendable, Equatable {
     public var seenUntil: Date
     /// Timeline entries from sessions newer than `seenUntil` (messages, answers, decisions).
     public var unread: Int
-    /// The Mac's badge: needs-action messages not read yet plus pending decisions.
+    /// Everything waiting on the owner: needs-action messages not read yet plus pending
+    /// decisions (the app icon; an older phone's inbox badge).
     public var badge: Int
+    /// The inbox's own badge: needs-action messages not read yet (decisions have their own
+    /// place). Nil from a Mac before 0.6.40: use `inboxBadge(pendingDecisions:)`.
+    public var openMessages: Int?
     /// Sessions with "Mirror Replies to Owner Inbox" on.
     public var mirrored: [UUID]
     /// Where a new message goes by default (the coordinator project's first Claude session, else
@@ -41,15 +45,22 @@ public struct RemoteInbox: Codable, Sendable, Equatable {
     public var noReply: [String]
 
     public init(page: RemoteInboxPage, seenUntil: Date, unread: Int, badge: Int, mirrored: [UUID] = [],
-                defaultTarget: UUID? = nil, targets: [UUID] = [], noReply: [String] = []) {
+                defaultTarget: UUID? = nil, targets: [UUID] = [], noReply: [String] = [], openMessages: Int? = nil) {
         self.page = page
         self.seenUntil = seenUntil
         self.unread = unread
         self.badge = badge
+        self.openMessages = openMessages
         self.mirrored = mirrored
         self.defaultTarget = defaultTarget
         self.targets = targets
         self.noReply = noReply
+    }
+
+    /// The inbox row's / tab's badge: `openMessages`, or from an older Mac (which counted the
+    /// pending decisions in `badge`) the badge without them. Never below zero.
+    public func inboxBadge(pendingDecisions: Int) -> Int {
+        max(0, openMessages ?? (badge - pendingDecisions))
     }
 
     /// The snapshot's window: at most `limit` messages, the newest by `updatedAt`, plus every

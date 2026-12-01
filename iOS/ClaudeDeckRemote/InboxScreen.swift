@@ -92,6 +92,8 @@ final class PhoneInbox {
     var projectFilter = ""
     var scrollRequest: InboxScrollRequest?
     var showRequest: InboxShowRequest?
+    /// "Show Your Decisions" (a decision's notification tap).
+    var decisionsRequest: InboxShowRequest?
     /// Why the last send didn't go.
     var sendError: String?
     struct PendingSend: Equatable {
@@ -143,6 +145,12 @@ final class PhoneInbox {
 extension RemoteStore {
     /// The inbox, from a Mac that sends it.
     var inbox: RemoteInbox? { snapshot?.supports(RemoteSnapshot.Feature.inbox) == true ? snapshot?.inbox : nil }
+
+    /// The inbox row's / tab's badge: unread needs-action messages (pending decisions have the
+    /// Your Decisions row's badge). The app icon keeps `inbox.badge`, which counts both.
+    var inboxBadge: Int {
+        inbox?.inboxBadge(pendingDecisions: decisions?.filter(\.isPending).count ?? 0) ?? 0
+    }
 
     /// Messages in the snapshot and the older pages, oldest first, whole where fetched.
     var inboxMessages: [InboxMessage] {
@@ -313,6 +321,10 @@ extension RemoteStore {
     /// icon shows the Mac's badge.
     func inboxSnapshotArrived(_ snapshot: RemoteSnapshot) {
         let ui = inboxUI
+        // Answered decisions leave the "sending" state (Your Decisions and the inbox share it),
+        // also from a Mac without the inbox.
+        let pending = Set((snapshot.decisions ?? []).filter(\.isPending).map(\.id))
+        if !ui.decisionSent.isEmpty { ui.decisionSent = ui.decisionSent.filter { pending.contains($0.key) } }
         guard snapshot.supports(RemoteSnapshot.Feature.inbox), let inbox = snapshot.inbox else { return }
         let messages = inbox.page.messages
         let open = messages.filter { $0.isOpen && !$0.read && ($0.kind == .post || $0.kind == .ask) }
@@ -328,9 +340,6 @@ extension RemoteStore {
             ui.lastBadge = inbox.badge
             UNUserNotificationCenter.current().setBadgeCount(inbox.badge)
         }
-        // Answered decisions leave the "sending" state.
-        let pending = Set((snapshot.decisions ?? []).filter(\.isPending).map(\.id))
-        ui.decisionSent = ui.decisionSent.filter { pending.contains($0.key) }
         // A notification's message, now that the Mac is there to ask.
         if let awaiting = ui.awaitingScroll, !ui.loadingFull.contains(awaiting) {
             if inboxMessages.contains(where: { $0.id == awaiting }) {
@@ -800,7 +809,7 @@ struct InboxBubblePhone: View {
                 switch decision.status {
                 case .pending:
                     DecisionCardPhone(decision: decision, sending: store.inboxUI.decisionSent[decision.id]) { answer in
-                        if store.answerDecision(decision.id, answer: answer) { store.inboxUI.decisionSent[decision.id] = answer }
+                        store.answerDecision(decision.id, answer: answer)
                     }
                 case .answered: AnsweredDecisionPhoneRow(decision: decision)
                 case .cancelled: CancelledDecisionPhoneRow(decision: decision)
@@ -910,16 +919,18 @@ struct InboxComposerPhone: View {
 
 /// The session list's row (iPad): the Owner Inbox with what waits on the owner; a tap shows it.
 struct InboxRow: View {
+    @Environment(RemoteStore.self) private var store
     let inbox: RemoteInbox
 
     var body: some View {
+        let badge = store.inboxBadge
         NavigationLink(value: MacScreen.inbox) {
             Label {
                 HStack {
                     Text("Owner Inbox").listFont(.body)
                     Spacer(minLength: 4)
-                    if inbox.badge > 0 {
-                        Text("\(inbox.badge)").listFont(.caption, weight: .bold, monospacedDigit: true)
+                    if badge > 0 {
+                        Text("\(badge)").listFont(.caption, weight: .bold, monospacedDigit: true)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(Color.orange, in: Capsule())
@@ -928,8 +939,8 @@ struct InboxRow: View {
                     }
                 }
             } icon: {
-                Image(systemName: inbox.badge > 0 ? "tray.full" : "tray").symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(inbox.badge > 0 ? Color.orange : Color.secondary)
+                Image(systemName: badge > 0 ? "tray.full" : "tray").symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(badge > 0 ? Color.orange : Color.secondary)
             }
         }
         .tag(MacScreen.inbox)

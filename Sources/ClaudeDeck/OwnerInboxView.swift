@@ -67,6 +67,8 @@ final class OwnerInboxUIState {
     /// "" is every project.
     var projectFilter = ""
     var scrollRequest: InboxScrollRequest?
+    /// The Decisions tab: the decision to scroll to and highlight (a notification's).
+    var decisionFocus: InboxScrollRequest?
     /// Why the last send didn't go (shown above the composer).
     var sendError: String?
 
@@ -130,8 +132,12 @@ extension AppModel {
         inboxUI.lastTarget = target
     }
 
-    /// The sidebar badge: needs-action messages not read yet, and decisions waiting.
-    var inboxBadgeCount: Int { inbox.unreadOpenCount + decisions.pendingCount }
+    /// The Owner Inbox's own badge (sidebar row, Inbox segment): needs-action messages not read
+    /// yet. Pending decisions have the Decisions row's badge.
+    var inboxBadgeCount: Int { inbox.unreadOpenCount }
+    /// Everything waiting on the owner (the phone's app icon, pushes, older phones' inbox
+    /// badge): unread needs-action messages and pending decisions.
+    var ownerWaitingCount: Int { inbox.unreadOpenCount + decisions.pendingCount }
 }
 
 // MARK: The conversation
@@ -635,8 +641,8 @@ struct MainModePicker: View {
     }
 }
 
-/// Above the sidebar's waiting tray: the Owner Inbox with what waits on the owner; a click
-/// shows it. No badge (and no "0") when nothing waits.
+/// Above the sidebar's waiting tray: the Owner Inbox with its unread needs-action messages; a
+/// click shows it. No badge (and no "0") when nothing waits.
 struct OwnerInboxTray: View {
     @Environment(AppModel.self) private var model
 
@@ -661,7 +667,7 @@ struct OwnerInboxTray: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 14)
             .sidebarRowPadding(7)
-            .help("Messages and decisions from your sessions (⌘⇧I)")
+            .help("Messages from your sessions (⌘⇧I)")
         }
         .background(.bar)
     }

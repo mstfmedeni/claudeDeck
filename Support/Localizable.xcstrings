@@ -26143,6 +26143,16 @@
           }
         }
       }
+    },
+    "Messages from your sessions (⌘⇧I)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturumlarından gelen mesajlar (⌘⇧I)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

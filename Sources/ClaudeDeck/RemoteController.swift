@@ -1338,7 +1338,9 @@ final class RemoteController {
         guard !devices.isEmpty else { return }
         let title = decision.project.isEmpty ? String(localized: "Decision needed") : String(localized: "Decision needed — \(decision.project)")
         let payload = APNs.noticePayload(title: title, subtitle: Self.hostName, body: String(decision.question.prefix(300)),
-                                         threadID: "decisions", sound: true)
+                                         threadID: "decisions", sound: true, info: ["decision": decision.id],
+                                         badge: model?.ownerWaitingCount)
+        // A tap opens Your Decisions on a phone that knows `decision` (older ones just open).
         send(payload, to: devices, credentials: credentials, collapseID: decision.id)
     }
 
@@ -1356,7 +1358,7 @@ final class RemoteController {
         let title = message.project.isEmpty ? String(localized: "Owner Inbox") : String(localized: "Owner Inbox — \(message.project)")
         let body = message.body.isEmpty ? message.title : message.title + "\n" + String(message.body.prefix(300))
         let payload = APNs.noticePayload(title: title, subtitle: Self.hostName, body: body, threadID: "inbox", sound: true,
-                                         info: ["inbox": message.id], badge: model?.inboxBadgeCount)
+                                         info: ["inbox": message.id], badge: model?.ownerWaitingCount)
         send(payload, to: devices, credentials: credentials, collapseID: "inbox-\(message.id)")
     }
 

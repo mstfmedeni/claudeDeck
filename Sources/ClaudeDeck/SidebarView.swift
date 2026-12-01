@@ -52,7 +52,12 @@ struct SidebarView: View {
                         .sidebarStyle(scale: textScale, density: density)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                // Decisions are in the Owner Inbox's conversation (with the messages).
+                // Decisions wait in their own place (their cards show in the inbox too).
+                if model.deck.settings.sessionCLIEnabled || model.decisions.pendingCount > 0 {
+                    PendingDecisionsTray()
+                        .sidebarStyle(scale: textScale, density: density)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 if model.deck.settings.sessionCLIEnabled || model.inboxBadgeCount > 0 {
                     OwnerInboxTray()
                         .sidebarStyle(scale: textScale, density: density)
@@ -85,6 +90,7 @@ struct SidebarView: View {
             .animation(.snappy(duration: 0.3), value: waiting.isEmpty)
             .animation(.snappy(duration: 0.3), value: model.pendingAgents.isEmpty)
             .animation(.snappy(duration: 0.3), value: model.inboxBadgeCount == 0)
+            .animation(.snappy(duration: 0.3), value: model.decisions.pendingCount == 0)
             .animation(.snappy(duration: 0.3), value: model.approvals.pendingCount == 0)
             .animation(.snappy(duration: 0.3), value: agentGroups.isEmpty)
         }

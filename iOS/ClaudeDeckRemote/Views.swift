@@ -202,7 +202,7 @@ struct RootView: View {
                             ToolbarItem(placement: .topBarLeading) { SidebarModeMenu(mode: $sidebarMode) }
                             if store.inbox != nil {
                                 ToolbarItem(placement: .topBarLeading) {
-                                    InboxPadModePicker(mode: padModeBinding, badge: store.inbox?.badge ?? 0)
+                                    InboxPadModePicker(mode: padModeBinding, badge: store.inboxBadge)
                                 }
                             }
                         }
@@ -222,11 +222,11 @@ struct RootView: View {
                     let tab = Binding(get: { phoneTab == .inbox && store.inbox == nil ? .sessions : phoneTab }, set: { phoneTab = $0 })
                     TabView(selection: tab) {
                         Tab("Sessions", systemImage: "terminal", value: PhoneTab.sessions) { sessions }
-                        if let inbox = store.inbox {
-                            Tab("Inbox", systemImage: inbox.badge > 0 ? "tray.full" : "tray", value: PhoneTab.inbox) {
+                        if store.inbox != nil {
+                            Tab("Inbox", systemImage: store.inboxBadge > 0 ? "tray.full" : "tray", value: PhoneTab.inbox) {
                                 NavigationStack { InboxScreen() }
                             }
-                            .badge(inbox.badge)
+                            .badge(store.inboxBadge)
                         }
                         Tab("Mac Screen", systemImage: "display", value: PhoneTab.screen) {
                             NavigationStack { ScreenDetailView(back: { phoneTab = .sessions }) }
@@ -344,6 +344,14 @@ struct RootView: View {
             } else if !(inboxBeside && sizeClass == .regular && selection != nil && selection != ScreenTab.id) {
                 selection = MacScreen.inbox
             }
+        }
+        // A decision's notification tap: Your Decisions (in the Sessions tab on the iPhone).
+        .onChange(of: store.inboxUI.decisionsRequest, initial: true) { _, request in
+            guard let request, store.inboxUI.decisionsRequest?.token == request.token,
+                  store.activeScene == nil || store.activeScene == sceneID, store.decisions != nil else { return }
+            store.inboxUI.decisionsRequest = nil
+            if Self.usesTabs { phoneTab = .sessions }
+            selection = MacScreen.decisions
         }
         .onChange(of: store.newWindowRequest) { _, request in
             guard let request, store.newWindowRequest?.token == request.token else { return }

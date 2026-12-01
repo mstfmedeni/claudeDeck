@@ -297,9 +297,10 @@ extension AppModel {
         let entries = InboxTimeline.entries(messages: inbox.messages, decisions: decisions.decisions)
         let claude = deck.sessions.filter { $0.kind == .claude }.map(\.id)
         return RemoteInbox(page: page, seenUntil: inbox.seenUntil, unread: InboxTimeline.unreadCount(entries, seenUntil: inbox.seenUntil),
-                           badge: inboxBadgeCount, mirrored: inbox.mirrored.filter { deck.session($0) != nil }.sorted { $0.uuidString < $1.uuidString },
+                           badge: ownerWaitingCount, mirrored: inbox.mirrored.filter { deck.session($0) != nil }.sorted { $0.uuidString < $1.uuidString },
                            defaultTarget: defaultInboxTarget, targets: claude,
-                           noReply: page.messages.filter { inboxReplyBlocker($0) != nil }.map(\.id))
+                           noReply: page.messages.filter { inboxReplyBlocker($0) != nil }.map(\.id),
+                           openMessages: inboxBadgeCount)
     }
 
     /// A reply from the phone: nil once it went, else why not (the Mac's words).

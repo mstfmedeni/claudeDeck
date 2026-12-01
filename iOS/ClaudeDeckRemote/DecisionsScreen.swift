@@ -19,7 +19,10 @@ extension RemoteStore {
     func answerDecision(_ id: String, answer: String) -> Bool {
         let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard snapshot?.supports(RemoteSnapshot.Feature.decisions) == true, !text.isEmpty else { return false }
-        return send(.answerDecision(id: id, answer: String(text.prefix(Decisions.maxAnswer))))
+        guard send(.answerDecision(id: id, answer: String(text.prefix(Decisions.maxAnswer)))) else { return false }
+        // Shown as sending in both places (Your Decisions and the inbox) until a snapshot has it.
+        inboxUI.decisionSent[id] = text
+        return true
     }
 
     /// Whether the Mac takes `dismissDecision` (removing one without answering).
@@ -28,8 +31,9 @@ extension RemoteStore {
     /// The owner removes a pending decision without answering; the Mac tells the asking session.
     @discardableResult
     func dismissDecision(_ id: String) -> Bool {
-        guard canDismissDecisions else { return false }
-        return send(.dismissDecision(id: id))
+        guard canDismissDecisions, send(.dismissDecision(id: id)) else { return false }
+        inboxUI.decisionSent[id] = nil
+        return true
     }
 
     /// Whether the Mac takes `changeDecisionAnswer` (changing an answer already given).
@@ -76,8 +80,6 @@ struct DecisionsRow: View {
 
 struct DecisionsScreen: View {
     @Environment(RemoteStore.self) private var store
-    /// Answers sent and not yet in a snapshot (shown as sending; a lost one can be sent again).
-    @State private var sent: [String: String] = [:]
 
     var body: some View {
         let all = store.decisions ?? []
@@ -96,13 +98,14 @@ struct DecisionsScreen: View {
                     if !pending.isEmpty {
                         Section {
                             ForEach(pending) { decision in
-                                DecisionCardPhone(decision: decision, sending: sent[decision.id]) { answer in
-                                    if store.answerDecision(decision.id, answer: answer) { sent[decision.id] = answer }
+                                // The same "sending" state as the inbox's card (store.inboxUI).
+                                DecisionCardPhone(decision: decision, sending: store.inboxUI.decisionSent[decision.id]) { answer in
+                                    store.answerDecision(decision.id, answer: answer)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     if store.canDismissDecisions {
                                         Button(role: .destructive) {
-                                            if store.dismissDecision(decision.id) { sent[decision.id] = nil }
+                                            store.dismissDecision(decision.id)
                                         } label: {
                                             Label("Remove", systemImage: "xmark.circle")
                                         }
@@ -133,9 +136,6 @@ struct DecisionsScreen: View {
         }
         .navigationTitle("Your Decisions")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: pending.map(\.id)) { _, ids in
-            sent = sent.filter { ids.contains($0.key) }
-        }
         .disabled(store.connection != .connected)
     }
 }

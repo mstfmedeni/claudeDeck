@@ -29,6 +29,7 @@ struct ClaudeDeckApp: App {
                 OpenSimulatorsButton(model: delegate.model) // Simulators tab, when turned on
                 Button("Dashboard") { delegate.model.showDashboard() }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
+                Button("Your Decisions") { delegate.model.showDecisions() }
                 Button("Owner Inbox") { delegate.model.inboxUI.toggle(); delegate.model.showMainWindow() }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Owner Inbox in a Separate Window") { delegate.model.openInboxWindow?() }

@@ -26,12 +26,14 @@ struct DecisionsView: View {
     @AppStorage(DecisionsTextSize.key, store: .windowState) private var size = DecisionsTextSize.standard
     @State private var showOtherToday = false
     @State private var showCancelled = false
+    @State private var highlighted: String?
 
     var body: some View {
         let pending = model.decisions.pending.reversed() as [OwnerDecision]
         let all = model.decisions.decisions
         let (recent, otherToday) = DecisionSections.answered(all)
         let cancelled = DecisionSections.cancelledToday(all)
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: size) {
                 header(pending: pending.count)
@@ -40,6 +42,13 @@ struct DecisionsView: View {
                 } else {
                     ForEach(pending) { decision in
                         DecisionCard(decision: decision, size: size)
+                            .overlay {
+                                // A notification's decision, highlighted for a moment.
+                                if highlighted == decision.id {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+                                }
+                            }
+                            .id(decision.id)
                             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .move(edge: .top))))
                     }
                 }
@@ -75,6 +84,17 @@ struct DecisionsView: View {
             .frame(maxWidth: 1400)
             .frame(maxWidth: .infinity)
             .animation(.snappy(duration: 0.25), value: pending.map(\.id))
+        }
+        .onChange(of: model.inboxUI.decisionFocus, initial: true) { _, request in
+            guard let request else { return }
+            model.inboxUI.decisionFocus = nil
+            highlighted = request.id
+            DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(request.id, anchor: .center) } }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                if highlighted == request.id { withAnimation { highlighted = nil } }
+            }
+        }
         }
         .background(Color(nsColor: .windowBackgroundColor))
     }

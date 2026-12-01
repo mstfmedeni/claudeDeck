@@ -1043,8 +1043,7 @@ can't ask.
   cancelled with reason `owner dismissed`, and the asking session gets one line through its queue,
   as answers go: `[ClaudeDeck decision d_…] The owner dismissed your question "…" without
   answering. …` (`delivery` as for answers).
-- **Text size:** in the old Decisions tab (only a tab restored from before the Owner Inbox), its
-  − / + in its header, or ⌘+ / ⌘- / ⌘0 while it's in front (11–24 pt, 15 by default; kept).
+- **Text size:** in the Decisions tab, its − / + in its header, or ⌘+ / ⌘- / ⌘0 while it's in front (11–24 pt, 15 by default; kept).
 - **JSON** (`--json`): `id, question, options, recommended, context, project_id, project,
   session_id, session, created_at, status` (`pending`/`answered`/`cancelled`)`, answer, answered_at,
   answered_from` (`mac`/`phone`)`, delivery, cancel_reason, cancelled_at, ancestors` (the asking
@@ -1054,10 +1053,13 @@ can't ask.
   too_many_pending`); exit 4. Kept in Application Support/decisions.json: every pending one and
   the newest 200 answered or cancelled. Asking, answering, cancelling, dismissing, duplicates and
   refusals are in the Activity Log.
-- **Since the Owner Inbox:** pending and recent decisions are bubbles in the
-  [Owner Inbox](#owner-inbox) conversation, answered there with the same cards; **Your
-  Decisions** (the menu item, the sidebar tray, the notification) opens the inbox at the
-  decision.
+- **Two places, one decision:** pending ones wait in **Your Decisions** (the sidebar row with
+  the pending count, the View menu item, the decision's notification, which highlights it), with
+  answered and cancelled ones below as history. The same cards are also in the
+  [Owner Inbox](#owner-inbox) conversation. Answering in either place answers the same decision
+  (the same call), and both update at once. Opening Your Decisions from Inbox-only mode shows the
+  sessions, so the tab is never hidden. On the phone: the **Your Decisions** row (its own badge)
+  and the inbox's cards share one "sending" state; a decision's push opens Your Decisions.
 
 ### Owner Inbox
 
@@ -1128,7 +1130,8 @@ command doesn't check.
   a resizable split with the selected session); **Window › Owner Inbox** (⌥⌘I) opens it in a
   window of its own, sharing the draft and the read state. Settings › General › **Open on**:
   Last Used (default), Sessions or Owner Inbox. The sidebar's **Owner Inbox** row counts unread
-  needs-action messages plus pending decisions (no badge at zero). A needs-action `post` is a
+  needs-action messages, the **Your Decisions** row above it the pending decisions (no badge at
+  zero). A needs-action `post` is a
   notification (unless notifications are off); clicking it opens the inbox at the message.
   Everything up to the time the timeline was last at its end in a visible window counts as read.
 - **On the phone and iPad** (Macs with remote feature `inbox`): the same conversation, decisions
@@ -1143,8 +1146,9 @@ command doesn't check.
   the Mac) and has the mirror switch too. Settings › Owner Inbox › **Open on**: Last Used
   (default), Sessions or Owner Inbox, kept on the device. **Read marks are the Mac's**, shared: the
   phone marks read up to the newest entry it showed at the timeline's end (never past the Mac's
-  clock), and the badge (unread needs-action messages plus pending decisions) is the same number
-  on both. A needs-action `post` or `ask` is pushed to paired phones that aren't connected
+  clock). The Inbox tab and row count unread needs-action messages (`openMessages`; from an
+  older Mac, its badge minus the pending decisions) and Your Decisions the pending decisions; the
+  app icon (`badge`) counts both, as the Mac's pushes do. A needs-action `post` or `ask` is pushed to paired phones that aren't connected
   (whatever the read mark; notifications on), a connected phone shows its own banner unless the
   inbox is on screen; a tap opens the inbox at the message. The snapshot carries the newest 40
   messages and every open one (bodies and answers cut at 3 000 characters, the newest 12 answers,

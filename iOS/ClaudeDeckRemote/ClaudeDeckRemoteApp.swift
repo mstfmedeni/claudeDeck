@@ -97,6 +97,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             await MainActor.run { store.openInbox(at: message) }
             return
         }
+        // A decision a session asked (the Mac's push): Your Decisions, where it waits.
+        if info["decision"] is String {
+            await MainActor.run { store.inboxUI.decisionsRequest = InboxShowRequest() }
+            return
+        }
         guard let raw = info["sessionID"] as? String, let id = UUID(uuidString: raw) else { return }
         let stamp = (info["stamp"] as? String).flatMap(Double.init) ?? (info["stamp"] as? Double)
         let action = response.actionIdentifier
