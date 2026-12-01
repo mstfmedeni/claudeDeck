@@ -276,7 +276,8 @@ token, and the API's token isn't accepted here). Its scopes:
 project (below).
 
 `account list` and `account current` need `list`; `account switch` needs `account`; `inbox`
-needs `decide` (so a terminal a session opened can `notify` but not post to the inbox).
+needs `decide` (a terminal a session opened can't run `inbox`, though its `notify` still lands
+in the inbox).
 
 `start` (project add, new, resume), `server`, `simulators` (sim) and `close` also need their settings (below).
 `status` and `load` are under `list`; `slot` and `heavy` need `slots`.
@@ -1008,8 +1009,8 @@ can't ask.
   phone's list at once; the Mac keeps them in a collapsed "Cancelled" (İptal edilenler) history,
   `decisions` lists them with status `cancelled`. They're never sent to phones (an older phone
   would show an unknown status as waiting).
-- **The owner** sees it in **Your Decisions** (Window menu, and a tray above the sidebar's waiting
-  tray with the count while any wait): question, project, the asking session, the context and the
+- **The owner** sees it as a bubble in the **Owner Inbox** conversation (below; the sidebar's
+  Owner Inbox row counts it while it waits): question, project, the asking session, the context and the
   options with the recommended one first and marked. A click on an option only selects it ("Double-click
   to confirm"); a **double click** answers, so a stray click never does. Words of one's own go with
   the **Send** button (Return doesn't send). The phone shows the same list (remote feature
@@ -1042,8 +1043,8 @@ can't ask.
   cancelled with reason `owner dismissed`, and the asking session gets one line through its queue,
   as answers go: `[ClaudeDeck decision d_…] The owner dismissed your question "…" without
   answering. …` (`delivery` as for answers).
-- **Text size:** the tab's − / + in its header, or ⌘+ / ⌘- / ⌘0 while it's in front (11–24 pt,
-  15 by default; kept).
+- **Text size:** in the old Decisions tab (only a tab restored from before the Owner Inbox), its
+  − / + in its header, or ⌘+ / ⌘- / ⌘0 while it's in front (11–24 pt, 15 by default; kept).
 - **JSON** (`--json`): `id, question, options, recommended, context, project_id, project,
   session_id, session, created_at, status` (`pending`/`answered`/`cancelled`)`, answer, answered_at,
   answered_from` (`mac`/`phone`)`, delivery, cancel_reason, cancelled_at, ancestors` (the asking

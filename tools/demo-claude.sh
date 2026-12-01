@@ -191,6 +191,16 @@ tick() {
       rc_input && return 0
       # A typed message goes into the transcript as Claude Code's does (ClaudeDeck checks that
       # a continue arrived).
+      # A bracketed paste (multi-line text) is one message, as in Claude Code: read on to its end.
+      case "$line" in
+        *"${ESC}[200~"*)
+          while :; do
+            case "$line" in *"${ESC}[201~"*) break ;; esac
+            read -r -t 2 more 2>/dev/null || break
+            line="$line
+$more"
+          done ;;
+      esac
       text=$(printf '%s' "$line" | tr -d '\r' | sed "s/${ESC}\[20[01]~//g")
       [ -n "$text" ] && [ -n "$TRANSCRIPT" ] && jq -nc --arg t "$text" \
         '{type: "user", timestamp: (now | strftime("%Y-%m-%dT%H:%M:%S.000Z")), message: {role: "user", content: $t}}' >> "$TRANSCRIPT"

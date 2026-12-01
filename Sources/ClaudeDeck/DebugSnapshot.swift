@@ -204,7 +204,8 @@ enum DebugSnapshot {
         }
         // The Owner Inbox's composer: `<m_id>.inboxreply` replies to that message,
         // `<session-uuid>.inboxsend` writes to that session (both as Send does); `inbox.mode`
-        // holds sessions, inbox or both; `<session-uuid>.inboxmirror` turns its mirror on.
+        // holds sessions, inbox or both; `<session-uuid>.inboxmirror` turns its mirror on;
+        // `inbox.window` opens its own window.
         for file in files where file.hasSuffix(".inboxreply") || file.hasSuffix(".inboxsend") {
             let path = (dir as NSString).appendingPathComponent(file)
             let text = contents(path)
@@ -218,6 +219,10 @@ enum DebugSnapshot {
                 model.inboxUI.target = UUID(uuidString: name)
             }
             model.sendInboxDraft()
+        }
+        for file in files where file == "inbox.window" {
+            try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))
+            model.openInboxWindow?()
         }
         for file in files where file == "inbox.mode" {
             let path = (dir as NSString).appendingPathComponent(file)

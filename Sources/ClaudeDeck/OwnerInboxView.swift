@@ -75,7 +75,7 @@ final class OwnerInboxUIState {
         let last = MainMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .sessions
         switch InboxOpenOn(rawValue: defaults.string(forKey: InboxOpenOn.key) ?? "") ?? .lastUsed {
         case .lastUsed: mainMode = last
-        case .sessions: mainMode = last == .both ? .both : .sessions
+        case .sessions: mainMode = .sessions
         case .inbox: mainMode = .inbox
         }
         let fraction = defaults.double(forKey: Self.splitKey)
@@ -309,7 +309,8 @@ struct InboxBubble: View {
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(focused ? Color.accentColor : (message.isOpen && !owner ? Color.orange.opacity(0.5) : .clear), lineWidth: focused ? 2 : 1)
+                        // The open marker is on the message itself, not on its thread.
+                        .strokeBorder(focused ? Color.accentColor : (entry.isOpen ? Color.orange.opacity(0.5) : .clear), lineWidth: focused ? 2 : 1)
                 }
                 .overlay(alignment: owner ? .topLeading : .topTrailing) {
                     if hovering { actions(message).padding(6) }
@@ -537,6 +538,7 @@ struct InboxComposer: View {
         }
         .padding(12)
         .onChange(of: ui.replyTo) { _, value in if value != nil { focused = true } }
+        .onChange(of: ui.mainMode) { _, mode in if mode == .inbox { focused = true } }
     }
 
     private var targetPicker: some View {
@@ -565,6 +567,7 @@ struct InboxComposer: View {
 /// so terminals and tabs keep their state.
 struct MainModeContainer: View {
     @Environment(AppModel.self) private var model
+    @State private var appearedAt = Date()
     private let divider: CGFloat = 6
     private let minWidth: CGFloat = 300
 
@@ -578,6 +581,7 @@ struct MainModeContainer: View {
                     .opacity(mode == .inbox ? 0 : 1)
                     .allowsHitTesting(mode != .inbox)
                     .accessibilityHidden(mode == .inbox)
+                    .disabled(mode == .inbox)
                 // Always there (hidden in Sessions mode), so its scroll position stays.
                 HStack(spacing: 0) {
                     OwnerInboxView(visible: mode != .sessions).frame(width: inboxWidth)
@@ -594,6 +598,24 @@ struct MainModeContainer: View {
                 .disabled(mode == .sessions)
             }
         }
+        // Asking for a session, a tab or a sidebar reveal while only the inbox shows: the
+        // sessions come in beside it (Both), so the request is never invisible.
+        .onChange(of: model.selectedSessionID) { surfaceSessions() }
+        .onChange(of: model.tabs.selected) { surfaceSessions() }
+        .onChange(of: model.sidebarReveal?.nonce) { surfaceSessions() }
+        .onChange(of: mode) { _, new in
+            // The hidden terminal mustn't keep the keyboard.
+            if new == .inbox, let window = model.tabs.mainWindow, window.firstResponder is NSView,
+               !(window.firstResponder is NSTextView) {
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
+    private func surfaceSessions() {
+        // Not while the deck is still being restored at launch (it selects a session itself).
+        guard Date().timeIntervalSince(appearedAt) > 3 else { return }
+        if model.inboxUI.mainMode == .inbox { model.inboxUI.mainMode = .both }
     }
 }
 

@@ -243,13 +243,10 @@ extension AppModel {
     func inboxTurnEnded(_ sessionID: UUID, turn: OwnerInbox.Turn) {
         inboxTurnsRead[sessionID] = turn.promptID
         guard let session = deck.session(sessionID) else { return }
-        let marked = OwnerInbox.messageID(inPrompt: turn.prompt)
         let systemTexts = [continueMessageText()]
         let ownerTurn = OwnerInbox.isOwnerTurn(prompt: turn.prompt, agentKeys: agentTypedPrompts[sessionID] ?? [], systemTexts: systemTexts)
-        // The marked prompt names it; a reply pasted line by line (a plain terminal reading it)
-        // ends on its last line, which still answers what was just delivered.
-        let target = marked ?? (ownerTurn || turn.prompt.hasPrefix("[Owner") ? inboxAwaiting[sessionID] : nil)
-        if let target, let message = inbox.message(target) {
+        // Only the marked prompt names the message: an unmarked turn is never taken for an answer.
+        if let target = OwnerInbox.messageID(inPrompt: turn.prompt), let message = inbox.message(target) {
             if inboxAwaiting[sessionID] == target { inboxAwaiting[sessionID] = nil }
             let answers = inbox.unansweredOwnerReply(target)?.id
             inbox.addReply(message.id, InboxReply(from: .session, text: turn.answer, answers: answers))
@@ -297,7 +294,11 @@ extension AppModel {
     /// The inbox in the main window (Inbox mode unless Both is on), scrolled to `entry`.
     func showOwnerInbox(scrollTo entry: String? = nil) {
         if inboxUI.mainMode == .sessions { inboxUI.mainMode = .inbox }
-        if let entry { inboxUI.scrollRequest = InboxScrollRequest(id: entry) }
+        if let entry {
+            // A project filter mustn't hide it.
+            inboxUI.projectFilter = ""
+            inboxUI.scrollRequest = InboxScrollRequest(id: entry)
+        }
         showMainWindow()
     }
 }
