@@ -291,6 +291,8 @@ struct InboxRowView: View {
     let column: CGFloat
     let focused: Bool
     @State private var hovering = false
+    /// Done was asked on a message with open follow-ups: the dialog asks about them.
+    @State private var doneWithFollowUps: String?
 
     private var ownerColumn: CGFloat { column == .infinity ? .infinity : column * 0.85 }
 
@@ -347,6 +349,18 @@ struct InboxRowView: View {
             if hovering { hoverActions(message, reply: reply).offset(y: header ? 0 : -size * 0.4) }
         }
         .contextMenu { menu(message, text: reply?.text) }
+        .confirmationDialog("Mark its follow-ups done too?", isPresented: Binding(
+            get: { doneWithFollowUps == message.id && reply == nil }, set: { if !$0 { doneWithFollowUps = nil } }
+        )) {
+            Button("Mark All Done") {
+                model.setInboxDone(message.id, true)
+                for followUp in InboxQuery.followUps(of: message.id, in: model.inbox.messages) where !followUp.done {
+                    model.setInboxDone(followUp.id, true)
+                }
+            }
+            Button("Only This One") { model.setInboxDone(message.id, true) }
+            Button("Cancel", role: .cancel) {}
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -400,10 +414,11 @@ struct InboxRowView: View {
     private func footer(_ message: InboxMessage) -> some View {
         let answered = message.isAnswered
         let blocked = message.sessionID != nil && model.deck.session(message.sessionID!) == nil
-        if message.isOpen || answered || message.done || message.kind == .ask || blocked {
+        let followUps = InboxQuery.followUps(of: message.id, in: model.inbox.messages)
+        if message.isOpen || answered || message.done || message.kind == .ask || blocked || !followUps.isEmpty {
             HStack(spacing: 10) {
                 if message.isOpen {
-                    Button { model.setInboxDone(message.id, true) } label: {
+                    Button { markDone(message) } label: {
                         Label("Mark as Done", systemImage: "checkmark").font(.system(size: size * 0.82, weight: .medium))
                     }
                     .buttonStyle(.bordered)
@@ -414,12 +429,26 @@ struct InboxRowView: View {
                 }
                 if answered { Text("The session answered").font(.system(size: size * 0.8)).foregroundStyle(.secondary) }
                 if message.kind == .ask, !message.done { Text("Question").font(.system(size: size * 0.8)).foregroundStyle(.secondary) }
+                if let last = followUps.last {
+                    // The follow-ups stay in the timeline where they came; this jumps to the newest.
+                    Button { model.inboxUI.scrollRequest = InboxScrollRequest(id: last.id) } label: {
+                        Text("\(followUps.count) follow-ups").font(.system(size: size * 0.8))
+                    }
+                    .buttonStyle(.link)
+                    .help("Show the newest follow-up")
+                }
                 if blocked, let reason = model.inboxReplyBlocker(message) {
                     Text(reason).font(.system(size: size * 0.8)).foregroundStyle(.tertiary)
                 }
             }
             .padding(.top, size * 0.1)
         }
+    }
+
+    /// Done; with follow-ups not done yet, it asks whether they are done too.
+    private func markDone(_ message: InboxMessage) {
+        let open = InboxQuery.followUps(of: message.id, in: model.inbox.messages).filter { !$0.done }
+        if open.isEmpty { model.setInboxDone(message.id, true) } else { doneWithFollowUps = message.id }
     }
 
     /// A follow-up's line: what it follows (a message or a decision), one quiet line.
@@ -450,7 +479,7 @@ struct InboxRowView: View {
                     .help("Reply")
             }
             if reply == nil, message.needsAction {
-                Button { model.setInboxDone(message.id, !message.done) } label: {
+                Button { if message.done { model.setInboxDone(message.id, false) } else { markDone(message) } } label: {
                     Image(systemName: message.done ? "arrow.uturn.backward" : "checkmark")
                 }
                 .help(message.done ? "Mark Not Done" : "Mark Done")
@@ -465,7 +494,7 @@ struct InboxRowView: View {
     @ViewBuilder
     private func menu(_ message: InboxMessage, text: String?) -> some View {
         if model.inboxReplyBlocker(message) == nil { Button("Reply") { startReply(message) } }
-        Button(message.done ? "Mark Not Done" : "Mark Done") { model.setInboxDone(message.id, !message.done) }
+        Button(message.done ? "Mark Not Done" : "Mark Done") { if message.done { model.setInboxDone(message.id, false) } else { markDone(message) } }
         Divider()
         Button("Copy Text") {
             NSPasteboard.general.clearContents()

@@ -1067,7 +1067,7 @@ can't ask.
 claudedeck inbox post --title "Sürüm 1.2 hazır" --body - < notes.md     # prints m_0123456789
 claudedeck inbox post --title "Mağaza metni onayı" --needs-action --ref d_1a2b3c4d5e --body "…"
 claudedeck inbox list --needs-action      # ID, TIME, PROJECT, FLAGS, TITLE; newest first
-claudedeck inbox get m_0123456789         # header, body, then the thread
+claudedeck inbox get m_0123456789         # header, body, the thread, then its follow-ups
 claudedeck inbox done m_0123456789        # prints "done m_0123456789"
 claudedeck inbox mirror on                # this session's answers to the owner's turns go to the inbox
 ```
@@ -1178,7 +1178,7 @@ command doesn't check.
 - **JSON** (`--json`): `id, created_at, kind` (`post`/`notify`/`ask`/`owner`/`mirror`)`,
   session_id, session, project_id, project, title, body, needs_action, ref, read, done, done_at,
   note_id, delivery` (the owner's own messages)`, replies` (`[{id, at, from` (`owner`/`session`)`,
-  text, delivery, answers}]`, oldest first); every key is always there.
+  text, delivery, answers}]`, oldest first); every key is always there. `inbox get` adds `follow_ups`: the messages posted with `--ref` to it, oldest first, in the same shape. A follow-up shows in the timeline where it came, with one quoted line of what it follows; the original shows "N follow-ups" (a click jumps to the newest), and Done on it asks whether its open follow-ups are done too.
 - **Kept** in Application Support/inbox.json (with the mirror switches and the read mark): done
   messages go after 30 days; above 2 000 messages the oldest done ones go first, then the oldest
   that need nothing (open needs-action ones stay). Post, reply, done, mirror and answers are in

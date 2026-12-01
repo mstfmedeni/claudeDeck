@@ -368,6 +368,8 @@ struct InboxRowPhone: View {
     let header: Bool
     let column: CGFloat
     let focused: Bool
+    /// Done was asked on a message with open follow-ups: the dialog asks about them.
+    @State private var doneWithFollowUps = false
 
     var body: some View {
         Group {
@@ -416,6 +418,16 @@ struct InboxRowPhone: View {
         .opacity(reply == nil && message.done ? 0.55 : 1)
         .contentShape(.contextMenuPreview, Rectangle())
         .contextMenu { menu(message, text: reply?.text) }
+        .confirmationDialog("Mark its follow-ups done too?", isPresented: $doneWithFollowUps, titleVisibility: .visible) {
+            Button("Mark All Done") {
+                store.setInboxDone(message.id, true)
+                for followUp in InboxQuery.followUps(of: message.id, in: store.inboxMessages) where !followUp.done {
+                    store.setInboxDone(followUp.id, true)
+                }
+            }
+            Button("Only This One") { store.setInboxDone(message.id, true) }
+            Button("Cancel", role: .cancel) {}
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -474,10 +486,11 @@ struct InboxRowPhone: View {
     private func footer(_ message: InboxMessage) -> some View {
         let answered = message.isAnswered
         let canReply = store.canReply(to: message)
-        if message.isOpen || answered || message.done {
+        let followUps = InboxQuery.followUps(of: message.id, in: store.inboxMessages)
+        if message.isOpen || answered || message.done || !followUps.isEmpty {
             HStack(spacing: 14) {
                 if message.isOpen {
-                    Button { store.setInboxDone(message.id, true) } label: { Label("Mark as Done", systemImage: "checkmark") }
+                    Button { markDone(message) } label: { Label("Mark as Done", systemImage: "checkmark") }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(store.connection != .connected)
@@ -490,10 +503,21 @@ struct InboxRowPhone: View {
                         .disabled(store.connection != .connected)
                 }
                 if answered { Text("The session answered").foregroundStyle(.secondary) }
+                if let last = followUps.last {
+                    // They stay in the timeline where they came; this jumps to the newest.
+                    Button("\(followUps.count) follow-ups") { store.inboxUI.scrollRequest = InboxScrollRequest(id: last.id) }
+                        .buttonStyle(.borderless)
+                }
             }
             .font(.footnote)
             .padding(.top, 2)
         }
+    }
+
+    /// Done; with follow-ups not done yet, it asks whether they are done too.
+    private func markDone(_ message: InboxMessage) {
+        let open = InboxQuery.followUps(of: message.id, in: store.inboxMessages).filter { !$0.done }
+        if open.isEmpty { store.setInboxDone(message.id, true) } else { doneWithFollowUps = true }
     }
 
     private func quoteLine(_ text: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -527,7 +551,7 @@ struct InboxRowPhone: View {
         if store.canReply(to: message) {
             Button { startReply(message) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
         }
-        Button { store.setInboxDone(message.id, !message.done) } label: {
+        Button { if message.done { store.setInboxDone(message.id, false) } else { markDone(message) } } label: {
             Label(message.done ? "Mark Not Done" : "Mark Done", systemImage: message.done ? "arrow.uturn.backward" : "checkmark")
         }
         Divider()

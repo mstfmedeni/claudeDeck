@@ -48,7 +48,10 @@ extension AppModel {
     /// `GET /v1/cli/inbox/{id}`.
     func cliInboxGet(_ id: String, json: Bool) -> AgentHTTPResponse {
         guard OwnerInbox.isValidID(id), let message = inbox.message(id) else { return SessionCLI.failure(404, "unknown_message", exit: .unknown) }
-        return SessionCLI.answer(200, message, text: OwnerInbox.text(message), exit: .ok, json: json)
+        // The thread includes its follow-ups (posts with --ref to it).
+        let followUps = InboxQuery.followUps(of: message.id, in: inbox.messages)
+        return SessionCLI.answer(200, InboxThread(message: message, followUps: followUps),
+                                 text: OwnerInbox.text(message, followUps: followUps), exit: .ok, json: json)
     }
 
     /// `POST /v1/cli/inbox/{id}/done`: any session that may post (the matter is closed).

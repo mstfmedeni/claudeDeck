@@ -26421,6 +26421,56 @@
           }
         }
       }
+    },
+    "%lld follow-ups": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld takip mesajı"
+          }
+        }
+      }
+    },
+    "Mark its follow-ups done too?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takip mesajları da yapıldı sayılsın mı?"
+          }
+        }
+      }
+    },
+    "Mark All Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepsi Yapıldı"
+          }
+        }
+      }
+    },
+    "Only This One": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Bu"
+          }
+        }
+      }
+    },
+    "Show the newest follow-up": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En yeni takip mesajını göster"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

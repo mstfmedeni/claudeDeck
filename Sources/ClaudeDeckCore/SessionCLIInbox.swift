@@ -37,7 +37,8 @@ extension SessionCLI {
       claudedeck inbox list [--project NAME] [--unread] [--needs-action] [--all] [--json]
           Messages not done yet, newest first (--all: done ones too).
       claudedeck inbox get ID [--json]
-          One message with its thread (the owner's replies and the answers).
+          One message with its thread (the owner's replies and the answers) and its
+          follow-ups (posts with --ref to it).
       claudedeck inbox done ID [--json]
           Marks it done (the matter is closed).
       claudedeck inbox mirror on|off|status [--json]

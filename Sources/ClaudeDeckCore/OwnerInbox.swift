@@ -385,6 +385,44 @@ public enum OwnerInbox {
     }
 }
 
+/// `inbox get`'s JSON: the message's own keys (as `InboxMessage` writes them) plus `followUps`,
+/// the messages posted with `--ref` to it (oldest first, each with its own thread). Readers of
+/// the older shape just see one more key.
+public struct InboxThread: Encodable, Sendable {
+    public var message: InboxMessage
+    public var followUps: [InboxMessage]
+
+    public init(message: InboxMessage, followUps: [InboxMessage]) {
+        self.message = message
+        self.followUps = followUps
+    }
+
+    private enum CodingKeys: String, CodingKey { case followUps }
+
+    public func encode(to encoder: Encoder) throws {
+        try message.encode(to: encoder)
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(followUps, forKey: .followUps)
+    }
+}
+
+public extension OwnerInbox {
+    /// `inbox get` as text with the follow-ups after the thread: one header line each, then
+    /// their body and thread.
+    static func text(_ message: InboxMessage, followUps: [InboxMessage]) -> String {
+        var out = text(message)
+        for followUp in followUps {
+            out += "\n\n=== follow-up \(followUp.id) · \(followUp.title)"
+            if followUp.needsAction { out += " · " + (followUp.done ? "done" : "needs action") }
+            if !followUp.body.isEmpty { out += "\n" + followUp.body }
+            for reply in followUp.replies {
+                out += "\n--- \(reply.from == .owner ? "owner" : (followUp.session.isEmpty ? "session" : followUp.session))\n" + reply.text
+            }
+        }
+        return out
+    }
+}
+
 public struct InboxRefusal: Error, Equatable, Sendable {
     public var code: String
     public init(_ code: String) { self.code = code }
