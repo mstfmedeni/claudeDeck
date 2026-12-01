@@ -220,6 +220,35 @@ enum DebugSnapshot {
             }
             model.sendInboxDraft()
         }
+        // `<id>.inboxshow`: the inbox at that message or decision (as a notification click);
+        // `inbox.size`: its text size in points ("" resets); `inbox.width`: narrow, medium or full;
+        // `inbox.filter`: "all|open|unread\t<project>\t<search>".
+        for file in files where file.hasSuffix(".inboxshow") {
+            try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))
+            model.showOwnerInbox(scrollTo: (file as NSString).deletingPathExtension)
+        }
+        for file in files where file == "inbox.size" || file == "inbox.width" || file == "inbox.filter" {
+            let path = (dir as NSString).appendingPathComponent(file)
+            let text = contents(path)
+            try? FileManager.default.removeItem(atPath: path)
+            switch file {
+            case "inbox.size":
+                if let size = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    UserDefaults.windowState.set(size, forKey: InboxTextSize.key)
+                } else {
+                    InboxTextSize.zoom(by: nil)
+                }
+            case "inbox.width":
+                if let width = InboxWidth(rawValue: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    UserDefaults.windowState.set(width.rawValue, forKey: InboxWidth.key)
+                }
+            default:
+                let parts = text.trimmingCharacters(in: .newlines).components(separatedBy: "\t")
+                model.inboxUI.filter = InboxFilter(scope: InboxFilter.Scope(rawValue: parts[0]) ?? .all,
+                                                   project: parts.count > 1 ? parts[1] : "", search: parts.count > 2 ? parts[2] : "")
+                model.inboxUI.searching = !model.inboxUI.filter.search.isEmpty
+            }
+        }
         for file in files where file == "inbox.window" {
             try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))
             model.openInboxWindow?()

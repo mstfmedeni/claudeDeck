@@ -1119,13 +1119,23 @@ command doesn't check.
 - **Answers:** when a session's turn that started with such a reply (or message) ends, its last
   text in that turn is read from the transcript and added to the message's thread (`from:
   session`). Answer the owner's reply directly; that text is what he sees.
-- **On the Mac:** the inbox is a conversation: sessions' messages on the left (sender, project,
-  time, the markdown with a Copy button on each code block), the owner's on the right; pending
-  decisions with their options; replies quote what they answer. Hover a bubble for **Reply** (it
-  quotes the message above the composer) and **Mark Done**. The composer sends with Return
-  (Shift-Return: a new line) to the quoted message, or else to the picked session (default: the
-  coordinator project's first Claude session, else the last one written to). **Next Open** jumps
-  to the next needs-action message or pending decision; a project filter narrows it. The main
+- **On the Mac:** the inbox reads like a messaging app: sessions' messages as plain text on the
+  left (no boxes), one light line with the sender (a click shows the session), project and time
+  per run of messages from the same sender, day separators (Today, Yesterday, a date), the
+  owner's own messages in a soft bubble on the right with their delivery as small text. Markdown
+  is rendered (headings, lists, bold, links, tables); code blocks are quiet with Copy on hover.
+  A needs-action message has a thin orange rule beside it and one **Done** button; done ones are
+  dimmed; "The session answered" shows once a session replied after the owner. Follow-ups
+  (`--ref`) and answers show one quoted line of what they refer to (a click scrolls there).
+  Decisions are the only cards. Hover for **Reply** and Done / Not Done. The composer sends with
+  Return (Shift-Return: a new line) to the quoted message, or else to the picked session
+  (default: the coordinator project's first Claude session, else the last one written to). The
+  header: **N open ›** lists every open message and pending decision (title, session, age; a
+  click scrolls to it and highlights it), **⌘F** searches titles and texts (Esc clears), and one
+  menu holds the filters (All / Waiting on You / Unread, a project with its unread count) and
+  the view: **text size** (12–24 pt, 15 by default; also ⌘+ / ⌘- / ⌘0 while the inbox is in
+  front, and Settings › Terminals & Editor › Owner Inbox) and **message width** (Narrow, Medium,
+  Full: the default, the pane's width). The main
   window's toolbar switches **Sessions | Inbox | Both** (⌘⇧I toggles Sessions and Inbox; Both is
   a resizable split with the selected session); **Window › Owner Inbox** (⌥⌘I) opens it in a
   window of its own, sharing the draft and the read state. Settings › General › **Open on**:
@@ -1134,8 +1144,11 @@ command doesn't check.
   zero). A needs-action `post` is a
   notification (unless notifications are off); clicking it opens the inbox at the message.
   Everything up to the time the timeline was last at its end in a visible window counts as read.
-- **On the phone and iPad** (Macs with remote feature `inbox`): the same conversation, decisions
-  included (answered in place with the phone's decision cards). iPhone: an **Inbox** tab between
+- **On the phone and iPad** (Macs with remote feature `inbox`): the same conversation and layout, decisions
+  included (answered in place with the phone's decision cards). Text is Dynamic Type `.body`;
+  the filter menu (the same filters as the Mac's) adds Larger / Smaller Text, kept on the device,
+  and on the iPad the message width (Full by default). Search: pull the conversation down on the
+  iPhone (the magnifier on the iPad); "N open ›" lists what waits. iPhone: an **Inbox** tab between
   Sessions and Mac Screen with the badge; iPad: an **Owner Inbox** row in the list and a
   **Sessions | Inbox | Both** control in the toolbar (Both: the inbox beside the selected session,
   the divider dragged to resize). **Reply** under a session's bubble (or a long press) quotes it

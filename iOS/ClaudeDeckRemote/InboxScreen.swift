@@ -88,8 +88,15 @@ final class PhoneInbox {
     var target: UUID? = UserDefaults.standard.string(forKey: PhoneInbox.targetKey).flatMap(UUID.init(uuidString:)) {
         didSet { UserDefaults.standard.set(target?.uuidString, forKey: Self.targetKey) }
     }
+    /// All / Open / Unread, a project, the search text (InboxQuery).
+    var filter = InboxFilter()
+    /// iPad: the search field shows (the iPhone pulls it down from the navigation bar).
+    var searching = false
     /// "" is every project.
-    var projectFilter = ""
+    var projectFilter: String {
+        get { filter.project }
+        set { filter.project = newValue }
+    }
     var scrollRequest: InboxScrollRequest?
     var showRequest: InboxShowRequest?
     /// "Show Your Decisions" (a decision's notification tap).
@@ -271,8 +278,9 @@ extension RemoteStore {
     func openInbox(at message: String? = nil) {
         inboxUI.showRequest = InboxShowRequest()
         guard let message else { return }
-        // A filter mustn't hide it.
-        inboxUI.projectFilter = ""
+        // A filter or a search mustn't hide it.
+        inboxUI.filter = InboxFilter()
+        inboxUI.searching = false
         if inboxMessages.contains(where: { $0.id == message }) || inboxDecisions.contains(where: { $0.id == message }) {
             inboxUI.scrollRequest = InboxScrollRequest(id: message)
         } else if OwnerInbox.isValidID(message) {
@@ -351,16 +359,19 @@ extension RemoteStore {
         }
     }
 
-    /// Timeline entries, filtered by the project picked.
+    /// Every timeline entry (not filtered).
+    func inboxAllEntries() -> [InboxTimelineEntry] {
+        InboxTimeline.entries(messages: inboxMessages, decisions: inboxDecisions)
+    }
+
+    /// Timeline entries narrowed by the filter and the search.
     func inboxEntries() -> [InboxTimelineEntry] {
-        InboxTimeline.entries(messages: inboxMessages, decisions: inboxDecisions,
-                              project: inboxUI.projectFilter.isEmpty ? nil : inboxUI.projectFilter)
+        InboxQuery.apply(inboxUI.filter, to: inboxAllEntries(), seenUntil: inbox?.seenUntil ?? .distantPast)
     }
 
     /// Projects with something in the inbox (the filter's menu).
     var inboxProjects: [String] {
-        Array(Set(inboxMessages.map(\.project) + inboxDecisions.map(\.project))).filter { !$0.isEmpty }
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        InboxQuery.projects(messages: inboxMessages, decisions: inboxDecisions)
     }
 }
 
@@ -376,455 +387,6 @@ extension LocalAlerts {
         content.userInfo = ["inbox": message.id]
         content.threadIdentifier = "inbox"
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "inbox-\(message.id)", content: content, trigger: nil))
-    }
-}
-
-// MARK: The conversation
-
-/// The Owner Inbox as one conversation: sessions' messages on the left, the owner's on the right,
-/// decisions with their options, a composer at the bottom.
-struct InboxScreen: View {
-    @Environment(RemoteStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(ConversationTextSize.key) private var textSize = ConversationTextSize.standard
-    /// iPhone: title and buttons in the navigation bar; iPad: a header of its own (it shares the
-    /// detail column with a session in Both).
-    var barHeader = true
-    @State private var atBottom = true
-    /// The last entry while the timeline was at its end: a new one arriving after it follows the
-    /// end (the content grows before the new id is seen, so `atBottom` is already false then).
-    @State private var bottomEntry: String?
-    @State private var newBelow = false
-    @State private var focused: String?
-
-    var body: some View {
-        let ui = store.inboxUI
-        let entries = store.inboxEntries()
-        let open = entries.filter(\.isOpen).count
-        VStack(spacing: 0) {
-            if !barHeader {
-                header(entries, open: open)
-                Divider()
-            }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if store.inboxHasOlder {
-                            Button {
-                                store.loadOlderInbox()
-                            } label: {
-                                if ui.loadingOlder {
-                                    ProgressView().frame(maxWidth: .infinity)
-                                } else {
-                                    Label("Earlier Messages", systemImage: "arrow.up.circle").frame(maxWidth: .infinity)
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(store.connection != .connected)
-                        }
-                        if entries.isEmpty { emptyState }
-                        ForEach(entries) { entry in
-                            InboxBubblePhone(entry: entry, focused: focused == entry.id)
-                                .id(entry.id)
-                        }
-                        Color.clear.frame(height: 1).id("inbox-bottom")
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: 900)
-                    .frame(maxWidth: .infinity)
-                }
-                .defaultScrollAnchor(.bottom)
-                .scrollDismissesKeyboard(.interactively)
-                .onScrollGeometryChange(for: Bool.self) { geo in
-                    geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 80
-                } action: { _, bottom in
-                    atBottom = bottom
-                    if bottom { newBelow = false; bottomEntry = entries.last?.id; markSeen(entries) }
-                }
-                // The last entry, not the count: older pages come in at the top.
-                .onChange(of: entries.last?.id) { old, new in
-                    guard old != nil, new != nil, new != old else { return }
-                    if atBottom || bottomEntry == old || bottomEntry == new || entries.last?.isOwner == true {
-                        bottomEntry = new
-                        withAnimation(.snappy) { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
-                        markSeen(entries)
-                    } else {
-                        newBelow = true
-                    }
-                }
-                .onChange(of: ui.scrollRequest) { _, request in
-                    guard let request else { return }
-                    scroll(to: request, proxy: proxy)
-                }
-                .onAppear {
-                    ui.onScreen += 1
-                    bottomEntry = entries.last?.id
-                    if let request = ui.scrollRequest {
-                        DispatchQueue.main.async { scroll(to: request, proxy: proxy) }
-                    } else {
-                        // Bubbles size themselves after the first pass: settle at the end.
-                        DispatchQueue.main.async { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
-                    }
-                    markSeen(entries)
-                }
-                .onDisappear { ui.onScreen -= 1 }
-                .onChange(of: scenePhase) { markSeen(entries) }
-                .onChange(of: store.inbox?.seenUntil) { markSeen(entries) }
-                .overlay(alignment: .bottom) {
-                    if newBelow {
-                        Button {
-                            withAnimation(.snappy) { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
-                        } label: {
-                            Label("New messages", systemImage: "arrow.down").font(.callout.weight(.semibold))
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(.regularMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.4)))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.bottom, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-            }
-            Divider()
-            InboxComposerPhone()
-        }
-        .dynamicTypeSize(ConversationTextSize.size(textSize))
-        .environment(\.listFontScale, ConversationTextSize.listScale(textSize))
-        .background(Color(.systemBackground))
-        .navigationTitle(barHeader ? String(localized: "Owner Inbox") : "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if barHeader {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    nextOpenButton(entries, open: open)
-                    projectMenu
-                }
-            }
-        }
-    }
-
-    private func scroll(to request: InboxScrollRequest, proxy: ScrollViewProxy) {
-        // Taken: showing the inbox again later starts at its end, not here.
-        if store.inboxUI.scrollRequest == request { store.inboxUI.scrollRequest = nil }
-        if request.id == "inbox-bottom" {
-            withAnimation(.snappy) { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
-            return
-        }
-        focused = request.id
-        withAnimation(.snappy) { proxy.scrollTo(request.id, anchor: .center) }
-    }
-
-    /// Read up to the newest entry shown: only on screen, in front, at the end of the timeline.
-    private func markSeen(_ entries: [InboxTimelineEntry]) {
-        guard atBottom, scenePhase == .active else { return }
-        store.inboxSeen(upTo: entries.map(\.date).max())
-    }
-
-    private func header(_ entries: [InboxTimelineEntry], open: Int) -> some View {
-        HStack(spacing: 10) {
-            Text("Owner Inbox").font(.headline)
-            if open > 0 { openChip(open) }
-            Spacer()
-            nextOpenButton(entries, open: open)
-            projectMenu
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-    }
-
-    private func openChip(_ open: Int) -> some View {
-        Text("\(open) open").font(.caption.weight(.semibold)).foregroundStyle(.orange)
-            .padding(.horizontal, 7).padding(.vertical, 1)
-            .background(Color.orange.opacity(0.12), in: Capsule())
-    }
-
-    private func nextOpenButton(_ entries: [InboxTimelineEntry], open: Int) -> some View {
-        Button {
-            if let next = InboxTimeline.nextOpen(after: focused, in: entries) {
-                store.inboxUI.scrollRequest = InboxScrollRequest(id: next.id)
-            }
-        } label: {
-            Label("Next Open", systemImage: "arrow.down.to.line")
-                .labelStyle(.iconOnly)
-                .overlay(alignment: .topTrailing) {
-                    if open > 0 {
-                        Text("\(open)").font(.system(size: 10, weight: .bold)).monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color.orange, in: Capsule())
-                            .offset(x: 10, y: -8)
-                    }
-                }
-        }
-        .disabled(open == 0)
-        .accessibilityLabel(Text("Next Open"))
-    }
-
-    private var projectMenu: some View {
-        let ui = store.inboxUI
-        return Menu {
-            Picker("Project", selection: Binding(get: { ui.projectFilter }, set: { ui.projectFilter = $0 })) {
-                Text("All Projects").tag("")
-                ForEach(store.inboxProjects, id: \.self) { Text($0).tag($0) }
-            }
-        } label: {
-            Image(systemName: ui.projectFilter.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-        }
-        .accessibilityLabel(Text("Project"))
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "tray").font(.system(size: 34)).foregroundStyle(.tertiary)
-            Text("Nothing here yet").font(.headline)
-            Text("Sessions write here with claudedeck inbox post, notify and ask; decisions show up too. Write to a session below.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
-    }
-}
-
-// MARK: Bubbles
-
-/// One entry of the conversation.
-struct InboxBubblePhone: View {
-    @Environment(RemoteStore.self) private var store
-    @Environment(\.sceneID) private var sceneID
-    let entry: InboxTimelineEntry
-    let focused: Bool
-
-    var body: some View {
-        switch entry {
-        case .decision(let decision):
-            decisionBubble(decision)
-        case .message(let message):
-            bubble(owner: message.isFromOwner, message: message) { messageContent(message) }
-        case .reply(let message, let reply):
-            bubble(owner: reply.from == .owner, message: message) { replyContent(message, reply) }
-        }
-    }
-
-    private func bubble<Content: View>(owner: Bool, message: InboxMessage, @ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            if owner { Spacer(minLength: 36) }
-            VStack(alignment: .leading, spacing: 6) {
-                content()
-                if !owner { actions(message) }
-            }
-            .padding(11)
-            .background(owner ? Color.accentColor.opacity(0.15) : Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    // The open marker is on the message itself, not on its thread.
-                    .strokeBorder(focused ? Color.accentColor : (entry.isOpen ? Color.orange.opacity(0.6) : .clear), lineWidth: focused ? 2 : 1)
-            }
-            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contextMenu { menu(message) }
-            .frame(maxWidth: 680, alignment: owner ? .trailing : .leading)
-            if !owner { Spacer(minLength: 36) }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func header(_ message: InboxMessage, owner: Bool, at date: Date) -> some View {
-        HStack(spacing: 6) {
-            if owner {
-                Text("You → \(message.session)").listFont(.caption, weight: .semibold)
-            } else if let id = message.sessionID, store.snapshot?.session(id) != nil {
-                Button { store.open(id, in: sceneID) } label: {
-                    Text(message.session.isEmpty ? message.project : message.session).listFont(.caption, weight: .semibold)
-                }
-                .buttonStyle(.borderless)
-            } else {
-                Text(message.session.isEmpty ? message.project : message.session).listFont(.caption, weight: .semibold)
-            }
-            if !message.project.isEmpty, message.project != message.session {
-                Text(message.project).listFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if !Calendar.current.isDateInToday(date) {
-                Text(date, format: .dateTime.month(.abbreviated).day()).listFont(.caption2).foregroundStyle(.tertiary)
-            }
-            Text(date, format: .dateTime.hour().minute()).listFont(.caption2).foregroundStyle(.tertiary)
-        }
-    }
-
-    @ViewBuilder
-    private func messageContent(_ message: InboxMessage) -> some View {
-        header(message, owner: message.isFromOwner, at: message.createdAt)
-        let flags = message.needsAction || message.done || message.kind == .ask || message.kind == .mirror || message.ref != nil
-        if flags {
-            HStack(spacing: 6) {
-                if message.needsAction {
-                    Label(message.done ? "Done" : "Needs action", systemImage: message.done ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .listFont(.caption2, weight: .semibold)
-                        .foregroundStyle(message.done ? Color.green : Color.orange)
-                } else if message.done {
-                    Label("Done", systemImage: "checkmark.circle.fill").listFont(.caption2, weight: .semibold).foregroundStyle(.green)
-                }
-                if message.kind == .ask { Text("Question").listFont(.caption2).foregroundStyle(.secondary) }
-                if message.kind == .mirror { Text("Answer").listFont(.caption2).foregroundStyle(.secondary) }
-                if let ref = message.ref {
-                    Button(ref) { store.inboxUI.scrollRequest = InboxScrollRequest(id: ref) }
-                        .buttonStyle(.borderless)
-                        .listFont(.caption2, design: .monospaced)
-                }
-            }
-        }
-        if message.isFromOwner {
-            MarkdownView(text: message.body)
-            if let delivery = message.delivery { deliveryLine(delivery) }
-        } else {
-            // A mirrored answer's title is its own first line: the body says it.
-            if message.kind != .mirror || message.body.isEmpty {
-                Text(message.title).listFont(.body, weight: .semibold).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if !message.body.isEmpty { MarkdownView(text: message.body) }
-        }
-        if store.inboxCut.contains(message.id) { wholeButton(message.id) }
-    }
-
-    @ViewBuilder
-    private func replyContent(_ message: InboxMessage, _ reply: InboxReply) -> some View {
-        if reply.from == .owner {
-            header(message, owner: true, at: reply.at)
-            quote(message.title)
-            MarkdownView(text: reply.text)
-            if let delivery = reply.delivery { deliveryLine(delivery) }
-        } else {
-            header(message, owner: false, at: reply.at)
-            let answered = reply.answers.flatMap { id in message.replies.first { $0.id == id }?.text } ?? (message.isFromOwner ? message.body : message.title)
-            quote(answered)
-            MarkdownView(text: reply.text)
-        }
-        if store.inboxCut.contains(reply.id) { wholeButton(message.id) }
-    }
-
-    private func wholeButton(_ id: String) -> some View {
-        Button {
-            store.loadWholeInboxMessage(id)
-        } label: {
-            if store.inboxUI.loadingFull.contains(id) {
-                ProgressView().controlSize(.small)
-            } else {
-                Label("Show All", systemImage: "text.append").listFont(.caption, weight: .semibold)
-            }
-        }
-        .buttonStyle(.borderless)
-        .disabled(store.connection != .connected)
-    }
-
-    /// A small quote of what this answers.
-    private func quote(_ text: String) -> some View {
-        Text(OwnerInbox.oneLine(text))
-            .listFont(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-            .padding(.leading, 8)
-            .overlay(alignment: .leading) { Rectangle().fill(.tertiary).frame(width: 2) }
-    }
-
-    private func deliveryLine(_ delivery: String) -> some View {
-        let text: String = switch delivery {
-        case "queued": String(localized: "Queued for the session")
-        case "delivered": String(localized: "Delivered")
-        case "resumed": String(localized: "The stopped session resumes with it")
-        case "resume_queued": String(localized: "The session resumes with it once there's room")
-        case "terminal": String(localized: "Not sent: a plain terminal")
-        default: String(localized: "Not delivered: the session is gone")
-        }
-        return Label(text, systemImage: delivery == "delivered" ? "checkmark" : delivery == "queued" ? "clock" : "info.circle")
-            .labelStyle(.titleAndIcon)
-            .listFont(.caption2)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    /// Under a session's bubble: Reply, and Mark Done while it waits on the owner.
-    @ViewBuilder
-    private func actions(_ message: InboxMessage) -> some View {
-        let canReply = store.canReply(to: message)
-        let canFinish: Bool = if case .message = entry { message.needsAction && !message.done } else { false }
-        if canReply || canFinish {
-            HStack(spacing: 8) {
-                if canReply {
-                    Button { reply(message) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
-                }
-                if canFinish {
-                    Button { store.setInboxDone(message.id, true) } label: { Label("Mark Done", systemImage: "checkmark") }
-                }
-            }
-            .listFont(.caption, weight: .semibold)
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(store.connection != .connected)
-        }
-    }
-
-    @ViewBuilder
-    private func menu(_ message: InboxMessage) -> some View {
-        if store.canReply(to: message) {
-            Button { reply(message) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
-        }
-        Button { store.setInboxDone(message.id, !message.done) } label: {
-            Label(message.done ? "Mark Not Done" : "Mark Done", systemImage: message.done ? "arrow.uturn.backward" : "checkmark")
-        }
-        Divider()
-        Button { UIPasteboard.general.string = copyText(message) } label: { Label("Copy Text", systemImage: "doc.on.doc") }
-        Button { UIPasteboard.general.string = message.id } label: { Label("Copy ID (\(message.id))", systemImage: "number") }
-        if store.inboxCut.contains(message.id) || message.replies.contains(where: { store.inboxCut.contains($0.id) }) {
-            Button { store.loadWholeInboxMessage(message.id) } label: { Label("Show All", systemImage: "text.append") }
-        }
-        if let id = message.sessionID, store.snapshot?.session(id) != nil {
-            Button { store.open(id, in: sceneID) } label: { Label("Show Session", systemImage: "terminal") }
-            if store.inbox?.targets.contains(id) == true {
-                let mirrored = store.inbox?.mirrored.contains(id) == true
-                Button { store.setInboxMirror(id, !mirrored) } label: {
-                    Label("Mirror Replies to Owner Inbox", systemImage: mirrored ? "checkmark.circle.fill" : "circle")
-                }
-            }
-        }
-    }
-
-    private func copyText(_ message: InboxMessage) -> String {
-        if case .reply(_, let reply) = entry { return reply.text }
-        return message.body.isEmpty ? message.title : message.body
-    }
-
-    private func reply(_ message: InboxMessage) {
-        store.inboxUI.replyTo = message.id
-        store.inboxUI.sendError = nil
-    }
-
-    @ViewBuilder
-    private func decisionBubble(_ decision: OwnerDecision) -> some View {
-        HStack(spacing: 0) {
-            Group {
-                switch decision.status {
-                case .pending:
-                    DecisionCardPhone(decision: decision, sending: store.inboxUI.decisionSent[decision.id]) { answer in
-                        store.answerDecision(decision.id, answer: answer)
-                    }
-                case .answered: AnsweredDecisionPhoneRow(decision: decision)
-                case .cancelled: CancelledDecisionPhoneRow(decision: decision)
-                }
-            }
-            .padding(11)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(focused ? Color.accentColor : (decision.isPending ? Color.orange.opacity(0.6) : .clear), lineWidth: focused ? 2 : 1)
-            }
-            .frame(maxWidth: 680, alignment: .leading)
-            Spacer(minLength: 36)
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 

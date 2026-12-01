@@ -183,6 +183,9 @@ targets:
       - Sources/ClaudeDeckCore/Decisions.swift
       - Sources/ClaudeDeckCore/OwnerInbox.swift
       - Sources/ClaudeDeckCore/RemoteInbox.swift
+      - Sources/ClaudeDeckCore/InboxLayout.swift
+      - Sources/ClaudeDeckCore/InboxMarkdown.swift
+      - Sources/ClaudeDeckCore/InboxQuery.swift
       - Sources/ClaudeDeckCore/AgendaBoard.swift
       - Sources/ClaudeDeckCore/AgentTree.swift
       - Sources/ClaudeDeckCore/TerminalKeys.swift

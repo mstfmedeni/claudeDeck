@@ -326,8 +326,9 @@ extension AppModel {
     func showOwnerInbox(scrollTo entry: String? = nil) {
         if inboxUI.mainMode == .sessions { inboxUI.mainMode = .inbox }
         if let entry {
-            // A project filter mustn't hide it.
-            inboxUI.projectFilter = ""
+            // A filter or a search mustn't hide it.
+            inboxUI.filter = InboxFilter()
+            inboxUI.searching = false
             inboxUI.scrollRequest = InboxScrollRequest(id: entry)
         }
         showMainWindow()

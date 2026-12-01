@@ -1,0 +1,639 @@
+import AppKit
+import ClaudeDeckCore
+import SwiftUI
+
+/// The Owner Inbox's text size: ⌘+ / ⌘- / ⌘0 while the inbox is in front (the zoom key monitor
+/// in ClaudeDeckApp.swift) and the filter menu's Larger / Smaller Text. Kept per user.
+enum InboxTextSize {
+    static let key = "inbox.textSize"
+    static let range: ClosedRange<Double> = 12...24
+    static let standard: Double = 15
+
+    /// nil resets to the standard size.
+    @MainActor static func zoom(by step: Double?) {
+        let defaults = UserDefaults.windowState
+        let current = defaults.object(forKey: key) as? Double ?? standard
+        let next = step.map { current + $0 } ?? standard
+        defaults.set(min(max(next, range.lowerBound), range.upperBound), forKey: key)
+    }
+}
+
+/// How wide the inbox's messages run: Full (the pane's width less its margins; the default),
+/// Medium or Narrow (a reading column). Kept per user.
+enum InboxWidth: String, CaseIterable, Identifiable {
+    case narrow, medium, full
+    var id: String { rawValue }
+    static let key = "inbox.messageWidth"
+
+    var title: String {
+        switch self {
+        case .narrow: String(localized: "Narrow")
+        case .medium: String(localized: "Medium")
+        case .full: String(localized: "Full")
+        }
+    }
+
+    /// The session messages' column; the owner's bubbles take up to 85% of it.
+    var column: CGFloat {
+        switch self {
+        case .narrow: 640
+        case .medium: 900
+        case .full: .infinity
+        }
+    }
+}
+
+/// Text Size and Message Width, shared by the inbox's menu and Settings.
+struct InboxDisplayMenu: View {
+    @AppStorage(InboxTextSize.key, store: .windowState) private var size = InboxTextSize.standard
+    @AppStorage(InboxWidth.key, store: .windowState) private var width = InboxWidth.full
+
+    var body: some View {
+        Section("Text Size: \(Int(size)) pt") {
+            // ⌘+ / ⌘- / ⌘0 go through the app's zoom keys (ClaudeDeckApp) while the inbox is in front.
+            Button("Larger Text (⌘+)") { InboxTextSize.zoom(by: 1) }
+                .disabled(size >= InboxTextSize.range.upperBound)
+            Button("Smaller Text (⌘-)") { InboxTextSize.zoom(by: -1) }
+                .disabled(size <= InboxTextSize.range.lowerBound)
+            Button("Actual Size (⌘0)") { InboxTextSize.zoom(by: nil) }
+        }
+        Picker("Message Width", selection: $width) {
+            ForEach(InboxWidth.allCases) { Text($0.title).tag($0) }
+        }
+    }
+}
+
+// MARK: The conversation
+
+/// The Owner Inbox read like a messaging app: a plain flow of messages (no boxes), a light
+/// header (sender, project, time) once per run of messages from the same sender, day
+/// separators, the owner's own messages right-aligned in a soft bubble. Only decisions are cards.
+struct OwnerInboxView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.controlActiveState) private var activeState
+    @AppStorage(InboxTextSize.key, store: .windowState) private var size = InboxTextSize.standard
+    @AppStorage(InboxWidth.key, store: .windowState) private var width = InboxWidth.full
+    /// On screen (the main window keeps it, hidden, while it shows the sessions: its scroll
+    /// position stays). Hidden, nothing is marked read.
+    var visible = true
+    /// Window › Owner Inbox (its own window): ⌘F is always the inbox's search there.
+    var ownWindow = false
+    @State private var atBottom = true
+    @State private var newBelow = false
+    /// The entry a scroll request asked for, highlighted for a moment.
+    @State private var focused: String?
+    /// How many of the newest rows show (Earlier Messages adds a page).
+    @State private var window = Self.page
+    static let page = 120
+
+    var body: some View {
+        let ui = model.inboxUI
+        let all = InboxTimeline.entries(messages: model.inbox.messages, decisions: model.decisions.decisions)
+        let entries = InboxQuery.apply(ui.filter, to: all, seenUntil: model.inbox.seenUntil)
+        let rows = InboxLayout.rows(entries)
+        VStack(spacing: 0) {
+            InboxHeader(all: all, findKey: ownWindow || model.inboxUI.mainMode == .inbox)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    // A plain stack of the newest rows (a lazy one was seen to leave the end blank
+                    // with tall rows at a bottom anchor); older ones a page at a time.
+                    VStack(alignment: .leading, spacing: 0) {
+                        if entries.isEmpty {
+                            if all.isEmpty { emptyState } else { noMatch }
+                        }
+                        if rows.count > window {
+                            Button {
+                                window += Self.page
+                            } label: {
+                                Label("Earlier Messages", systemImage: "arrow.up.circle").font(.system(size: size * 0.85))
+                            }
+                            .buttonStyle(.borderless)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 10)
+                        }
+                        ForEach(rows.suffix(window)) { row in
+                            switch row {
+                            case .day(let day):
+                                InboxDaySeparator(day: day, size: size)
+                            case .entry(let entry, let header):
+                                InboxRowView(entry: entry, header: header, size: size, column: width.column, focused: focused == entry.id)
+                                    .id(entry.id)
+                            }
+                        }
+                        Color.clear.frame(height: 1).id("inbox-bottom")
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.top, 8)
+                    .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity)
+                }
+                .defaultScrollAnchor(.bottom)
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 120
+                } action: { _, bottom in
+                    atBottom = bottom
+                    if bottom { newBelow = false; markSeen() }
+                }
+                // Rows settle their heights after the first pass (lazy estimates): at the end,
+                // stay at the end, never past it (an empty screen).
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                    if atBottom, ui.scrollRequest == nil { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                }                .onChange(of: entries.count) { old, new in
+                    guard new > old else { return }
+                    // The owner's own send always shows.
+                    if atBottom || entries.last?.isOwner == true {
+                        withAnimation(.snappy) { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                        markSeen()
+                    } else {
+                        newBelow = true
+                    }
+                }
+                .onChange(of: ui.scrollRequest) { _, request in
+                    guard let request else { return }
+                    // An older entry than the rows shown: show down to it first.
+                    if let index = rows.firstIndex(where: { $0.id == request.id }), rows.count - index > window {
+                        window = rows.count - index + 10
+                    }
+                    focus(request.id)
+                    DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(request.id, anchor: .center) } }
+                }
+                .onAppear {
+                    if let request = ui.scrollRequest {
+                        focus(request.id)
+                        DispatchQueue.main.async { proxy.scrollTo(request.id, anchor: .center) }
+                    } else {
+                        // Rows size themselves after the first pass: settle at the end.
+                        DispatchQueue.main.async { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            if ui.scrollRequest == nil { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                        }
+                    }
+                    markSeen()
+                }
+                .onChange(of: activeState) { markSeen() }
+                .onChange(of: visible) { _, shown in
+                    // Laid out while hidden (Sessions mode): settle at the end once it shows.
+                    if shown, atBottom, ui.scrollRequest == nil {
+                        DispatchQueue.main.async { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            if atBottom { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                        }
+                    }
+                    markSeen()
+                }
+                .overlay(alignment: .bottom) {
+                    if newBelow {
+                        Button {
+                            withAnimation(.snappy) { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
+                        } label: {
+                            Label("New messages", systemImage: "arrow.down").font(.callout.weight(.semibold))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+            }
+            Divider()
+            InboxComposer(size: size)
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    /// Highlights `id` briefly (a notification, an open item, a quoted line).
+    private func focus(_ id: String) {
+        withAnimation(.easeOut(duration: 0.2)) { focused = id }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.2))
+            if focused == id { withAnimation(.easeOut(duration: 0.6)) { focused = nil } }
+        }
+    }
+
+    /// Read up to now: only while it's on screen in an active window, at the end of the timeline.
+    private func markSeen() {
+        guard visible, atBottom, activeState != .inactive else { return }
+        model.inboxSeen()
+    }
+
+    private var noMatch: some View {
+        VStack(spacing: 8) {
+            Text("Nothing matches").font(.headline)
+            Button("Show Everything") {
+                model.inboxUI.filter = InboxFilter()
+                model.inboxUI.searching = false
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 60)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "tray").font(.system(size: 34)).foregroundStyle(.tertiary)
+            Text("Nothing here yet").font(.headline)
+            Text("Sessions write here with claudedeck inbox post, notify and ask; decisions show up too. Write to a session below.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 60)
+    }
+}
+
+/// "Today", "Yesterday", a weekday or a date, centered between days.
+struct InboxDaySeparator: View {
+    let day: Date
+    let size: Double
+
+    var body: some View {
+        Text(Self.title(day))
+            .font(.system(size: size * 0.8, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, size * 1.6)
+            .padding(.bottom, size * 0.2)
+    }
+
+    static func title(_ day: Date) -> String {
+        switch InboxLayout.dayName(day) {
+        case .today: String(localized: "Today")
+        case .yesterday: String(localized: "Yesterday")
+        case .weekday(let date): date.formatted(.dateTime.weekday(.wide))
+        case .date(let date):
+            Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+                ? date.formatted(.dateTime.day().month(.wide)) : date.formatted(.dateTime.day().month(.wide).year())
+        }
+    }
+}
+
+// MARK: Rows
+
+/// One entry of the conversation: a session's message or answer (plain, left), the owner's
+/// message or reply (a soft bubble, right), or a decision (a card).
+struct InboxRowView: View {
+    @Environment(AppModel.self) private var model
+    let entry: InboxTimelineEntry
+    /// Shows the sender line (the first of a run).
+    let header: Bool
+    let size: Double
+    /// The session messages' width (InboxWidth; infinity: the pane's); the owner's bubbles take
+    /// up to 85% of it.
+    let column: CGFloat
+    let focused: Bool
+    @State private var hovering = false
+
+    private var ownerColumn: CGFloat { column == .infinity ? .infinity : column * 0.85 }
+
+    var body: some View {
+        Group {
+            switch entry {
+            case .decision(let decision): decisionRow(decision)
+            case .message(let message):
+                if message.isFromOwner { ownerRow(message, text: message.body, quote: nil, delivery: message.delivery, at: message.createdAt) }
+                else { sessionRow(message, reply: nil) }
+            case .reply(let message, let reply):
+                if reply.from == .owner { ownerRow(message, text: reply.text, quote: message.title, delivery: reply.delivery, at: reply.at) }
+                else { sessionRow(message, reply: reply) }
+            }
+        }
+        .padding(.top, header ? size * 1.25 : size * 0.45)
+        .background {
+            // A notification's or an open item's entry, highlighted for a moment.
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.accentColor.opacity(focused ? 0.10 : 0))
+                .padding(.horizontal, -10)
+                .padding(.top, header ? size * 0.75 : 0)
+                .padding(.bottom, -size * 0.35)
+        }
+    }
+
+    // MARK: A session's message or answer
+
+    private func sessionRow(_ message: InboxMessage, reply: InboxReply?) -> some View {
+        let open = reply == nil && message.isOpen
+        return VStack(alignment: .leading, spacing: size * 0.3) {
+            if header { senderLine(message, at: reply?.at ?? message.createdAt).padding(.leading, 12) }
+            VStack(alignment: .leading, spacing: size * 0.4) {
+                if let reply {
+                    let answered = reply.answers.flatMap { id in message.replies.first { $0.id == id }?.text } ?? (message.isFromOwner ? message.body : message.title)
+                    quoteLine(answered, symbol: "arrow.turn.down.right") { model.inboxUI.scrollRequest = InboxScrollRequest(id: message.id) }
+                    InboxMarkdownView(markdown: reply.text, size: size)
+                } else {
+                    messageBody(message)
+                    footer(message)
+                }
+            }
+            // Needs action: a thin accent rule beside the text, nothing heavier.
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                Capsule().fill(open ? Color.orange : Color.clear).frame(width: 3)
+            }
+        }
+        .frame(maxWidth: column, alignment: .leading)
+        .opacity(reply == nil && message.done ? 0.55 : 1)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .overlay(alignment: .topTrailing) {
+            if hovering { hoverActions(message, reply: reply).offset(y: header ? 0 : -size * 0.4) }
+        }
+        .contextMenu { menu(message, text: reply?.text) }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Name (a click shows the session), project, time; quiet.
+    private func senderLine(_ message: InboxMessage, at date: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            let name = message.session.isEmpty ? message.project : message.session
+            if let id = message.sessionID, model.deck.session(id) != nil {
+                Button { model.revealInSidebar(id) } label: {
+                    Text(name).font(.system(size: size * 0.93, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .help("Show this session")
+            } else {
+                Text(name).font(.system(size: size * 0.93, weight: .semibold))
+            }
+            if !message.project.isEmpty, message.project != message.session {
+                Text(message.project).font(.system(size: size * 0.82)).foregroundStyle(.secondary)
+            }
+            Text(date, format: .dateTime.hour().minute()).font(.system(size: size * 0.8)).foregroundStyle(.tertiary)
+        }
+        .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func messageBody(_ message: InboxMessage) -> some View {
+        if let ref = message.ref { refLine(ref) }
+        switch message.kind {
+        case .mirror where !message.body.isEmpty:
+            // A mirrored answer's title is its own first line: the body says it.
+            InboxMarkdownView(markdown: message.body, size: size)
+        case .notify where message.body.isEmpty:
+            Text(message.title).font(.system(size: size)).textSelection(.enabled).lineSpacing(size * 0.25)
+        default:
+            Text(message.title).font(.system(size: size, weight: .semibold)).textSelection(.enabled).lineSpacing(size * 0.2)
+            if !message.body.isEmpty { InboxMarkdownView(markdown: message.body, size: size) }
+        }
+    }
+
+    /// Under a session's message: Done while it waits on the owner (one click), else its state
+    /// as small text.
+    @ViewBuilder
+    private func footer(_ message: InboxMessage) -> some View {
+        let answered = message.isAnswered
+        let blocked = message.sessionID != nil && model.deck.session(message.sessionID!) == nil
+        if message.isOpen || answered || message.done || message.kind == .ask || blocked {
+            HStack(spacing: 10) {
+                if message.isOpen {
+                    Button { model.setInboxDone(message.id, true) } label: {
+                        Label("Mark as Done", systemImage: "checkmark").font(.system(size: size * 0.82, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Mark Done")
+                } else if message.done {
+                    Label("Marked done", systemImage: "checkmark").font(.system(size: size * 0.8)).foregroundStyle(.secondary)
+                }
+                if answered { Text("The session answered").font(.system(size: size * 0.8)).foregroundStyle(.secondary) }
+                if message.kind == .ask, !message.done { Text("Question").font(.system(size: size * 0.8)).foregroundStyle(.secondary) }
+                if blocked, let reason = model.inboxReplyBlocker(message) {
+                    Text(reason).font(.system(size: size * 0.8)).foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.top, size * 0.1)
+        }
+    }
+
+    /// A follow-up's line: what it follows (a message or a decision), one quiet line.
+    @ViewBuilder
+    private func refLine(_ ref: String) -> some View {
+        let title = model.inbox.message(ref)?.title ?? model.decisions.decision(ref)?.question ?? ref
+        quoteLine(title, symbol: "arrowshape.turn.up.backward") { model.inboxUI.scrollRequest = InboxScrollRequest(id: ref) }
+    }
+
+    /// A small, clickable quote of what this answers or follows.
+    private func quoteLine(_ text: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: symbol).font(.system(size: size * 0.7))
+                Text(OwnerInbox.oneLine(text)).lineLimit(1)
+            }
+            .font(.system(size: size * 0.82))
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .help("Show what it refers to")
+    }
+
+    private func hoverActions(_ message: InboxMessage, reply: InboxReply?) -> some View {
+        HStack(spacing: 2) {
+            if model.inboxReplyBlocker(message) == nil {
+                Button { startReply(message) } label: { Image(systemName: "arrowshape.turn.up.left") }
+                    .help("Reply")
+            }
+            if reply == nil, message.needsAction {
+                Button { model.setInboxDone(message.id, !message.done) } label: {
+                    Image(systemName: message.done ? "arrow.uturn.backward" : "checkmark")
+                }
+                .help(message.done ? "Mark Not Done" : "Mark Done")
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 12))
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(.regularMaterial, in: Capsule())
+    }
+
+    @ViewBuilder
+    private func menu(_ message: InboxMessage, text: String?) -> some View {
+        if model.inboxReplyBlocker(message) == nil { Button("Reply") { startReply(message) } }
+        Button(message.done ? "Mark Not Done" : "Mark Done") { model.setInboxDone(message.id, !message.done) }
+        Divider()
+        Button("Copy Text") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text ?? (message.body.isEmpty ? message.title : message.body), forType: .string)
+        }
+        Button("Copy ID (\(message.id))") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(message.id, forType: .string)
+        }
+        if let id = message.sessionID, model.deck.session(id) != nil {
+            Button("Show Session") { model.revealInSidebar(id) }
+        }
+    }
+
+    private func startReply(_ message: InboxMessage) {
+        model.inboxUI.replyTo = message.id
+        model.inboxUI.sendError = nil
+    }
+
+    // MARK: The owner's message or reply
+
+    private func ownerRow(_ message: InboxMessage, text: String, quote: String?, delivery: String?, at date: Date) -> some View {
+        VStack(alignment: .trailing, spacing: size * 0.3) {
+            if header {
+                HStack(spacing: 6) {
+                    Text("You → \(message.session.isEmpty ? message.project : message.session)")
+                    Text(date, format: .dateTime.hour().minute()).foregroundStyle(.tertiary)
+                }
+                .font(.system(size: size * 0.8))
+                .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: size * 0.35) {
+                if let quote {
+                    quoteLine(quote, symbol: "arrowshape.turn.up.left") { model.inboxUI.scrollRequest = InboxScrollRequest(id: message.id) }
+                }
+                InboxMarkdownView(markdown: text, size: size)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if let delivery { deliveryLine(delivery) }
+        }
+        .frame(maxWidth: ownerColumn, alignment: .trailing)
+        // The owner's bubbles always leave room on the left (the sessions' side).
+        .padding(.leading, 96)
+        .contextMenu {
+            Button("Copy Text") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func deliveryLine(_ delivery: String) -> some View {
+        let text: String = switch delivery {
+        case "queued": String(localized: "Queued for the session")
+        case "delivered": String(localized: "Delivered")
+        case "resumed": String(localized: "The stopped session resumes with it")
+        case "resume_queued": String(localized: "The session resumes with it once there's room")
+        case "terminal": String(localized: "Not sent: a plain terminal")
+        default: String(localized: "Not delivered: the session is gone")
+        }
+        return Text(text).font(.system(size: size * 0.75)).foregroundStyle(.tertiary)
+    }
+
+    // MARK: Decisions (the only cards)
+
+    private func decisionRow(_ decision: OwnerDecision) -> some View {
+        Group {
+            switch decision.status {
+            case .pending: DecisionCard(decision: decision, size: size)
+            case .answered: AnsweredDecisionRow(decision: decision, size: size * 0.93)
+            case .cancelled: CancelledDecisionRow(decision: decision, size: size * 0.93)
+            }
+        }
+        .frame(maxWidth: column, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: Markdown
+
+/// An inbox text's markdown at the inbox's size: headings, paragraphs (line breaks kept),
+/// lists, quotes, tables and quiet code blocks with a copy button on hover.
+struct InboxMarkdownView: View {
+    let markdown: String
+    let size: Double
+
+    var body: some View {
+        let blocks = InboxMarkdown.blocks(markdown)
+        VStack(alignment: .leading, spacing: size * 0.55) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                view(for: block)
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    @ViewBuilder
+    private func view(for block: InboxMarkdown.Block) -> some View {
+        switch block {
+        case .heading(let level, let text):
+            Text(Self.inline(text))
+                .font(.system(size: size * (level == 1 ? 1.3 : level == 2 ? 1.16 : 1.04), weight: level == 1 ? .bold : .semibold))
+                .padding(.top, size * 0.3)
+        case .paragraph(let text):
+            Text(Self.inline(text)).font(.system(size: size)).lineSpacing(size * 0.25)
+        case .bullet(let depth, let marker, let text):
+            HStack(alignment: .firstTextBaseline, spacing: size * 0.45) {
+                Text(verbatim: marker).foregroundStyle(.secondary).frame(minWidth: size * 0.7, alignment: .trailing)
+                Text(Self.inline(text)).lineSpacing(size * 0.25)
+            }
+            .font(.system(size: size))
+            .padding(.leading, CGFloat(depth) * size * 1.2)
+        case .quote(let text):
+            Text(Self.inline(text))
+                .font(.system(size: size))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 10)
+                .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
+        case .code(let info, let text):
+            InboxCodeBlock(info: info, code: text, size: size)
+        case .rule:
+            Divider()
+        case .table(let header, let rows):
+            Grid(alignment: .leading, horizontalSpacing: size, verticalSpacing: size * 0.35) {
+                GridRow { ForEach(header.indices, id: \.self) { Text(Self.inline(header[$0])).fontWeight(.semibold) } }
+                Divider()
+                ForEach(rows.indices, id: \.self) { row in
+                    GridRow { ForEach(rows[row].indices, id: \.self) { Text(Self.inline(rows[row][$0])) } }
+                }
+            }
+            .font(.system(size: size * 0.93))
+        }
+    }
+
+    static func inline(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+/// A fenced code block: monospaced on a subtle background, Copy on hover.
+struct InboxCodeBlock: View {
+    let info: String
+    let code: String
+    let size: Double
+    @State private var hovering = false
+    @State private var copied = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(verbatim: code.isEmpty ? " " : code)
+                .font(.system(size: size * 0.86, design: .monospaced))
+                .lineSpacing(size * 0.15)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .onHover { hovering = $0 }
+        .overlay(alignment: .topTrailing) {
+            if hovering || copied {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                    copied = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(5)
+            }
+        }
+    }
+}

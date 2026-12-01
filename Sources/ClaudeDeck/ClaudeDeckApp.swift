@@ -163,6 +163,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, let step else { return false }
+                // The Owner Inbox in front (Inbox mode, or its own window): its text size.
+                let key = NSApp.keyWindow
+                if let key, (key === self.model.tabs.mainWindow && self.model.inboxUI.mainMode == .inbox)
+                    || key.identifier?.rawValue.hasPrefix("owner-inbox") == true {
+                    InboxTextSize.zoom(by: step)
+                    return true
+                }
                 let editorTab = NSApp.keyWindow != nil && NSApp.keyWindow === self.model.tabs.mainWindow && self.model.tabs.selected.fileURL != nil
                 if editorTab || EditorRegistry.isEditorWindow(NSApp.keyWindow) { EditorRegistry.zoom(by: step, model: self.model); return true }
                 // The Decisions tab in front: its own text size.

@@ -1,0 +1,132 @@
+import ClaudeDeckCore
+import SwiftUI
+
+/// One light line above the inbox conversation: the title, "N open ›" (a popover listing what
+/// waits on the owner), the search field while searching (⌘F; Esc clears), and one menu for the
+/// filters (All / Open / Unread, a project with its unread count) and the display (text size,
+/// message width).
+struct InboxHeader: View {
+    @Environment(AppModel.self) private var model
+    /// Every entry (not filtered): the counts.
+    let all: [InboxTimelineEntry]
+    /// ⌘F opens the search (the inbox is what's in front).
+    let findKey: Bool
+    @State private var showOpen = false
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        let ui = model.inboxUI
+        let open = InboxQuery.openItems(messages: model.inbox.messages, decisions: model.decisions.decisions)
+        HStack(spacing: 12) {
+            Text("Owner Inbox").font(.system(size: 14, weight: .semibold))
+            if !open.isEmpty {
+                Button { showOpen.toggle() } label: {
+                    Text("\(open.count) open ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.orange)
+                }
+                .buttonStyle(.plain)
+                .help("What waits on you")
+                .popover(isPresented: $showOpen, arrowEdge: .bottom) { openList(open) }
+            }
+            Spacer(minLength: 8)
+            if ui.searching {
+                TextField("Search titles and texts", text: Binding(get: { ui.filter.search }, set: { ui.filter.search = $0 }))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                    .focused($searchFocused)
+                    .onAppear { searchFocused = true }
+                    .onExitCommand { closeSearch() }
+            } else {
+                Button { openSearch() } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(.borderless)
+                    .help("Search (⌘F)")
+            }
+            filterMenu
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background {
+            // ⌘F while the inbox is in front.
+            Button("") { openSearch() }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(!findKey)
+                .hidden()
+        }
+    }
+
+    private func openSearch() {
+        model.inboxUI.searching = true
+        searchFocused = true
+    }
+
+    private func closeSearch() {
+        model.inboxUI.filter.search = ""
+        model.inboxUI.searching = false
+    }
+
+    private func openList(_ items: [InboxOpenItem]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(items) { item in
+                    Button {
+                        showOpen = false
+                        // Nothing narrowing the conversation may hide it.
+                        model.inboxUI.filter = InboxFilter()
+                        model.inboxUI.searching = false
+                        model.inboxUI.scrollRequest = InboxScrollRequest(id: item.id)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: item.isDecision ? "signpost.right.and.left" : "circle.fill")
+                                .font(.system(size: item.isDecision ? 11 : 6))
+                                .foregroundStyle(.orange)
+                                .frame(width: 14)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                Text("\(item.origin) · \(item.date, format: .relative(presentation: .numeric))")
+                                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(6)
+        }
+        .frame(width: 360)
+        .frame(maxHeight: 420)
+    }
+
+    private var filterMenu: some View {
+        let ui = model.inboxUI
+        let projects = InboxQuery.projects(messages: model.inbox.messages, decisions: model.decisions.decisions)
+        let unread = InboxQuery.unreadByProject(all, seenUntil: model.inbox.seenUntil)
+        return Menu {
+            Picker("Show", selection: Binding(get: { ui.filter.scope }, set: { ui.filter.scope = $0 })) {
+                Text("All").tag(InboxFilter.Scope.all)
+                Text("Waiting on You").tag(InboxFilter.Scope.open)
+                Text("Unread").tag(InboxFilter.Scope.unread)
+            }
+            .pickerStyle(.inline)
+            Picker("Project", selection: Binding(get: { ui.filter.project }, set: { ui.filter.project = $0 })) {
+                Text("All Projects").tag("")
+                ForEach(projects, id: \.self) { project in
+                    let count = unread[project] ?? 0
+                    Text(verbatim: count > 0 ? "\(project) (\(count))" : project).tag(project)
+                }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            InboxDisplayMenu()
+        } label: {
+            Image(systemName: ui.filter.isNarrowed ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Filter and view")
+    }
+}

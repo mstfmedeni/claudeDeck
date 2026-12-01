@@ -75,6 +75,8 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SettingsCategory.storageKey, store: .windowState) private var category = SettingsCategory.general
     @AppStorage(InboxOpenOn.key, store: .windowState) private var openOn = InboxOpenOn.lastUsed
+    @AppStorage(InboxTextSize.key, store: .windowState) private var inboxTextSize = InboxTextSize.standard
+    @AppStorage(InboxWidth.key, store: .windowState) private var inboxWidth = InboxWidth.full
     @State private var installed = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -254,6 +256,16 @@ struct SettingsView: View {
             }
             Toggle("Wrap Lines", isOn: setting(\.editorWrapLines))
             Toggle("Open files in separate windows instead of tabs", isOn: setting(\.openFilesInSeparateWindow))
+        }
+        Section("Owner Inbox") {
+            Stepper(value: $inboxTextSize, in: InboxTextSize.range, step: 1) {
+                Text("Text size: \(Int(inboxTextSize)) pt")
+            }
+            Picker("Message width", selection: $inboxWidth) {
+                ForEach(InboxWidth.allCases) { Text($0.title).tag($0) }
+            }
+            Text("Also in the inbox's filter menu; ⌘+ / ⌘- / ⌘0 change the text size while the inbox is in front.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

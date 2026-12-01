@@ -1122,7 +1122,15 @@
       }
     },
     "%@ · %@": {
-      "shouldTranslate": false
+      "shouldTranslate": false,
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        }
+      }
     },
     "%@ — Previous Conversations": {
       "localizations": {
@@ -26150,6 +26158,206 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oturumlarından gelen mesajlar (⌘⇧I)"
+          }
+        }
+      }
+    },
+    "%lld open ›": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld açık iş ›"
+          }
+        }
+      }
+    },
+    "Search titles and texts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlık ve metinlerde ara"
+          }
+        }
+      }
+    },
+    "Search (⌘F)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ara (⌘F)"
+          }
+        }
+      }
+    },
+    "What waits on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyenler"
+          }
+        }
+      }
+    },
+    "Filter and view": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Süzgeç ve görünüm"
+          }
+        }
+      }
+    },
+    "Waiting on You": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni Bekleyenler"
+          }
+        }
+      }
+    },
+    "Unread": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okunmamış"
+          }
+        }
+      }
+    },
+    "Nothing matches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşen bir şey yok"
+          }
+        }
+      }
+    },
+    "Show Everything": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepsini Göster"
+          }
+        }
+      }
+    },
+    "Text Size: %lld pt": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazı boyutu: %lld pt"
+          }
+        }
+      }
+    },
+    "System Size": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem boyutu"
+          }
+        }
+      }
+    },
+    "Message Width": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj genişliği"
+          }
+        }
+      }
+    },
+    "Message width": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj genişliği"
+          }
+        }
+      }
+    },
+    "Narrow": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar"
+          }
+        }
+      }
+    },
+    "Medium": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orta"
+          }
+        }
+      }
+    },
+    "Mark as Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapıldı"
+          }
+        }
+      }
+    },
+    "Marked done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapıldı"
+          }
+        }
+      }
+    },
+    "The session answered": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum yanıtladı"
+          }
+        }
+      }
+    },
+    "Text size: %lld pt": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazı boyutu: %lld pt"
+          }
+        }
+      }
+    },
+    "Also in the inbox's filter menu; ⌘+ / ⌘- / ⌘0 change the text size while the inbox is in front.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen kutusunun süzgeç menüsünde de var; gelen kutusu öndeyken ⌘+ / ⌘- / ⌘0 yazı boyutunu değiştirir."
           }
         }
       }
