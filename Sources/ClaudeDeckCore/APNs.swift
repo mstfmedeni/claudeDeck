@@ -102,12 +102,18 @@ public enum APNs {
 
     /// An alert that isn't about a session (e.g. a failed ServerPlan deploy): no `sessionID`, so a
     /// tap only opens the app.
-    public static func noticePayload(title: String, subtitle: String?, body: String, threadID: String, sound: Bool) -> Data {
+    /// `info`: extra top-level keys for the app (an Owner Inbox message's id as `inbox`, so a tap
+    /// opens the inbox at it); `badge`: the app icon's number.
+    public static func noticePayload(title: String, subtitle: String?, body: String, threadID: String, sound: Bool,
+                                     info: [String: String] = [:], badge: Int? = nil) -> Data {
         var alert: [String: Any] = ["title": title, "body": body]
         if let subtitle { alert["subtitle"] = subtitle }
         var aps: [String: Any] = ["alert": alert, "thread-id": threadID]
         if sound { aps["sound"] = "default" }
-        return (try? JSONSerialization.data(withJSONObject: ["aps": aps], options: [.sortedKeys])) ?? Data()
+        if let badge { aps["badge"] = max(0, badge) }
+        var root: [String: Any] = info
+        root["aps"] = aps
+        return (try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])) ?? Data()
     }
 
     public static func host(for environment: String) -> String {

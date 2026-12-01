@@ -25,6 +25,8 @@ final class RemoteStore {
     /// Prompts answered from here, waiting for the Mac's result.
     private(set) var answering: Set<UUID> = []
     var answerError: String?
+    /// The Owner Inbox on this device (InboxScreen.swift).
+    let inboxUI = PhoneInbox()
 
     // Conversations (ConversationView).
     struct Conversation: Equatable {
@@ -379,6 +381,9 @@ final class RemoteStore {
         connection = .unpaired
     }
 
+    /// The app is on screen (not in the background).
+    var isActiveInFront: Bool { inForeground }
+
     // MARK: Lifecycle
 
     /// Scene phase: connect in front, let go in the background (after a short grace: back
@@ -598,6 +603,9 @@ final class RemoteStore {
         next.onServerPlanContainers = { [weak self] message in
             MainActor.assumeIsolated { self?.containersArrived(message) }
         }
+        next.onInbox = { [weak self] message in
+            MainActor.assumeIsolated { self?.inboxArrived(message) }
+        }
         hostConnection = next
         next.start()
     }
@@ -637,6 +645,7 @@ final class RemoteStore {
             for id in openConversations.keys { requestLatest(id) }
             editsAsked = [:]
             for id in openEdits.keys { requestEdits(id) }
+            inboxUI.connectionStarted()
             onConnected?()
         case .disconnected(let reason):
             hostConnection = nil
@@ -701,6 +710,7 @@ final class RemoteStore {
         }
         answering = answering.filter { new.session($0)?.permissionStamp != nil || new.session($0)?.state == .needsAnswer }
         for session in fresh { LocalAlerts.post(session, hostName: new.hostName) }
+        inboxSnapshotArrived(new)
     }
 
     // MARK: Answers

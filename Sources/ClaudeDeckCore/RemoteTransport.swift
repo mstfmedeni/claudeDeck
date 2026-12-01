@@ -397,6 +397,17 @@ public final class RemoteServer: @unchecked Sendable {
                                               _ reply: @escaping @Sendable (String?) -> Void) -> Void)?
     /// `changeDecisionAnswer` (the answer cut to `Decisions.maxAnswer`).
     public var onChangeDecisionAnswer: ((_ id: String, _ answer: String) -> Void)?
+    /// `inboxPageRequest`: reply with the page (limit clamped to 1…100).
+    public var onInboxPage: ((_ before: Date, _ limit: Int, _ reply: @escaping @Sendable (RemoteInboxPage) -> Void) -> Void)?
+    /// `inboxGet` (ids checked): reply with the whole message, nil when unknown.
+    public var onInboxGet: ((_ id: String, _ reply: @escaping @Sendable (InboxMessage?) -> Void) -> Void)?
+    /// `inboxReply` (text cut to `OwnerInbox.maxReply`): reply nil once it went, else why not.
+    public var onInboxReply: ((_ id: String, _ text: String, _ reply: @escaping @Sendable (String?) -> Void) -> Void)?
+    /// `inboxCompose`: reply with the new message's id, or why not.
+    public var onInboxCompose: ((_ sessionID: UUID, _ text: String, _ reply: @escaping @Sendable (String?, String?) -> Void) -> Void)?
+    public var onInboxDone: ((_ id: String, _ done: Bool) -> Void)?
+    public var onInboxSeen: ((_ until: Date) -> Void)?
+    public var onInboxMirror: ((_ sessionID: UUID, _ on: Bool) -> Void)?
     /// The set of sessions any remote watches changed (the host taps only those).
     public var onWatchedChanged: ((Set<UUID>) -> Void)?
 
@@ -707,6 +718,32 @@ public final class RemoteServer: @unchecked Sendable {
                 }
             case .changeDecisionAnswer(let decisionID, let answer) where Decisions.isValidID(decisionID):
                 onChangeDecisionAnswer?(decisionID, String(answer.prefix(Decisions.maxAnswer)))
+            case .inboxPageRequest(let before, let limit):
+                let channel = peer.channel
+                onInboxPage?(before, min(max(limit, 1), 100)) { [queue] page in
+                    queue.async { channel.send(.inboxPage(before: before, page: page)) }
+                }
+            case .inboxGet(let messageID) where OwnerInbox.isValidID(messageID):
+                let channel = peer.channel
+                onInboxGet?(messageID) { [queue] message in
+                    queue.async { channel.send(.inboxMessage(id: messageID, message: message)) }
+                }
+            case .inboxReply(let requestID, let messageID, let text) where OwnerInbox.isValidID(messageID):
+                let channel = peer.channel
+                onInboxReply?(messageID, String(text.prefix(OwnerInbox.maxReply))) { [queue] error in
+                    queue.async { channel.send(.inboxResult(requestID: requestID, messageID: messageID, error: error)) }
+                }
+            case .inboxCompose(let requestID, let sessionID, let text):
+                let channel = peer.channel
+                onInboxCompose?(sessionID, String(text.prefix(OwnerInbox.maxReply))) { [queue] id, error in
+                    queue.async { channel.send(.inboxResult(requestID: requestID, messageID: id, error: error)) }
+                }
+            case .inboxDone(let messageID, let done) where OwnerInbox.isValidID(messageID):
+                onInboxDone?(messageID, done)
+            case .inboxSeen(let until):
+                onInboxSeen?(until)
+            case .inboxMirror(let sessionID, let on):
+                onInboxMirror?(sessionID, on)
             case .browseFolder(let path):
                 let channel = peer.channel
                 onBrowseFolder?(path) { [queue] answer in queue.async { channel.send(answer) } }
@@ -873,6 +910,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
     public var onServerPlanRepairResult: ((_ deploymentID: Int, _ sessionID: UUID?, _ error: String?) -> Void)?
     /// `.serverPlanContainers` and `.serverPlanContainerActionResult` answers.
     public var onServerPlanContainers: ((RemoteMessage) -> Void)?
+    /// `.inboxPage`, `.inboxMessage` and `.inboxResult` answers.
+    public var onInbox: ((RemoteMessage) -> Void)?
     /// Each way tried (or skipped), once it's decided (the phone's Connection Log), with the time
     /// it started. Doesn't change what happens.
     public var onAttemptEnded: ((_ address: String, _ route: RemoteRoute, _ startedAt: Date, _ outcome: RemoteConnectionLog.Outcome) -> Void)?
@@ -1292,6 +1331,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
             self.onServerPlanRepairResult?(id, sessionID, error)
         case .serverPlanContainers, .serverPlanContainerActionResult:
             if authenticated { self.onServerPlanContainers?(message) }
+        case .inboxPage, .inboxMessage, .inboxResult:
+            if authenticated { self.onInbox?(message) }
         case .refused(let reason):
             if authenticated {
                 self.end(.refused(reason))

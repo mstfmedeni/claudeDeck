@@ -1131,6 +1131,25 @@ command doesn't check.
   needs-action messages plus pending decisions (no badge at zero). A needs-action `post` is a
   notification (unless notifications are off); clicking it opens the inbox at the message.
   Everything up to the time the timeline was last at its end in a visible window counts as read.
+- **On the phone and iPad** (Macs with remote feature `inbox`): the same conversation, decisions
+  included (answered in place with the phone's decision cards). iPhone: an **Inbox** tab between
+  Sessions and Mac Screen with the badge; iPad: an **Owner Inbox** row in the list and a
+  **Sessions | Inbox | Both** control in the toolbar (Both: the inbox beside the selected session,
+  the divider dragged to resize). **Reply** under a session's bubble (or a long press) quotes it
+  above the composer; replies and new messages go through the Mac's own reply and compose, so the
+  session gets the same `[Owner reply to …]` / `[Owner message …]` text and the same delivery.
+  The long-press menu also has Mark Done / Not Done, Copy, Show Session and the session's
+  **Mirror Replies to Owner Inbox**; the composer's **To** menu picks the target (default as on
+  the Mac) and has the mirror switch too. Settings › Owner Inbox › **Open on**: Last Used
+  (default), Sessions or Owner Inbox, kept on the device. **Read marks are the Mac's**, shared: the
+  phone marks read up to the newest entry it showed at the timeline's end (never past the Mac's
+  clock), and the badge (unread needs-action messages plus pending decisions) is the same number
+  on both. A needs-action `post` or `ask` is pushed to paired phones that aren't connected
+  (whatever the read mark; notifications on), a connected phone shows its own banner unless the
+  inbox is on screen; a tap opens the inbox at the message. The snapshot carries the newest 40
+  messages and every open one (bodies and answers cut at 3 000 characters, the newest 12 answers,
+  600 KB at most); **Earlier Messages** loads older ones 30 at a time and **Show All** fetches a
+  cut message whole. New items arrive with the next snapshot, within a second.
 - **JSON** (`--json`): `id, created_at, kind` (`post`/`notify`/`ask`/`owner`/`mirror`)`,
   session_id, session, project_id, project, title, body, needs_action, ref, read, done, done_at,
   note_id, delivery` (the owner's own messages)`, replies` (`[{id, at, from` (`owner`/`session`)`,

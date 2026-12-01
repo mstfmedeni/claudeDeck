@@ -17,11 +17,13 @@ enum MacScreen {
     static let agents = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE0000007")!
     static let approvals = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE0000008")!
     static let load = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE0000009")!
+    /// The Owner Inbox (iPad's sidebar row; the iPhone has a tab).
+    static let inbox = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE000000A")!
 
     /// Not a session: the Mac never has it, and it mustn't be cleared as one it lost.
     static func isScreen(_ id: UUID) -> Bool {
         id == ScreenTab.id || id == dashboard || id == servers || id == simulators || id == decisions || id == agenda || id == agents
-            || id == approvals || id == load
+            || id == approvals || id == load || id == inbox
     }
 
     @MainActor @ViewBuilder
@@ -35,6 +37,7 @@ enum MacScreen {
         case agents: AgentTreeScreen()
         case approvals: ApprovalsScreen()
         case load: LoadScreen()
+        case inbox: InboxScreen()
         default: EmptyView()
         }
     }

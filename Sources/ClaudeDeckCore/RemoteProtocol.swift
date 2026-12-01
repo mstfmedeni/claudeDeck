@@ -249,6 +249,31 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     /// window (`ResolvedApproval.reapprovableUntil`; hosts with `Feature.reapproveApproval`).
     /// The host runs the call it kept and the next snapshot shows it approved, then its result.
     case reapproveApproval(id: String)
+    /// Remote → host: inbox messages last updated before `before` (older than the snapshot's
+    /// window), a page at a time (hosts with `Feature.inbox`). Answered with `inboxPage`.
+    case inboxPageRequest(before: Date, limit: Int)
+    /// Host → remote: the answer (oldest first; `hasMoreBefore`: there are older ones still).
+    case inboxPage(before: Date, page: RemoteInboxPage)
+    /// Remote → host: one inbox message with its whole thread, uncut (hosts with `Feature.inbox`).
+    /// Answered with `inboxMessage` (nil: no such message).
+    case inboxGet(id: String)
+    case inboxMessage(id: String, message: InboxMessage?)
+    /// Remote → host: the owner replies to an inbox message; it reaches the posting session as
+    /// `[Owner reply to m_… "Title"]`, the way a reply written on the Mac does (hosts with
+    /// `Feature.inbox`). Answered with `inboxResult`; the next snapshot shows it in the thread.
+    case inboxReply(requestID: UUID, id: String, text: String)
+    /// Remote → host: the owner writes to a session (`[Owner message m_…]`; hosts with
+    /// `Feature.inbox`). Answered with `inboxResult` (`messageID`: the new message).
+    case inboxCompose(requestID: UUID, sessionID: UUID, text: String)
+    /// Host → remote: nil error: sent.
+    case inboxResult(requestID: UUID, messageID: String?, error: String?)
+    /// Remote → host: mark an inbox message done (or open again; hosts with `Feature.inbox`).
+    case inboxDone(id: String, done: Bool)
+    /// Remote → host: the owner saw the inbox up to this entry's date (the host never takes a
+    /// date after its own clock; hosts with `Feature.inbox`). The read mark is the Mac's, shared.
+    case inboxSeen(until: Date)
+    /// Remote → host: "Mirror Replies to Owner Inbox" for a session (hosts with `Feature.inbox`).
+    case inboxMirror(sessionID: UUID, on: Bool)
     /// Phone → host: send push notifications to this device (APNs.swift).
     case registerPush(token: Data, topic: String, environment: String, deviceName: String)
     case ping
@@ -394,6 +419,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
     public var decisionHistory: [OwnerDecision]?
     /// The Mac's load level and numbers (hosts with `Feature.load`; only while a remote is connected).
     public var load: RemoteLoad?
+    /// The Owner Inbox: the newest messages, the read mark, unread and badge counts (hosts with
+    /// `Feature.inbox`). Decisions come in `decisions` / `decisionHistory` as before.
+    public var inbox: RemoteInbox?
 
     public enum Feature {
         /// `sendPromptWithFiles` (phone) and `pasteFiles` (another Mac).
@@ -477,7 +505,10 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         public static let remoteControl = "remoteControl"
         /// `RemoteProject.status`: each project's status line (read-only).
         public static let projectStatus = "projectStatus"
-        public static let all: Set<String> = [projectStatus,files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// `inbox` in the snapshot; `inboxPageRequest`, `inboxGet`, `inboxReply`, `inboxCompose`,
+        /// `inboxDone`, `inboxSeen`, `inboxMirror`; inbox pushes carry `inbox` (the message id).
+        public static let inbox = "inbox"
+        public static let all: Set<String> = [projectStatus, inbox, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,

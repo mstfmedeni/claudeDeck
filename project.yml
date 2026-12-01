@@ -181,6 +181,8 @@ targets:
       - Sources/ClaudeDeckCore/PromptQueue.swift
       - Sources/ClaudeDeckCore/Agents.swift
       - Sources/ClaudeDeckCore/Decisions.swift
+      - Sources/ClaudeDeckCore/OwnerInbox.swift
+      - Sources/ClaudeDeckCore/RemoteInbox.swift
       - Sources/ClaudeDeckCore/AgendaBoard.swift
       - Sources/ClaudeDeckCore/AgentTree.swift
       - Sources/ClaudeDeckCore/TerminalKeys.swift

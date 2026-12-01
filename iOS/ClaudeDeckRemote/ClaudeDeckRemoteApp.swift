@@ -92,6 +92,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Allow / Deny on a notification: connect, answer, wait for the Mac (iOS gives us ~30 s).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        // An Owner Inbox message (the Mac's push or this app's banner): the inbox, at it.
+        if let message = info["inbox"] as? String {
+            await MainActor.run { store.openInbox(at: message) }
+            return
+        }
         guard let raw = info["sessionID"] as? String, let id = UUID(uuidString: raw) else { return }
         let stamp = (info["stamp"] as? String).flatMap(Double.init) ?? (info["stamp"] as? Double)
         let action = response.actionIdentifier

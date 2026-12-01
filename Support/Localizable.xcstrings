@@ -1,6 +1,76 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Not connected to the Mac.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac'e bağlı değil."
+          }
+        }
+      }
+    },
+    "Earlier Messages": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Mesajlar"
+          }
+        }
+      }
+    },
+    "Show All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamını Göster"
+          }
+        }
+      }
+    },
+    "Write to the session…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturuma yaz…"
+          }
+        }
+      }
+    },
+    "%lld new": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld yeni"
+          }
+        }
+      }
+    },
+    "Resize": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden boyutlandır"
+          }
+        }
+      }
+    },
+    "What the app shows when it starts, on this device: the view you used last, your sessions, or the Owner Inbox. Read marks are shared with the Mac.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama açılınca bu cihazda ne gösterilsin: en son kullandığın görünüm, oturumların ya da Gelen Kutun. Okundu işaretleri Mac ile ortak."
+          }
+        }
+      }
+    },
     "Owner Inbox": {
       "localizations": {
         "tr": {

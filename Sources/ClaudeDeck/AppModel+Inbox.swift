@@ -116,7 +116,7 @@ extension AppModel {
     /// The owner replies to a message: kept in its thread and delivered to the session as
     /// `[Owner reply to m_… "Title"]` (queued when busy, resuming it when stopped).
     @discardableResult
-    func replyToInbox(_ id: String, text raw: String) -> Bool {
+    func replyToInbox(_ id: String, text raw: String, from place: String = "on the Mac") -> Bool {
         guard let text = OwnerInbox.cleanReply(raw), let message = inbox.message(id), inboxReplyBlocker(message) == nil,
               let sessionID = message.sessionID else { return false }
         let reply = InboxReply(from: .owner, text: text)
@@ -131,14 +131,14 @@ extension AppModel {
         if message.kind == .ask, let note = message.noteID { agentNoteAction(note, in: sessionID, action: .dismiss) }
         inboxChanged(added: nil)
         logAgent(message.session.isEmpty ? message.project : message.session, inbound: false,
-                 "inbox \(message.id) replied on the Mac · " + Self.decisionDeliveryLog(delivery))
+                 "inbox \(message.id) replied \(place) · " + Self.decisionDeliveryLog(delivery))
         return true
     }
 
     /// The owner writes to a session (New message): a message whose source is that session,
     /// delivered as `[Owner message m_…]`. Nil when the session can't take it.
     @discardableResult
-    func composeInbox(to sessionID: UUID, text raw: String) -> String? {
+    func composeInbox(to sessionID: UUID, text raw: String, from place: String = "on the Mac") -> String? {
         guard let text = OwnerInbox.cleanReply(raw), let session = deck.session(sessionID), session.kind == .claude else { return nil }
         var id = OwnerInbox.newID()
         while inbox.message(id) != nil { id = OwnerInbox.newID() }
@@ -151,7 +151,7 @@ extension AppModel {
         if delivery != "queued" { inbox.setDelivery(id, reply: nil, delivery) }
         if ["resumed", "resume_queued"].contains(delivery) { inboxAwaiting[sessionID] = id }
         inboxChanged(added: nil)
-        logAgent(session.name, inbound: false, "inbox \(id) written on the Mac · " + Self.decisionDeliveryLog(delivery))
+        logAgent(session.name, inbound: false, "inbox \(id) written \(place) · " + Self.decisionDeliveryLog(delivery))
         return id
     }
 
@@ -287,6 +287,36 @@ extension AppModel {
         } catch {
             logAgent("ClaudeDeck", inbound: false, "couldn't save the inbox: \(error.localizedDescription)", ok: false)
         }
+    }
+
+    // MARK: The phone (RemoteController)
+
+    /// `RemoteSnapshot.inbox`: the newest messages, the read mark and the counts the phone shows.
+    func remoteInbox() -> RemoteInbox {
+        let page = RemoteInbox.window(inbox)
+        let entries = InboxTimeline.entries(messages: inbox.messages, decisions: decisions.decisions)
+        let claude = deck.sessions.filter { $0.kind == .claude }.map(\.id)
+        return RemoteInbox(page: page, seenUntil: inbox.seenUntil, unread: InboxTimeline.unreadCount(entries, seenUntil: inbox.seenUntil),
+                           badge: inboxBadgeCount, mirrored: inbox.mirrored.filter { deck.session($0) != nil }.sorted { $0.uuidString < $1.uuidString },
+                           defaultTarget: defaultInboxTarget, targets: claude,
+                           noReply: page.messages.filter { inboxReplyBlocker($0) != nil }.map(\.id))
+    }
+
+    /// A reply from the phone: nil once it went, else why not (the Mac's words).
+    func phoneInboxReply(_ id: String, text: String) -> String? {
+        guard let message = inbox.message(id) else { return String(localized: "The reply couldn't be sent.") }
+        if let blocker = inboxReplyBlocker(message) { return blocker }
+        return replyToInbox(id, text: text, from: "from the phone") ? nil : String(localized: "The reply couldn't be sent.")
+    }
+
+    /// A new message from the phone: its id, or why not. The target becomes the last one written to.
+    func phoneInboxCompose(to sessionID: UUID, text: String) -> (id: String?, error: String?) {
+        guard deck.session(sessionID)?.kind == .claude else { return (nil, String(localized: "Choose a Claude session to write to.")) }
+        guard let id = composeInbox(to: sessionID, text: text, from: "from the phone") else {
+            return (nil, String(localized: "The reply couldn't be sent."))
+        }
+        inboxUI.lastTarget = sessionID
+        return (id, nil)
     }
 
     // MARK: Showing it

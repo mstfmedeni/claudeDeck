@@ -129,7 +129,12 @@ struct RootView: View {
     @Binding var windowSession: UUID?
     @State private var sceneID = UUID()
     @State private var selection: UUID?
-    @State private var phoneTab = PhoneTab.sessions
+    @State private var phoneTab = InboxOpenOn.startsOnInbox ? PhoneTab.inbox : PhoneTab.sessions
+    /// iPad: the Owner Inbox beside the selected session (Both).
+    @AppStorage(InboxPadMode.besideKey) private var inboxBeside = false
+    /// The last session shown (Sessions / Both from the inbox go back to it).
+    @State private var lastSession: UUID?
+    @State private var appearedAt = Date()
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SidebarMode.key) private var sidebarMode = SidebarMode.full
     /// Icons / hidden mode: the full list is out (the pointer on the strip or the edge tab).
@@ -175,16 +180,15 @@ struct RootView: View {
                             Divider()
                         }
                         Group {
-                        // A new identity per session: another session opened from a notification starts fresh.
-                        if selection == ScreenTab.id {
-                            ScreenDetailView(back: { selection = nil }, toggleList: { withAnimation { screenListOpen.toggle() } })
-                        } else if let selection, MacScreen.isScreen(selection) {
-                            MacScreen.view(for: selection)
-                        } else if let selection {
-                            SessionDetailView(sessionID: selection).id(selection)
-                        } else {
-                            ContentUnavailableView("No Session Selected", systemImage: "terminal")
-                        }
+                            let beside = inboxBeside && store.inbox != nil && sizeClass == .regular && !Self.usesTabs
+                            if beside, let selection, selection != MacScreen.inbox, selection != ScreenTab.id {
+                                // Both: the inbox and the session side by side.
+                                InboxSplit { detail(selection) }
+                            } else if beside, selection == nil {
+                                InboxScreen()
+                            } else {
+                                detail(selection)
+                            }
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -196,6 +200,11 @@ struct RootView: View {
                     .toolbar {
                         if sizeClass == .regular {
                             ToolbarItem(placement: .topBarLeading) { SidebarModeMenu(mode: $sidebarMode) }
+                            if store.inbox != nil {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    InboxPadModePicker(mode: padModeBinding, badge: store.inbox?.badge ?? 0)
+                                }
+                            }
                         }
                     }
                 }
@@ -209,11 +218,22 @@ struct RootView: View {
                 // iPhone: Sessions and the Mac's screen as tabs, one tap apart (the iPad's sidebar
                 // has the screen as its first row instead).
                 if Self.usesTabs {
-                    TabView(selection: $phoneTab) {
+                    // The inbox tab only from a Mac that sends it (an older Mac: Sessions instead).
+                    let tab = Binding(get: { phoneTab == .inbox && store.inbox == nil ? .sessions : phoneTab }, set: { phoneTab = $0 })
+                    TabView(selection: tab) {
                         Tab("Sessions", systemImage: "terminal", value: PhoneTab.sessions) { sessions }
+                        if let inbox = store.inbox {
+                            Tab("Inbox", systemImage: inbox.badge > 0 ? "tray.full" : "tray", value: PhoneTab.inbox) {
+                                NavigationStack { InboxScreen() }
+                            }
+                            .badge(inbox.badge)
+                        }
                         Tab("Mac Screen", systemImage: "display", value: PhoneTab.screen) {
                             NavigationStack { ScreenDetailView(back: { phoneTab = .sessions }) }
                         }
+                    }
+                    .onChange(of: phoneTab) { _, tab in
+                        if tab != .screen { InboxOpenOn.remember(inbox: tab == .inbox) }
                     }
                 } else {
                     sessions
@@ -223,6 +243,11 @@ struct RootView: View {
         .environment(\.sceneID, sceneID)
         .onAppear {
             store.sceneAppeared(sceneID)
+            appearedAt = Date()
+            // iPad: Open On (iPhone picks its tab when the view is made).
+            if !Self.usesTabs, selection == nil, windowSession == nil, InboxOpenOn.startsOnInbox, !inboxBeside {
+                selection = MacScreen.inbox
+            }
             // iPad only, and only a session the Mac still has (an unknown snapshot is checked when it comes).
             // A value saved by an older build on iPhone: dropped.
             if UIDevice.current.userInterfaceIdiom != .pad { windowSession = nil }
@@ -236,6 +261,10 @@ struct RootView: View {
             if phase == .active { store.sceneActivated(sceneID) }
         }
         .onChange(of: selection, initial: true) { _, id in
+            if !Self.usesTabs {
+                if let id, !MacScreen.isScreen(id) { lastSession = id }
+                if id == MacScreen.inbox { InboxOpenOn.remember(inbox: true) } else if id != nil, !inboxBeside { InboxOpenOn.remember(inbox: false) }
+            }
             if id == ScreenTab.id {
                 store.sceneSelected(sceneID, session: nil)
                 if sizeClass == .regular, sidebarMode != .full { withAnimation { hiddenOpen = false } }
@@ -279,6 +308,8 @@ struct RootView: View {
             }
             store.openRequest = nil
             selection = request.session
+            // A session's name tapped in the inbox tab: the session in the Sessions tab.
+            if Self.usesTabs, phoneTab == .inbox { phoneTab = .sessions }
         }
         // `claudedeck://screen` / `vnc://`: the screen tab first, then the connection (so it doesn't
         // start behind a hidden view). The window in front takes it.
@@ -303,6 +334,17 @@ struct RootView: View {
         .onChange(of: ScreenSharingStore.shared.hasSession) { _, live in
             if live { screenListOpen = false }
         }
+        // A notification tap (or the app's banner) for an inbox message: the inbox comes forward.
+        .onChange(of: store.inboxUI.showRequest, initial: true) { _, request in
+            guard let request, store.inboxUI.showRequest?.token == request.token,
+                  store.activeScene == nil || store.activeScene == sceneID else { return }
+            store.inboxUI.showRequest = nil
+            if Self.usesTabs {
+                phoneTab = .inbox
+            } else if !(inboxBeside && sizeClass == .regular && selection != nil && selection != ScreenTab.id) {
+                selection = MacScreen.inbox
+            }
+        }
         .onChange(of: store.newWindowRequest) { _, request in
             guard let request, store.newWindowRequest?.token == request.token else { return }
             store.newWindowRequest = nil
@@ -314,7 +356,45 @@ struct RootView: View {
 // MARK: Sessions
 
 extension RootView {
-    enum PhoneTab: Hashable { case sessions, screen }
+    enum PhoneTab: Hashable { case sessions, inbox, screen }
+
+    /// The detail column for a selection (a session, a Mac screen, the inbox, or nothing).
+    @ViewBuilder
+    func detail(_ selection: UUID?) -> some View {
+        // A new identity per session: another session opened from a notification starts fresh.
+        if selection == ScreenTab.id {
+            ScreenDetailView(back: { self.selection = nil }, toggleList: { withAnimation { screenListOpen.toggle() } })
+        } else if let selection, MacScreen.isScreen(selection) {
+            MacScreen.view(for: selection)
+        } else if let selection {
+            SessionDetailView(sessionID: selection).id(selection)
+        } else {
+            ContentUnavailableView("No Session Selected", systemImage: "terminal")
+        }
+    }
+
+    /// iPad's Sessions | Inbox | Both: Inbox is the inbox selected, Both the inbox beside the session.
+    var padModeBinding: Binding<InboxPadMode> {
+        Binding(
+            get: { inboxBeside ? .both : selection == MacScreen.inbox ? .inbox : .sessions },
+            set: { mode in
+                switch mode {
+                case .inbox:
+                    inboxBeside = false
+                    selection = MacScreen.inbox
+                    InboxOpenOn.remember(inbox: true)
+                case .both:
+                    inboxBeside = true
+                    if selection == MacScreen.inbox { selection = lastSession.flatMap { store.snapshot?.session($0) != nil ? $0 : nil } }
+                    InboxOpenOn.remember(inbox: true)
+                case .sessions:
+                    inboxBeside = false
+                    if selection == MacScreen.inbox { selection = lastSession.flatMap { store.snapshot?.session($0) != nil ? $0 : nil } }
+                    InboxOpenOn.remember(inbox: false)
+                }
+            }
+        )
+    }
     /// iPhone: a tab bar (Sessions / Mac Screen); iPad keeps the screen in its sidebar.
     static var usesTabs: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
@@ -373,6 +453,8 @@ struct SessionListView: View {
             // A Mac that sends approvals / decisions: always the rows, so they (and their history)
             // can be found before anything is asked.
             if let approvals = store.approvals { ApprovalsRow(approvals: approvals) }
+            // iPad: the Owner Inbox (the iPhone has it as a tab).
+            if !RootView.usesTabs, let inbox = store.inbox { InboxRow(inbox: inbox) }
             if let decisions = store.decisions { DecisionsRow(decisions: decisions) }
             // The Mac's load: the level in its color, a tap for what is using the Mac.
             if let load = store.macLoad { MacLoadRow(load: load) }
@@ -570,6 +652,7 @@ struct SessionListView: View {
             case "servers": selection = MacScreen.servers
             case "simulators": selection = MacScreen.simulators
             case "decisions": selection = MacScreen.decisions
+            case "inbox": store.openInbox()
             case "agenda": selection = MacScreen.agenda
             case "agents": selection = MacScreen.agents
             case "approvals": selection = MacScreen.approvals
@@ -1474,6 +1557,7 @@ struct SettingsView: View {
     @AppStorage(ConversationTextSize.densityKey) private var density = 0
     @AppStorage(TerminalFont.key) private var terminalFont = TerminalFont.standard
     @AppStorage(TerminalKeyboardChoice.key) private var keyboardChoice = TerminalKeyboardChoice.system
+    @AppStorage(InboxOpenOn.key) private var openOn = InboxOpenOn.lastUsed
 
     var body: some View {
         Form {
@@ -1510,6 +1594,15 @@ struct SettingsView: View {
                 Text("Pinch the list or the conversation to change it there too.")
             }
             StatusColorsSection()
+            Section {
+                Picker("Open on", selection: $openOn) {
+                    ForEach(InboxOpenOn.allCases) { Text($0.title).tag($0) }
+                }
+            } header: {
+                Text("Owner Inbox")
+            } footer: {
+                Text("What the app shows when it starts, on this device: the view you used last, your sessions, or the Owner Inbox. Read marks are shared with the Mac.")
+            }
             if let pairing = store.pairing {
                 Section("Mac") {
                     LabeledContent("Name", value: store.snapshot?.hostName ?? pairing.hostName)

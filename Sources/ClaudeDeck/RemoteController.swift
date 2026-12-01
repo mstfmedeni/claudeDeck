@@ -177,6 +177,14 @@ final class RemoteController {
             self?.publishSnapshot()
             if let added { self?.pushDecision(added) }
         }
+        // The Owner Inbox changed (a post, a reply, an answer, done, read): the phones'
+        // timeline at once; a needs-action post or question is also pushed.
+        let previousInbox = model.onInboxChanged
+        model.onInboxChanged = { [weak self] added in
+            previousInbox?(added)
+            self?.publishSnapshot()
+            if let added { self?.pushInbox(added) }
+        }
         // An approval asked or answered: the phones' list.
         // A new one is also pushed (phones that aren't looking); a result line updates the history.
         model.approvals.observe { [weak self] change in
@@ -358,6 +366,41 @@ final class RemoteController {
             }
             server.onChangeDecisionAnswer = { [weak self] id, answer in
                 MainActor.assumeIsolated { self?.model?.changeDecisionAnswer(id, answer: answer, from: "phone") }
+            }
+            server.onInboxPage = { [weak self] before, limit, reply in
+                MainActor.assumeIsolated {
+                    guard let model = self?.model else { reply(RemoteInboxPage(messages: [])); return }
+                    reply(RemoteInbox.page(model.inbox, before: before, limit: limit))
+                }
+            }
+            server.onInboxGet = { [weak self] id, reply in
+                MainActor.assumeIsolated { reply(self?.model?.inbox.message(id).map { RemoteInbox.whole($0) }) }
+            }
+            server.onInboxReply = { [weak self] id, text, reply in
+                MainActor.assumeIsolated {
+                    // Not `?? error`: nil from phoneInboxReply means it went.
+                    guard let model = self?.model else { reply(String(localized: "The reply couldn't be sent.")); return }
+                    reply(model.phoneInboxReply(id, text: text))
+                }
+            }
+            server.onInboxCompose = { [weak self] sessionID, text, reply in
+                MainActor.assumeIsolated {
+                    let result = self?.model?.phoneInboxCompose(to: sessionID, text: text) ?? (nil, String(localized: "The reply couldn't be sent."))
+                    reply(result.0, result.1)
+                }
+            }
+            server.onInboxDone = { [weak self] id, done in
+                MainActor.assumeIsolated { _ = self?.model?.setInboxDone(id, done, by: "phone") }
+            }
+            server.onInboxSeen = { [weak self] until in
+                // Never past this Mac's clock: a phone running ahead mustn't mark later posts read.
+                MainActor.assumeIsolated { self?.model?.inboxSeen(until: min(until, Date())) }
+            }
+            server.onInboxMirror = { [weak self] sessionID, on in
+                MainActor.assumeIsolated {
+                    guard let model = self?.model, model.deck.session(sessionID)?.kind == .claude else { return }
+                    model.setInboxMirror(sessionID, on, by: "phone")
+                }
             }
             server.onServerPlanRepair = { deploymentID, reply in
                 MainActor.assumeIsolated { ServerPlanController.shared.fixWithClaude(deploymentID) { reply($0, $1) } }
@@ -802,6 +845,7 @@ final class RemoteController {
         snapshot.agentsCap = model.deck.settings.maxStartedSessions
         snapshot.agentsQueued = model.deck.cliQueue.filter { $0.status == .queued }.count
         snapshot.load = LoadController.shared.remoteLoad
+        snapshot.inbox = model.remoteInbox()
         RemotePhoneFeeds.shared.apply(to: &snapshot, model: model)
         server.snapshot = snapshot
     }
@@ -1296,6 +1340,24 @@ final class RemoteController {
         let payload = APNs.noticePayload(title: title, subtitle: Self.hostName, body: String(decision.question.prefix(300)),
                                          threadID: "decisions", sound: true)
         send(payload, to: devices, credentials: credentials, collapseID: decision.id)
+    }
+
+    /// A session posted a needs-action message or asked a question in the Owner Inbox: every
+    /// paired phone that isn't connected right now (a connected one shows its own banner) gets
+    /// it, while notifications are on, whatever the read mark (the owner may be away from the
+    /// Mac). A tap opens the inbox at the message (`inbox` in the payload).
+    private func pushInbox(_ message: InboxMessage) {
+        guard message.needsAction, message.kind == .post || message.kind == .ask,
+              model?.deck.settings.notifications == true, model?.deck.settings.remoteHost == true,
+              let credentials = local.apns, !local.unreadSecrets.contains(.apnsKey) else { return }
+        let connected = server?.pushTokensHeard(within: RemoteServer.pushSilence) ?? []
+        let devices = local.pushDevices.filter { !connected.contains($0.token) }
+        guard !devices.isEmpty else { return }
+        let title = message.project.isEmpty ? String(localized: "Owner Inbox") : String(localized: "Owner Inbox — \(message.project)")
+        let body = message.body.isEmpty ? message.title : message.title + "\n" + String(message.body.prefix(300))
+        let payload = APNs.noticePayload(title: title, subtitle: Self.hostName, body: body, threadID: "inbox", sound: true,
+                                         info: ["inbox": message.id], badge: model?.inboxBadgeCount)
+        send(payload, to: devices, credentials: credentials, collapseID: "inbox-\(message.id)")
     }
 
     func sendTestPush() {
