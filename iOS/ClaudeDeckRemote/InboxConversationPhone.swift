@@ -401,11 +401,9 @@ struct InboxRowPhone: View {
                 if let reply {
                     let answered = reply.answers.flatMap { id in message.replies.first { $0.id == id }?.text } ?? (message.isFromOwner ? message.body : message.title)
                     quoteLine(answered, symbol: "arrow.turn.down.right") { store.inboxUI.scrollRequest = InboxScrollRequest(id: message.id) }
-                    InboxMarkdownPhone(text: reply.text)
-                    if store.inboxCut.contains(reply.id) { wholeButton(message.id) }
+                    markdown(reply.text, message: message, cut: store.inboxCut.contains(reply.id))
                 } else {
                     messageBody(message)
-                    if store.inboxCut.contains(message.id) { wholeButton(message.id) }
                     footer(message)
                 }
             }
@@ -448,13 +446,28 @@ struct InboxRowPhone: View {
         }
         switch message.kind {
         case .mirror where !message.body.isEmpty:
-            InboxMarkdownPhone(text: message.body)
+            markdown(message.body, message: message, cut: store.inboxCut.contains(message.id))
         case .notify where message.body.isEmpty:
             Text(message.title).font(.body).textSelection(.enabled)
         default:
             Text(message.title).font(.body.weight(.semibold)).textSelection(.enabled)
-            if !message.body.isEmpty { InboxMarkdownPhone(text: message.body) }
+            if !message.body.isEmpty { markdown(message.body, message: message, cut: store.inboxCut.contains(message.id)) }
         }
+    }
+
+    /// A session's text: collapsed when long (Show More also fetches a text cut for the wire),
+    /// its command blocks runnable in the posting session.
+    private func markdown(_ text: String, message: InboxMessage, cut: Bool) -> some View {
+        InboxMarkdownPhone(text: text, collapsible: true, cut: cut, loading: store.inboxUI.loadingFull.contains(message.id),
+                           onExpand: { if cut { store.loadWholeInboxMessage(message.id) } },
+                           runTarget: runTarget(message))
+    }
+
+    /// The posting session, from a Mac that takes queued prompts (`Feature.queue`).
+    private func runTarget(_ message: InboxMessage) -> InboxRunTargetPhone? {
+        guard let id = message.sessionID, let session = store.snapshot?.session(id), !session.isTerminal,
+              store.snapshot?.supports(RemoteSnapshot.Feature.queue) == true else { return nil }
+        return InboxRunTargetPhone(session: id, name: session.name)
     }
 
     @ViewBuilder
@@ -609,19 +622,63 @@ struct InboxRowPhone: View {
 
 // MARK: Markdown
 
+/// The session a command block can be run in (the message's posting session).
+struct InboxRunTargetPhone {
+    let session: UUID
+    let name: String
+}
+
 /// An inbox text's markdown in Dynamic Type: headings, paragraphs, lists, quotes, tables and
 /// quiet code blocks (the copy button on them).
 struct InboxMarkdownPhone: View {
+    @Environment(RemoteStore.self) private var store
     let text: String
+    /// Long texts (InboxMarkdown.isLong) show their first blocks and Show More.
+    var collapsible = false
+    /// The text was cut for the wire: Show More also fetches the whole message.
+    var cut = false
+    var loading = false
+    var onExpand: (() -> Void)?
+    /// The posting session that command blocks can be run in.
+    var runTarget: InboxRunTargetPhone?
+    @State private var expanded = false
+    @State private var confirming: [String]?
 
     var body: some View {
-        let blocks = InboxMarkdown.blocks(text)
+        let all = InboxMarkdown.blocks(text)
+        let long = collapsible && (cut || InboxMarkdown.isLong(text))
+        let blocks = long && !expanded ? InboxMarkdown.preview(all).blocks : all
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 view(for: block)
             }
+            if long {
+                Button {
+                    withAnimation(.snappy) { expanded.toggle() }
+                    if expanded { onExpand?() }
+                } label: {
+                    if loading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label(expanded && !cut ? "Show Less" : "Show More", systemImage: expanded && !cut ? "chevron.up" : "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
         }
         .textSelection(.enabled)
+        .alert(runTarget.map { "Run in \($0.name)?" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+            if let runTarget, let lines = confirming {
+                Button("Run It") {
+                    // The same queue as the composer's text, one line per prompt, as the owner.
+                    for line in lines { store.queuePrompt(runTarget.session, text: line) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: confirming?.joined(separator: "\n") ?? "")
+        }
     }
 
     @ViewBuilder
@@ -646,8 +703,15 @@ struct InboxMarkdownPhone: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
-        case .code(_, let code):
+        case .code(let info, let code):
             CodeBlockView(code: code)
+            if let runTarget, let lines = InboxMarkdown.runLines(info: info, code: code) {
+                Button { confirming = lines } label: {
+                    Label("Run in \(runTarget.name)", systemImage: "play").font(.footnote.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+                .disabled(store.connection != .connected)
+            }
         case .rule:
             Divider()
         case .table(let header, let rows):

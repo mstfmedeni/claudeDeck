@@ -26361,6 +26361,66 @@
           }
         }
       }
+    },
+    "Run in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ oturumunda çalıştır"
+          }
+        }
+      }
+    },
+    "Run in %@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ oturumunda çalıştırılsın mı?"
+          }
+        }
+      }
+    },
+    "Type it into the session that posted it, after you confirm": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onayladıktan sonra, bunu gönderen oturuma yazılır"
+          }
+        }
+      }
+    },
+    "Show More": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devamını Göster"
+          }
+        }
+      }
+    },
+    "Show Less": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daha Az Göster"
+          }
+        }
+      }
+    },
+    "Run It": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalıştır"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

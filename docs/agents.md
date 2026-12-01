@@ -1127,6 +1127,14 @@ command doesn't check.
   A needs-action message has a thin orange rule beside it and one **Done** button; done ones are
   dimmed; "The session answered" shows once a session replied after the owner. Follow-ups
   (`--ref`) and answers show one quoted line of what they refer to (a click scrolls there).
+  Bodies over 20 lines or 1 500 characters fold after about 12 lines (**Show More / Show
+  Less**; the fold is always at a block boundary, never inside a code block). A code block
+  whose every line starts with `! ` (Claude Code's shell escape), or one marked ```run (```sh
+  run), offers **Run in <session>** on hover: a confirmation shows the exact lines, then each
+  goes into the posting session's prompt queue as the owner's own turn (as the composer's text
+  does, without the `[Owner message …]` line; a `run` block's lines get the `! `). Nothing runs
+  without that confirmation. On the phone the button is under the block (Macs with `queue`),
+  and Show More on a text cut for the wire fetches it whole.
   Decisions are the only cards. Hover for **Reply** and Done / Not Done. The composer sends with
   Return (Shift-Return: a new line) to the quoted message, or else to the picked session
   (default: the coordinator project's first Claude session, else the last one written to). The

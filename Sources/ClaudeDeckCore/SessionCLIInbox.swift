@@ -131,7 +131,11 @@ extension SessionCLI {
     ```
 
     - `--needs-action` only when he must do or answer something (it notifies him); plain
-      reports without it. `--ref` links a decision or an earlier message.
+      reports without it. `--ref` links a decision or an earlier message; a post with
+      `--ref m_…` shows as a follow-up of that message.
+    - A command he should run in this session goes in its own code block, each line starting
+      with `! ` (or a block marked ```run): he gets "Run in <session>", which types it into this
+      session as his own turn after he confirms it. Long bodies are folded after ~20 lines.
     - His reply comes as your next message: `[Owner reply to m_… "Title"]` then his text; his
       own new messages start with `[Owner message m_…]`. Your answer to such a turn is shown to
       him under that message, so answer it directly.

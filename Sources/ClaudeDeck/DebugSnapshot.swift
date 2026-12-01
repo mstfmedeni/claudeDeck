@@ -223,6 +223,16 @@ enum DebugSnapshot {
         // `<id>.inboxshow`: the inbox at that message or decision (as a notification click);
         // `inbox.size`: its text size in points ("" resets); `inbox.width`: narrow, medium or full;
         // `inbox.filter`: "all|open|unread\t<project>\t<search>".
+        // `<m_id>.inboxrun`: its first command block, as "Run It" in the confirmation does.
+        for file in files where file.hasSuffix(".inboxrun") {
+            try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))
+            let id = (file as NSString).deletingPathExtension
+            guard let message = model.inbox.message(id), let session = message.sessionID else { continue }
+            let lines = InboxMarkdown.blocks(message.body).lazy.compactMap { block -> [String]? in
+                if case .code(let info, let code) = block { InboxMarkdown.runLines(info: info, code: code) } else { nil }
+            }.first
+            if let lines { model.runInboxCommands(lines, in: session, message: id, from: "from a debug hook") }
+        }
         for file in files where file.hasSuffix(".inboxshow") {
             try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))
             model.showOwnerInbox(scrollTo: (file as NSString).deletingPathExtension)

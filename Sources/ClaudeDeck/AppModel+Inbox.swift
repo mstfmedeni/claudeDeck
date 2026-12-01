@@ -155,6 +155,22 @@ extension AppModel {
         return id
     }
 
+    /// "Run in <session>" on a command block (InboxMarkdown.runLines), after the owner confirmed
+    /// the exact text: each line goes into the session's prompt queue as the owner, the composer's
+    /// path but without the `[Owner message …]` line (a `! ` line must come first to run as
+    /// Claude Code's shell escape). Never automatic. False when the session can't take it.
+    @discardableResult
+    func runInboxCommands(_ lines: [String], in sessionID: UUID, message id: String, from place: String = "on the Mac") -> Bool {
+        let lines = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !lines.isEmpty, let session = deck.session(sessionID), session.kind == .claude else { return false }
+        for line in lines {
+            rememberOwnerPrompt(line, in: sessionID)
+            enqueue(sessionID, text: line)
+        }
+        logAgent(session.name, inbound: false, "inbox \(id): \(lines.count) command line(s) run \(place)")
+        return true
+    }
+
     /// The text into a session as a user turn, the way a decision's answer goes: a stopped (or
     /// removed) session resumes with it, a Claude session gets it through its queue.
     private func deliverOwnerText(_ sessionID: UUID, text: String, what: String) -> String {

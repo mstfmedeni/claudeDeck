@@ -156,7 +156,13 @@ struct OwnerInboxView: View {
                         window = rows.count - index + 10
                     }
                     focus(request.id)
-                    DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(request.id, anchor: .center) } }
+                    // Not animated: an animated scroll was seen not to land while the display
+                    // slept, and a jump to the highlighted entry reads fine.
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(request.id, anchor: .center)
+                        // Taken (the end-pinning above waits while one is pending).
+                        if ui.scrollRequest == request { ui.scrollRequest = nil }
+                    }
                 }
                 .onAppear {
                     if let request = ui.scrollRequest {
@@ -207,7 +213,7 @@ struct OwnerInboxView: View {
 
     /// Highlights `id` briefly (a notification, an open item, a quoted line).
     private func focus(_ id: String) {
-        withAnimation(.easeOut(duration: 0.2)) { focused = id }
+        focused = id
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2.2))
             if focused == id { withAnimation(.easeOut(duration: 0.6)) { focused = nil } }
@@ -321,7 +327,7 @@ struct InboxRowView: View {
                 if let reply {
                     let answered = reply.answers.flatMap { id in message.replies.first { $0.id == id }?.text } ?? (message.isFromOwner ? message.body : message.title)
                     quoteLine(answered, symbol: "arrow.turn.down.right") { model.inboxUI.scrollRequest = InboxScrollRequest(id: message.id) }
-                    InboxMarkdownView(markdown: reply.text, size: size)
+                    InboxMarkdownView(markdown: reply.text, size: size, collapsible: true, runTarget: runTarget(message))
                 } else {
                     messageBody(message)
                     footer(message)
@@ -371,13 +377,21 @@ struct InboxRowView: View {
         switch message.kind {
         case .mirror where !message.body.isEmpty:
             // A mirrored answer's title is its own first line: the body says it.
-            InboxMarkdownView(markdown: message.body, size: size)
+            InboxMarkdownView(markdown: message.body, size: size, collapsible: true, runTarget: runTarget(message))
         case .notify where message.body.isEmpty:
             Text(message.title).font(.system(size: size)).textSelection(.enabled).lineSpacing(size * 0.25)
         default:
             Text(message.title).font(.system(size: size, weight: .semibold)).textSelection(.enabled).lineSpacing(size * 0.2)
-            if !message.body.isEmpty { InboxMarkdownView(markdown: message.body, size: size) }
+            if !message.body.isEmpty {
+                InboxMarkdownView(markdown: message.body, size: size, collapsible: true, runTarget: runTarget(message))
+            }
         }
+    }
+
+    /// The posting Claude session, when it still exists: its command blocks can be run there.
+    private func runTarget(_ message: InboxMessage) -> InboxRunTarget? {
+        guard let id = message.sessionID, let session = model.deck.session(id), session.kind == .claude else { return nil }
+        return InboxRunTarget(session: id, name: session.name, message: message.id)
     }
 
     /// Under a session's message: Done while it waits on the owner (one click), else its state
@@ -540,12 +554,28 @@ struct InboxRowView: View {
 struct InboxMarkdownView: View {
     let markdown: String
     let size: Double
+    /// Long texts (InboxMarkdown.isLong) show their first blocks and Show More.
+    var collapsible = false
+    /// The posting session that command blocks can be run in ("Run in <name>" on hover).
+    var runTarget: InboxRunTarget?
+    @State private var expanded = false
 
     var body: some View {
-        let blocks = InboxMarkdown.blocks(markdown)
+        let all = InboxMarkdown.blocks(markdown)
+        let long = collapsible && InboxMarkdown.isLong(markdown)
+        let blocks = long && !expanded ? InboxMarkdown.preview(all).blocks : all
         VStack(alignment: .leading, spacing: size * 0.55) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 view(for: block)
+            }
+            if long {
+                Button {
+                    withAnimation(.snappy) { expanded.toggle() }
+                } label: {
+                    Label(expanded ? "Show Less" : "Show More", systemImage: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: size * 0.82, weight: .medium))
+                }
+                .buttonStyle(.borderless)
             }
         }
         .textSelection(.enabled)
@@ -574,7 +604,8 @@ struct InboxMarkdownView: View {
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
         case .code(let info, let text):
-            InboxCodeBlock(info: info, code: text, size: size)
+            InboxCodeBlock(info: info, code: text, size: size,
+                           run: runTarget.flatMap { target in InboxMarkdown.runLines(info: info, code: text).map { (target, $0) } })
         case .rule:
             Divider()
         case .table(let header, let rows):
@@ -595,13 +626,25 @@ struct InboxMarkdownView: View {
     }
 }
 
-/// A fenced code block: monospaced on a subtle background, Copy on hover.
+/// The session a command block can be run in: the message's posting session.
+struct InboxRunTarget {
+    let session: UUID
+    let name: String
+    let message: String
+}
+
+/// A fenced code block: monospaced on a subtle background, Copy on hover; a command block
+/// (`! ` lines or ```run) also offers "Run in <session>" on hover, confirmed with the exact text.
 struct InboxCodeBlock: View {
+    @Environment(AppModel.self) private var model
     let info: String
     let code: String
     let size: Double
+    /// Where and what to type (InboxMarkdown.runLines), nil for an ordinary block.
+    var run: (target: InboxRunTarget, lines: [String])?
     @State private var hovering = false
     @State private var copied = false
+    @State private var confirming = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -617,6 +660,17 @@ struct InboxCodeBlock: View {
         .onHover { hovering = $0 }
         .overlay(alignment: .topTrailing) {
             if hovering || copied {
+                HStack(spacing: 6) {
+                if let run, hovering {
+                    Button { confirming = true } label: {
+                        Label("Run in \(run.target.name)", systemImage: "play")
+                            .font(.system(size: 11, weight: .medium))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Type it into the session that posted it, after you confirm")
+                }
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(code, forType: .string)
@@ -632,8 +686,20 @@ struct InboxCodeBlock: View {
                         .background(.regularMaterial, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                }
                 .padding(5)
             }
+        }
+        .alert(run.map { "Run in \($0.target.name)?" } ?? "", isPresented: $confirming) {
+            if let run {
+                Button("Run It") {
+                    _ = model.runInboxCommands(run.lines, in: run.target.session, message: run.target.message)
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: run.map { $0.lines.joined(separator: "\n") } ?? "")
         }
     }
 }
