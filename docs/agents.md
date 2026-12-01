@@ -890,8 +890,19 @@ owner's MCP servers, onboarding answers and each folder's trust are copied into 
   background tasks still running (a `run_in_background` shell or agent with no
   `<task-notification>` yet) isn't moved on its own, since the move would end them; it moves
   when it is next used (its next request would hit the limit anyway).
-- **No flapping:** a session only ever moves away from an account that is used up, never from
-  one that still has room; an idle session moved ahead of time, or a new one leaving a near-limit
+- **Going back:** a session belongs on the account someone asked for (`new --account NAME`,
+  **New Claude Session on Account**, a move by hand, `account switch --to NAME`, or a fixed **New
+  sessions start on**), else on the first account by priority with room. Once that account
+  clearly has room again (5 points below **Near the limit at**, usage known), a session that was
+  moved off it goes back: a stopped one when it next starts (`send --enter`, `resume`, an
+  auto-resume for a decision's answer), an idle one on its own after 15 minutes at its prompt (a move costs the next turn a cold
+  prompt cache, so not one that just finished a turn)
+  (one per 30 seconds; never while working, blocked, with background tasks, pinned, or within 10
+  minutes of its last move). Only with **Switch to another account**. `claudedeck account list`
+  shows the sessions that aren't on the account they belong on and why (JSON: `away` on each
+  account, with `belongsOn`, `running`, `reason` and `until`).
+- **No flapping:** a session leaves an account only when it is used up and goes back only when
+  that one clearly has room again; an idle session moved ahead of time, or a new one leaving a near-limit
   account, only goes to an account 5 points below **Near the limit at** (a session stopped on the
   limit, or one a message is about to go into, takes any account below it); and ClaudeDeck moves
   a session by itself at most once every 10 minutes.

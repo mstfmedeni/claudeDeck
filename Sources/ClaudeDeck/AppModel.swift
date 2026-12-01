@@ -997,7 +997,8 @@ final class AppModel {
 
     @discardableResult
     func newSession(in projectID: UUID, resumeID: String? = nil, title: String? = nil,
-                    startedBy: UUID? = nil, launchOptions: ClaudeLaunchOptions? = nil, account: String? = nil) -> UUID? {
+                    startedBy: UUID? = nil, launchOptions: ClaudeLaunchOptions? = nil, account: String? = nil,
+                    accountChosen: Bool = true) -> UUID? {
         var name: String?
         if let title, let project = deck.project(projectID) {
             name = "\(project.name) · \(title.prefix(30))"
@@ -1009,6 +1010,7 @@ final class AppModel {
                 $0.startedBy = startedBy
                 $0.launchOptions = launchOptions
                 $0.account = account
+                $0.accountChoice = accountChosen ? account : nil
             }
         }
         launch(session.id, resume: resumeID != nil, resumeID: resumeID)

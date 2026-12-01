@@ -8,20 +8,44 @@ extension AppModel {
         let settings = deck.settings
         let active = effectiveNewSessionAccount()
         let current = deck.session(caller).map(accountID(of:))
+        let away = awaySessions()
         return settings.accountPriority.enumerated().map { index, id in
             let standing = accountStanding(id)
             let usage = standing.usage
             let running = deck.sessions.filter { $0.kind == .claude && terminals.isRunning($0.id) && accountID(of: $0) == id }.count
-            return SessionCLIAccountInfo(name: id, label: accountLabel(id), priority: index + 1, active: id == active, current: id == current,
+            var info = SessionCLIAccountInfo(name: id, label: accountLabel(id), priority: index + 1, active: id == active, current: id == current,
                                          loggedIn: standing.loggedIn, fiveHour: usage?.fiveHour?.usedPercent, weekly: usage?.sevenDay?.usedPercent,
                                          limited: standing.isLimited(), nearLimit: standing.isNearLimit(threshold: settings.accountNearLimitPercent),
                                          resetAt: standing.resetsAt(), sessions: running)
+            info.away = away.filter { $0.account == id }
+            return info
+        }
+    }
+
+    /// Claude sessions not on the account they belong on (AccountPolicy.returnTarget), and why.
+    func awaySessions() -> [SessionCLIAwaySession] {
+        guard hasOtherAccounts else { return [] }
+        return deck.sessions.compactMap { session in
+            guard session.kind == .claude, session.claudeSessionID != nil, var facts = accountMoveFacts(session.id) else { return nil }
+            facts.backgroundTasks = backgroundTaskCheck[session.id]?.running ?? false
+            let running = terminals.isRunning(session.id)
+            let decision = returnDecision(session, facts: facts, running: running)
+            let to: String
+            switch decision {
+            case .home: return nil
+            case .move(let target): to = target
+            case .stay(let target, _): to = target
+            }
+            return SessionCLIAwaySession(id: session.id, name: session.name, account: facts.account, belongsOn: to,
+                                         running: running, decision: decision)
         }
     }
 
     func cliAccounts(_ caller: UUID, json: Bool) -> AgentHTTPResponse {
         let infos = cliAccountInfos(caller: caller)
-        return SessionCLI.answer(200, infos, text: ClaudeAccounts.listText(infos), exit: .ok, json: json)
+        let away = ClaudeAccounts.awayText(infos.flatMap(\.away))
+        let text = ClaudeAccounts.listText(infos) + (away.isEmpty ? "" : "\n\n" + away)
+        return SessionCLI.answer(200, infos, text: text, exit: .ok, json: json)
     }
 
     func cliCurrentAccount(_ caller: UUID, json: Bool) -> AgentHTTPResponse {
@@ -60,12 +84,17 @@ extension AppModel {
             return SessionCLI.failure(409, "switching", exit: .failed)
         }
         logAgent(session.name, inbound: true, "claudedeck account switch · \(accountLabel(from)) → \(accountLabel(target))")
+        // `--to NAME`: it belongs there now; `auto`: it goes back by priority when there is room.
+        let previousChoice = session.accountChoice
+        let choice = wanted.isEmpty || wanted == ClaudeAccounts.autoID ? nil : target
+        mutate(userInitiated: false) { $0.updateSession(caller) { $0.accountChoice = choice } }
         Task { @MainActor [weak self] in
             // The command prints and Claude's tool call returns before the process ends.
             try? await Task.sleep(for: .seconds(2))
             guard let self else { return }
             if case .failure(let refusal) = await self.switchAccount(caller, to: target, reason: .cli) {
                 self.logAgent(session.name, inbound: true, "claudedeck account switch: not moved (\(refusal.rawValue))", ok: false)
+                self.mutate(userInitiated: false) { $0.updateSession(caller) { $0.accountChoice = previousChoice } }
             }
         }
         let answer = SessionCLIAccountSwitch(from: from, to: target)

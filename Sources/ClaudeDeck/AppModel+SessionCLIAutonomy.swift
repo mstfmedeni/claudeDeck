@@ -173,10 +173,10 @@ extension AppModel {
             let firstLine = request.prompt.split(separator: "\n").first.map(String.init)
             let title = given.isEmpty ? firstLine ?? request.skill.map { "/\($0)" } : given
             started = newSession(in: project.id, title: title.flatMap { $0.isEmpty ? nil : $0 }, startedBy: caller, launchOptions: launchOptions,
-                                 account: account)
+                                 account: account, accountChosen: request.account != ClaudeAccounts.autoID)
         } else {
             started = newWorktreeSession(in: project.id, worktreeName: worktree, startedBy: caller, launchOptions: launchOptions,
-                                         account: account)
+                                         account: account, accountChosen: request.account != ClaudeAccounts.autoID)
         }
         selectedSessionID = focused
         guard let id = started else { return .failure(.init(SessionCLI.failure(409, "not_started", exit: .failed))) }

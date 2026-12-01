@@ -78,7 +78,8 @@ extension SessionCLI {
     Claude accounts (Settings > Accounts):
       claudedeck account list [--json]
           Every account: priority, 5-hour and weekly usage, limited / near its limit, reset,
-          sessions; "active" is where new sessions start, "current" is this session's.
+          sessions; "active" is where new sessions start, "current" is this session's. Then the
+          sessions not on the account they belong on (moved off it at a limit) and why they stay.
       claudedeck account current [--json]
           This session's account.
       claudedeck account switch [--to NAME] [--json]

@@ -505,6 +505,68 @@ public enum AccountPolicy {
         }
     }
 
+    // MARK: Going back
+
+    /// The account a session belongs on, when that isn't `current` and it has clearly room
+    /// (below `threshold - roomMargin`, usage known): the one asked for (`choice`), else the
+    /// first by priority with room. nil: it stays (it is already there, or nothing above it has
+    /// room). Leaving needs a used-up account and going back clearly room, so a reading that
+    /// wobbles never sends a session back and forth.
+    public static func returnTarget(current: String, choice: String?, order: [String], standings: [String: AccountStanding],
+                                    threshold: Double, now: Date = Date()) -> String? {
+        func roomy(_ id: String) -> Bool {
+            standings[id]?.hasRoom(threshold: threshold, margin: roomMargin, allowUnknown: false, now: now) ?? false
+        }
+        if let choice, order.contains(choice) {
+            return choice != current && roomy(choice) ? choice : nil
+        }
+        for id in order {
+            if id == current { return nil }
+            if roomy(id) { return id }
+        }
+        return nil
+    }
+
+    /// Why a session that isn't on the account it belongs on stays where it is.
+    public enum ReturnStay: Equatable, Sendable {
+        case pinned
+        /// Moving back automatically is off (Settings › Accounts: notify or off).
+        case switchingOff
+        case working
+        case blocked
+        case backgroundTasks
+        case cooldown(until: Date)
+        /// Stopped: it starts on that account next time.
+        case nextStart
+    }
+
+    public enum ReturnDecision: Equatable, Sendable {
+        /// Already where it belongs (or nothing better has room).
+        case home
+        case move(to: String)
+        case stay(to: String, ReturnStay)
+    }
+
+    /// Whether a session goes back to the account it belongs on now (`returnTarget`). A running
+    /// one only while idle at its prompt with no background tasks, at most once per
+    /// `moveCooldown`; a stopped one when it next starts.
+    public static func decideReturn(_ facts: SessionFacts, choice: String?, running: Bool, autoSwitch: Bool, order: [String],
+                                    standings: [String: AccountStanding], threshold: Double, now: Date = Date()) -> ReturnDecision {
+        guard let target = returnTarget(current: facts.account, choice: choice, order: order, standings: standings,
+                                        threshold: threshold, now: now) else { return .home }
+        if facts.pinned { return .stay(to: target, .pinned) }
+        if !autoSwitch { return .stay(to: target, .switchingOff) }
+        guard running else { return .stay(to: target, .nextStart) }
+        if facts.atLimit { return .home } // the limit path moves it
+        if facts.blocked { return .stay(to: target, .blocked) }
+        if facts.working { return .stay(to: target, .working) }
+        if facts.backgroundTasks { return .stay(to: target, .backgroundTasks) }
+        if let last = facts.lastMovedAt, now.timeIntervalSince(last) < moveCooldown {
+            return .stay(to: target, .cooldown(until: last.addingTimeInterval(moveCooldown)))
+        }
+        return .move(to: target)
+    }
+
     // MARK: Keeping what is known
 
     /// The record after a usage reading: a full window extends it to that window's reset; a
@@ -567,6 +629,8 @@ public struct SessionCLIAccountInfo: Encodable, Sendable, Equatable {
     public var resetAt: Date?
     /// Claude sessions running on it.
     public var sessions: Int
+    /// Claude sessions on it that belong on another account, and why they stay.
+    public var away: [SessionCLIAwaySession] = []
 
     public init(name: String, label: String, priority: Int, active: Bool, current: Bool, loggedIn: Bool, fiveHour: Double?,
                 weekly: Double?, limited: Bool, nearLimit: Bool, resetAt: Date?, sessions: Int) {
@@ -585,7 +649,7 @@ public struct SessionCLIAccountInfo: Encodable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, label, priority, active, current, loggedIn, fiveHour, weekly, limited, nearLimit, resetAt, sessions
+        case name, label, priority, active, current, loggedIn, fiveHour, weekly, limited, nearLimit, resetAt, sessions, away
     }
 
     /// Every key is always there (null when unknown).
@@ -603,6 +667,7 @@ public struct SessionCLIAccountInfo: Encodable, Sendable, Equatable {
         try c.encode(nearLimit, forKey: .nearLimit)
         try c.encode(resetAt, forKey: .resetAt)
         try c.encode(sessions, forKey: .sessions)
+        try c.encode(away, forKey: .away)
     }
 
     /// `ok`, `near`, `limited` or `logged_out`.
@@ -640,5 +705,72 @@ extension ClaudeAccounts {
                 index < widths.count ? cell.padding(toLength: widths[index], withPad: " ", startingAt: 0) : cell
             }.joined(separator: "  ").trimmingCharacters(in: .whitespaces)
         }.joined(separator: "\n")
+    }
+
+    /// `account list`: the sessions not on the account they belong on, and why.
+    /// Running ones one per line; stopped ones counted (they go back when they next start).
+    public static func awayText(_ away: [SessionCLIAwaySession], now: Date = Date()) -> String {
+        guard !away.isEmpty else { return "" }
+        var lines = away.filter { $0.running || $0.reason != "next_start" }.map {
+            "  \($0.name) [\($0.id.prefix(8))] on \($0.account) → \($0.belongsOn): \($0.reasonText(now: now))"
+        }
+        let stopped = Dictionary(grouping: away.filter { !$0.running && $0.reason == "next_start" }) { "\($0.account) → \($0.belongsOn)" }
+        for key in stopped.keys.sorted() {
+            lines.append("  \(stopped[key]!.count) stopped on \(key): they start there next time")
+        }
+        return (["Sessions not on the account they belong on:"] + lines).joined(separator: "\n")
+    }
+}
+
+/// `GET /v1/cli/accounts`: a Claude session that isn't on the account it belongs on.
+public struct SessionCLIAwaySession: Codable, Sendable, Equatable {
+    public var id: String
+    public var name: String
+    public var account: String
+    /// Where it goes back to.
+    public var belongsOn: String
+    public var running: Bool
+    /// `pinned`, `switching_off`, `working`, `blocked`, `background_tasks`, `cooldown`,
+    /// `next_start` (stopped) or `moving` (idle; within a minute).
+    public var reason: String
+    public var until: Date?
+
+    public init(id: String, name: String, account: String, belongsOn: String, running: Bool, reason: String, until: Date? = nil) {
+        self.id = id
+        self.name = name
+        self.account = account
+        self.belongsOn = belongsOn
+        self.running = running
+        self.reason = reason
+        self.until = until
+    }
+
+    public init(id: UUID, name: String, account: String, belongsOn: String, running: Bool, decision: AccountPolicy.ReturnDecision) {
+        var reason = "moving", until: Date?
+        if case .stay(_, let stay) = decision {
+            switch stay {
+            case .pinned: reason = "pinned"
+            case .switchingOff: reason = "switching_off"
+            case .working: reason = "working"
+            case .blocked: reason = "blocked"
+            case .backgroundTasks: reason = "background_tasks"
+            case .cooldown(let date): reason = "cooldown"; until = date
+            case .nextStart: reason = "next_start"
+            }
+        }
+        self.init(id: id.uuidString, name: name, account: account, belongsOn: belongsOn, running: running, reason: reason, until: until)
+    }
+
+    public func reasonText(now: Date = Date()) -> String {
+        switch reason {
+        case "pinned": return "pinned (itself or its project); never moved automatically"
+        case "switching_off": return "automatic switching is off (Settings › Accounts)"
+        case "working": return "working; moves back once idle"
+        case "blocked": return "waiting on a prompt; moves back once answered and idle"
+        case "background_tasks": return "background tasks still run in it; moves back once they end"
+        case "cooldown": return "moved a moment ago; moves back " + (until.map { "in " + UsageFormat.countdown(to: $0, now: now) } ?? "soon")
+        case "next_start": return "stopped; starts there next time"
+        default: return "idle; moves back after 15 minutes at its prompt (one session per half minute)"
+        }
     }
 }

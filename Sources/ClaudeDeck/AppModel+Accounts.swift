@@ -25,9 +25,11 @@ enum AccountSwitchReason: String {
     case idle
     /// A message was about to go into it while its account is used up.
     case delivery
+    /// Idle, back on the account it belongs on, which has room again.
+    case back
 
     /// ClaudeDeck's own decision (cooldown, hysteresis), not the owner's or the session's.
-    var isAutomatic: Bool { self == .limit || self == .idle || self == .delivery }
+    var isAutomatic: Bool { self == .limit || self == .idle || self == .delivery || self == .back }
 }
 
 enum AccountSwitchRefusal: String, Error {
@@ -155,6 +157,17 @@ extension AppModel {
         // Its own account, when it has one that still exists (given by `new --account`, a switch…).
         let own = session.account.flatMap { $0 == ClaudeAccounts.defaultID || settings.account($0) != nil ? $0 : nil }
         var target = projectAccountPin(session.projectID) ?? own ?? (fresh ? accountForNewSession() : ClaudeAccounts.defaultID)
+        // Back where it belongs (the account asked for, else the first by priority with room)
+        // when that has clearly room again: a session moved off a used-up account doesn't stay
+        // on the lower one for good. Not for a pinned one, or one being moved on purpose.
+        if own != nil, !pinned, settings.accountSwitchMode == .auto, !switchingAccounts.contains(id),
+           let back = AccountPolicy.returnTarget(current: target, choice: accountChoice(of: session), order: settings.accountPriority,
+                                                 standings: accountStandings, threshold: settings.accountNearLimitPercent) {
+            logAgent("ClaudeDeck", inbound: false, "\(session.name): starts on \(accountLabel(back)), where it belongs (was \(accountLabel(target)))")
+            let project = deck.project(session.projectID)?.path
+            carryTrustSync(Array(Set([cwd, project].compactMap { $0 })), from: target, to: back)
+            target = back
+        }
         // Avoid an account that's used up: with "switch accounts" on, or for a fresh start nobody
         // chose an account for (there also one that's near its limit). Never for a pinned one, or
         // one being moved on purpose.
@@ -389,6 +402,8 @@ extension AppModel {
         guard await waitUntilStopped(id), deck.session(id) != nil else { return .failure(.stillRunning) }
         mutate(userInitiated: false) { $0.updateSession(id) {
             $0.account = target
+            // Moved by hand: it belongs there now (it doesn't go back by itself).
+            if reason == .manual { $0.accountChoice = target }
             $0.busyAtQuit = false // the message below is the one it gets
         } }
         usageLimitHits[id] = nil
@@ -398,12 +413,12 @@ extension AppModel {
         case .resume(let sid): launch(id, resume: true, resumeID: sid)
         default: launch(id, resume: false)
         }
-        if reason.isAutomatic { lastAccountMove[id] = Date() }
+        if reason.isAutomatic || reason == .cli { lastAccountMove[id] = Date() }
         let line = "\(session.name): account \(accountLabel(from)) → \(accountLabel(target)) (\(moveReasonText(reason, from: from)))"
         accountLog.info("\(line, privacy: .public)")
         logAgent("ClaudeDeck", inbound: false, line)
         // A silent move (an idle session) isn't worth a notification; the log has it.
-        if reason != .idle && reason != .delivery { notifyAccountSwitch(id, from: from, to: target, reason: reason) }
+        if reason != .idle && reason != .delivery && reason != .back { notifyAccountSwitch(id, from: from, to: target, reason: reason) }
         if midTask {
             let message = atLimit ? AccountSwitchMessage.afterLimit : AccountSwitchMessage.manual
             // Kept until the transcript shows it arrived; typed again otherwise (retryKicks).
@@ -422,6 +437,7 @@ extension AppModel {
         case .delivery: return "a message for it while \(accountLabel(from)) is used up\(until)"
         case .manual: return "by the owner"
         case .cli: return "claudedeck account switch"
+        case .back: return "\(accountLabel(from)) was only needed while the account it belongs on was used up; that one has room again"
         }
     }
 
@@ -438,6 +454,20 @@ extension AppModel {
         for folder in folders where ClaudeAccounts.isTrusted(folder, in: configs) {
             let outcome = await Task.detached { ClaudeTrust.trust(folder, in: file) }.value
             if outcome == .trusted { logAgent("ClaudeDeck", inbound: false, "trusted \(folder) for the default account (it was trusted on \(accountLabel(from)))") }
+        }
+    }
+
+    /// `carryFolderSetup` for a start (no waiting): the folders' trust (and MCP servers) on `target`.
+    private func carryTrustSync(_ folders: [String], from: String, to target: String) {
+        let sources = [claudeConfigFile(forAccount: from)].compactMap { $0 }
+        if let account = deck.settings.account(target) {
+            prepareAccountFolder(account, folders: folders, extraSources: sources)
+            return
+        }
+        guard let file = defaultClaudeConfigFile else { return }
+        let configs = sources.compactMap(ClaudeAccounts.readConfig)
+        for folder in folders where ClaudeAccounts.isTrusted(folder, in: configs) {
+            _ = ClaudeTrust.trust(folder, in: file, attempts: 2, lockWait: 1)
         }
     }
 
@@ -549,6 +579,7 @@ extension AppModel {
         guard hasOtherAccounts, deck.settings.accountSwitchMode == .auto, !balancingAccounts else { return }
         balancingAccounts = true
         defer { balancingAccounts = false }
+        var returned = false
         for session in deck.sessions where session.kind == .claude {
             let id = session.id
             guard terminals.isRunning(id), !switchingAccounts.contains(id), !restartingSessions.contains(id),
@@ -558,15 +589,59 @@ extension AppModel {
                 await moveAfterLimit(id)
                 continue
             }
-            guard readyForInput(id), case .move = decideAccountMove(facts, trigger: .idle) else { continue }
-            // Only now read the transcript: a move would end its background tasks.
+            guard readyForInput(id) else { continue }
+            if case .move = decideAccountMove(facts, trigger: .idle) {
+                // Only now read the transcript: a move would end its background tasks.
+                var withTasks = facts
+                withTasks.backgroundTasks = await hasBackgroundTasks(id)
+                guard readyForInput(id), case .move(let target) = decideAccountMove(withTasks, trigger: .idle) else { continue }
+                if case .failure(let refusal) = await switchAccount(id, to: target, reason: .idle) {
+                    automaticMoveFailed(id, to: target, refusal)
+                }
+                continue
+            }
+            // Back where it belongs: one session per round, idle a little while (not one that
+            // just finished a turn and is about to get the next message).
+            guard !returned, idleFor(id) >= Self.returnIdleAfter,
+                  case .move = returnDecision(session, facts: facts, running: true) else { continue }
             var withTasks = facts
             withTasks.backgroundTasks = await hasBackgroundTasks(id)
-            guard readyForInput(id), case .move(let target) = decideAccountMove(withTasks, trigger: .idle) else { continue }
-            if case .failure(let refusal) = await switchAccount(id, to: target, reason: .idle) {
+            guard readyForInput(id), let current = deck.session(id),
+                  case .move(let target) = returnDecision(current, facts: withTasks, running: true) else { continue }
+            returned = true
+            if case .failure(let refusal) = await switchAccount(id, to: target, reason: .back) {
                 automaticMoveFailed(id, to: target, refusal)
             }
         }
+    }
+
+    /// An idle session goes back to the account it belongs on only after sitting idle this long
+    /// (the move restarts it on another account: its next turn starts without a warm prompt cache).
+    static let returnIdleAfter: TimeInterval = 15 * 60
+
+    /// Seconds since its last hook event (how long it has sat at its prompt).
+    func idleFor(_ id: UUID) -> TimeInterval {
+        guard let hook = hookStatuses[id] else { return 0 }
+        return Date().timeIntervalSince(hook.updatedAt)
+    }
+
+    /// The account a session was asked to run on: its own choice, else a fixed "New sessions
+    /// start on" (nil with Automatic: the first by priority with room).
+    func accountChoice(of session: DeckSession) -> String? {
+        if let choice = session.accountChoice { return choice }
+        let setting = deck.settings.newSessionAccount
+        guard setting != ClaudeAccounts.autoID, setting == ClaudeAccounts.defaultID || deck.settings.account(setting) != nil else { return nil }
+        return setting
+    }
+
+    /// `AccountPolicy.decideReturn` for a session.
+    func returnDecision(_ session: DeckSession, facts: AccountPolicy.SessionFacts, running: Bool) -> AccountPolicy.ReturnDecision {
+        let settings = deck.settings
+        // A project's pin decides its account outright.
+        if projectAccountPin(session.projectID) != nil { return .home }
+        return AccountPolicy.decideReturn(facts, choice: accountChoice(of: session), running: running,
+                                          autoSwitch: settings.accountSwitchMode == .auto, order: settings.accountPriority,
+                                          standings: accountStandings, threshold: settings.accountNearLimitPercent)
     }
 
     /// Not tried again for `moveCooldown` (no retry every half minute); a move already under

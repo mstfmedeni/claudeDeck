@@ -375,7 +375,8 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         let action = response.actionIdentifier
         if let target = userInfo["switchAccount"] as? String, action == Self.switchAccountAction {
             await MainActor.run {
-                Task { await self.model.switchAccount(id, to: target, reason: .manual) }
+                // The limit offer's action: a move for the limit, not a choice to stay there.
+                Task { await self.model.switchAccount(id, to: target, reason: .limit) }
             }
             return
         }

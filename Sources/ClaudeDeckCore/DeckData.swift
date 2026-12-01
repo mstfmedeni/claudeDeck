@@ -111,6 +111,10 @@ public struct DeckSession: Codable, Identifiable, Sendable, Equatable {
     public var account: String?
     /// Never moved to another account automatically (Settings › Accounts).
     public var accountPinned: Bool = false
+    /// Claude sessions: the account someone asked for (`new --account NAME`, "New Claude Session
+    /// on Account", a move by hand or `account switch --to NAME`). nil: none, so the session
+    /// belongs on the first account by priority with room and returns there (AccountPolicy).
+    public var accountChoice: String?
     /// Claude sessions: who ended its process last (`claudedeck close` or the owner); nil once it
     /// runs again. Only sessions a session closed resume on their own for a message or an answer.
     public var stoppedBy: SessionStopper?
@@ -161,6 +165,7 @@ public struct DeckSession: Codable, Identifiable, Sendable, Equatable {
         helperHost = try? c.decodeIfPresent(PtydHost.self, forKey: .helperHost)
         account = try? c.decodeIfPresent(String.self, forKey: .account)
         accountPinned = (try? c.decodeIfPresent(Bool.self, forKey: .accountPinned)) ?? false
+        accountChoice = try? c.decodeIfPresent(String.self, forKey: .accountChoice)
         stoppedBy = try? c.decodeIfPresent(SessionStopper.self, forKey: .stoppedBy)
     }
 }

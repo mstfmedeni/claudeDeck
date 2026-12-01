@@ -24,6 +24,7 @@ public struct SessionTombstone: Codable, Sendable, Equatable, Identifiable {
     public var launchOptions: ClaudeLaunchOptions?
     public var account: String?
     public var accountPinned: Bool
+    public var accountChoice: String?
     public var stoppedBy: SessionStopper?
     public var removedAt: Date
 
@@ -41,6 +42,7 @@ public struct SessionTombstone: Codable, Sendable, Equatable, Identifiable {
         launchOptions = session.launchOptions
         account = session.account
         accountPinned = session.accountPinned
+        accountChoice = session.accountChoice
         stoppedBy = session.stoppedBy
         self.removedAt = removedAt
     }
@@ -55,6 +57,7 @@ public struct SessionTombstone: Codable, Sendable, Equatable, Identifiable {
         session.launchOptions = launchOptions
         session.account = account
         session.accountPinned = accountPinned
+        session.accountChoice = accountChoice
         session.stoppedBy = stoppedBy
         return session
     }
