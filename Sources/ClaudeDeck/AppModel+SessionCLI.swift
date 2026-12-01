@@ -79,6 +79,16 @@ extension AppModel {
             }
         case .notify:
             return cliNotify(caller, form: form, json: json)
+        case .inboxPost:
+            return cliInboxPost(caller, form: form, json: json)
+        case .inboxList:
+            return cliInboxList(form: form, json: json)
+        case .inboxGet(let id):
+            return cliInboxGet(id, json: json)
+        case .inboxDone(let id):
+            return cliInboxDone(caller, id: id, json: json)
+        case .inboxMirror:
+            return cliInboxMirror(caller, form: form, json: json)
         case .ask:
             return cliAsk(caller, form: form, json: json)
         case .projects:
@@ -427,6 +437,8 @@ extension AppModel {
         guard cli.notices.allow(caller) else { return SessionCLI.failure(429, "too_many", exit: .refused) }
         let name = deck.session(caller)?.name ?? ""
         logAgent(name, inbound: true, "claudedeck notify")
+        // Kept in the Owner Inbox whatever the notification setting.
+        inboxNotice(caller, text: String(text.prefix(SessionCLI.maxText)))
         guard deck.settings.notifications else {
             return SessionCLI.answer(200, ["delivered": "off"], text: "notifications are off in ClaudeDeck's settings", exit: .refused, json: json)
         }
@@ -444,6 +456,8 @@ extension AppModel {
         guard !agent.isEmpty else {
             guard cli.notices.allow(caller) else { return SessionCLI.failure(429, "too_many", exit: .refused) }
             let note = receiveNote(requestID: nil, sessionID: caller, agent: "claudedeck ask", text: question)
+            // In the Owner Inbox too (needs action; its banner is the one below).
+            inboxQuestion(caller, text: question, note: note)
             if deck.settings.notifications { onSessionNotice?(caller, String(question.prefix(SessionCLI.maxNotice))) }
             logAgent(name, inbound: true, "claudedeck ask → note")
             return SessionCLI.answer(200, SessionCLISent(delivered: "note", noteId: note),

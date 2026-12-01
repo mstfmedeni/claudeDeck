@@ -1,6 +1,426 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Owner Inbox": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen Kutun"
+          }
+        }
+      }
+    },
+    "Owner Inbox — %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen Kutun — %@"
+          }
+        }
+      }
+    },
+    "Owner Inbox in a Separate Window": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen Kutun Ayrı Pencerede"
+          }
+        }
+      }
+    },
+    "Both": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisi"
+          }
+        }
+      }
+    },
+    "Last Used": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son Kullanılan"
+          }
+        }
+      }
+    },
+    "Open on": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açılışta göster"
+          }
+        }
+      }
+    },
+    "What the main window shows when ClaudeDeck starts: the view you used last, your sessions, or the Owner Inbox. ⌘⇧I switches at any time.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ClaudeDeck açılınca ana pencerenin gösterdiği: en son kullandığın görünüm, oturumların ya da Gelen Kutun. ⌘⇧I ile istediğin an geçiş yaparsın."
+          }
+        }
+      }
+    },
+    "Mirror Replies to Owner Inbox": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtları Gelen Kutuna Yansıt"
+          }
+        }
+      }
+    },
+    "%lld open": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld açık"
+          }
+        }
+      }
+    },
+    "Next Open": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıradaki Açık"
+          }
+        }
+      }
+    },
+    "Jump to the next message or decision waiting on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyen sıradaki mesaja ya da karara git"
+          }
+        }
+      }
+    },
+    "Nothing here yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz bir şey yok"
+          }
+        }
+      }
+    },
+    "Sessions write here with claudedeck inbox post, notify and ask; decisions show up too. Write to a session below.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturumlar buraya claudedeck inbox post, notify ve ask ile yazar; kararlar da burada görünür. Aşağıdan bir oturuma yaz."
+          }
+        }
+      }
+    },
+    "New messages": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni mesajlar"
+          }
+        }
+      }
+    },
+    "You → %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen → %@"
+          }
+        }
+      }
+    },
+    "Needs action": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlem bekliyor"
+          }
+        }
+      }
+    },
+    "Question": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soru"
+          }
+        }
+      }
+    },
+    "Answer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıt"
+          }
+        }
+      }
+    },
+    "Show what it refers to": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neye ait olduğunu göster"
+          }
+        }
+      }
+    },
+    "Queued for the session": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum için sıraya alındı"
+          }
+        }
+      }
+    },
+    "Delivered": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ulaştı"
+          }
+        }
+      }
+    },
+    "The stopped session resumes with it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durmuş oturum bununla devam ediyor"
+          }
+        }
+      }
+    },
+    "The session resumes with it once there's room": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yer açılınca oturum bununla devam edecek"
+          }
+        }
+      }
+    },
+    "Not sent: a plain terminal": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönderilmedi: düz bir terminal"
+          }
+        }
+      }
+    },
+    "Not delivered: the session is gone": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ulaşmadı: oturum artık yok"
+          }
+        }
+      }
+    },
+    "Reply": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtla"
+          }
+        }
+      }
+    },
+    "Mark Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitti Olarak İşaretle"
+          }
+        }
+      }
+    },
+    "Mark Not Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitmedi Olarak İşaretle"
+          }
+        }
+      }
+    },
+    "Copy ID (%@)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kimliği Kopyala (%@)"
+          }
+        }
+      }
+    },
+    "Copy Text": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metni Kopyala"
+          }
+        }
+      }
+    },
+    "Replying to %@: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ yanıtlanıyor: %@"
+          }
+        }
+      }
+    },
+    "Cancel the reply": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtı iptal et"
+          }
+        }
+      }
+    },
+    "Write to the session… (Return sends, Shift-Return for a new line)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturuma yaz… (Return gönderir, Shift-Return yeni satır)"
+          }
+        }
+      }
+    },
+    "Your reply…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtın…"
+          }
+        }
+      }
+    },
+    "Send (Return)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönder (Return)"
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kime"
+          }
+        }
+      }
+    },
+    "Sessions, the Owner Inbox, or both side by side (⌘⇧I switches)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturumlar, Gelen Kutun ya da ikisi yan yana (⌘⇧I geçiş yapar)"
+          }
+        }
+      }
+    },
+    "Messages and decisions from your sessions (⌘⇧I)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturumlarından gelen mesajlar ve kararlar (⌘⇧I)"
+          }
+        }
+      }
+    },
+    "Choose a Claude session to write to.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazmak için bir Claude oturumu seç."
+          }
+        }
+      }
+    },
+    "The reply couldn't be sent.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıt gönderilemedi."
+          }
+        }
+      }
+    },
+    "The session that posted this was removed; a reply can't reach it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunu gönderen oturum kaldırıldı; yanıt ona ulaşamaz."
+          }
+        }
+      }
+    },
+    "This came from a plain terminal; a reply can't be typed there.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu düz bir terminalden geldi; oraya yanıt yazılamaz."
+          }
+        }
+      }
+    },
     "%@ didn't continue": {
       "localizations": {
         "tr": {

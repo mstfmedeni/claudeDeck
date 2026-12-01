@@ -112,6 +112,18 @@ final class AppModel {
     var decisions = DecisionBook()
     /// A decision was added or answered (remotes get the snapshot, phones a push for a new one).
     @ObservationIgnored var onDecisionsChanged: ((_ added: OwnerDecision?) -> Void)?
+    /// The Owner Inbox (`claudedeck inbox`, notify, ask; AppModel+Inbox.swift).
+    var inbox = InboxBook()
+    /// A message was added (or anything changed: nil): notifications, the badge.
+    @ObservationIgnored var onInboxChanged: ((_ added: InboxMessage?) -> Void)?
+    /// What the inbox views share (the draft, the reply being written, the main window's mode),
+    /// so the main window's and the separate window's views are one inbox.
+    let inboxUI = OwnerInboxUIState()
+    /// Sessions that owe the inbox an answer: the message whose reply (or text) went in last.
+    @ObservationIgnored var inboxAwaiting: [UUID: String] = [:]
+    /// The last `Stop` looked at and the last turn read, per session.
+    @ObservationIgnored var inboxStopSeen: [UUID: Date] = [:]
+    @ObservationIgnored var inboxTurnsRead: [UUID: String] = [:]
     /// Approvals sessions wait on (ServerPlan gates, domain purchases; AppModel+Approvals.swift).
     let approvals = ApprovalQueue()
     /// The `claudedeck server` calls behind them and `approval wait`'s long polls.
@@ -195,6 +207,8 @@ final class AppModel {
     @ObservationIgnored var openEditorWindow: ((URL) -> Void)?
     /// Opens the Settings window (set alongside `openMainWindow`).
     @ObservationIgnored var openSettings: (() -> Void)?
+    /// Opens the Owner Inbox's own window (set alongside `openMainWindow`).
+    @ObservationIgnored var openInboxWindow: (() -> Void)?
     /// The main window's tabs (WorkspaceTabs.swift).
     let tabs = WorkspaceTabs()
     // MARK: iCloud sync (DeckSyncController) — begin
@@ -298,6 +312,7 @@ final class AppModel {
         startRemoteControlWatch() // reads Claude Code's session registry every few seconds
         loadAgentNotes()
         loadDecisions()
+        loadInbox()
         loadApprovals()
         loadAccountLimits()
         usage.onUpdate = { [weak self] in self?.accountUsageUpdated(ClaudeAccounts.defaultID) }
@@ -538,6 +553,7 @@ final class AppModel {
         onCountsChanged?()
         drainQueues()
         triggerAgents()
+        watchInboxTurns(initial: initial)
     }
 
     /// Keeps `busyAtQuit` current for running Claude sessions, so a session that was working when

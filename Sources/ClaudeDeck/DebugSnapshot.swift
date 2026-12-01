@@ -202,6 +202,34 @@ enum DebugSnapshot {
             try? FileManager.default.removeItem(atPath: path)
             if let id = UUID(uuidString: String(file.dropLast(6))) { model.enqueue(id, text: text) }
         }
+        // The Owner Inbox's composer: `<m_id>.inboxreply` replies to that message,
+        // `<session-uuid>.inboxsend` writes to that session (both as Send does); `inbox.mode`
+        // holds sessions, inbox or both; `<session-uuid>.inboxmirror` turns its mirror on.
+        for file in files where file.hasSuffix(".inboxreply") || file.hasSuffix(".inboxsend") {
+            let path = (dir as NSString).appendingPathComponent(file)
+            let text = contents(path)
+            try? FileManager.default.removeItem(atPath: path)
+            let name = (file as NSString).deletingPathExtension
+            model.inboxUI.draft = text
+            if file.hasSuffix(".inboxreply") {
+                model.inboxUI.replyTo = name
+            } else {
+                model.inboxUI.replyTo = nil
+                model.inboxUI.target = UUID(uuidString: name)
+            }
+            model.sendInboxDraft()
+        }
+        for file in files where file == "inbox.mode" {
+            let path = (dir as NSString).appendingPathComponent(file)
+            let mode = contents(path).trimmingCharacters(in: .whitespacesAndNewlines)
+            try? FileManager.default.removeItem(atPath: path)
+            if let mode = MainMode(rawValue: mode) { model.inboxUI.mainMode = mode }
+        }
+        for file in files where file.hasSuffix(".inboxmirror") {
+            let path = (dir as NSString).appendingPathComponent(file)
+            try? FileManager.default.removeItem(atPath: path)
+            if let id = UUID(uuidString: String(file.dropLast(12))) { model.setInboxMirror(id, true) }
+        }
         // `<session-uuid>.remove`: deletes that session, as its context menu does.
         for file in files where file.hasSuffix(".remove") {
             let path = (dir as NSString).appendingPathComponent(file)

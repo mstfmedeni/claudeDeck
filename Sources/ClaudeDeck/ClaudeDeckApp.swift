@@ -29,7 +29,10 @@ struct ClaudeDeckApp: App {
                 OpenSimulatorsButton(model: delegate.model) // Simulators tab, when turned on
                 Button("Dashboard") { delegate.model.showDashboard() }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
-                Button("Your Decisions") { delegate.model.showDecisions() }
+                Button("Owner Inbox") { delegate.model.inboxUI.toggle(); delegate.model.showMainWindow() }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Owner Inbox in a Separate Window") { delegate.model.openInboxWindow?() }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
                 Button("Approvals") { delegate.model.showApprovals() }
             }
             CommandGroup(after: .newItem) {
@@ -60,6 +63,14 @@ struct ClaudeDeckApp: App {
                 ServerPlanSidebarToggle() // Show/Hide Servers, with ServerPlan set up
             }
         }
+
+        // The Owner Inbox on its own (Window › Owner Inbox); the same inbox as the main window's.
+        Window("Owner Inbox", id: "owner-inbox") {
+            OwnerInboxWindowView()
+                .environment(delegate.model)
+                .preferredColorScheme(delegate.model.deck.settings.theme.colorScheme)
+        }
+        .defaultSize(width: 640, height: 760)
 
         // Built-in editor: one window per file (tabbed together); reopening a file focuses its window.
         WindowGroup("Editor", id: "editor", for: URL.self) { $url in

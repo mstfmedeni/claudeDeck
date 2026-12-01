@@ -191,9 +191,19 @@ tick() {
       rc_input && return 0
       # A typed message goes into the transcript as Claude Code's does (ClaudeDeck checks that
       # a continue arrived).
-      text=$(printf '%s' "$line" | tr -d '\r')
+      text=$(printf '%s' "$line" | tr -d '\r' | sed "s/${ESC}\[20[01]~//g")
       [ -n "$text" ] && [ -n "$TRANSCRIPT" ] && jq -nc --arg t "$text" \
         '{type: "user", timestamp: (now | strftime("%Y-%m-%dT%H:%M:%S.000Z")), message: {role: "user", content: $t}}' >> "$TRANSCRIPT"
+      # $DEMO/answers (touch it): each typed line is a turn that Claude answers (the Owner
+      # Inbox reads that answer when the turn ends).
+      if [ -n "$text" ] && [ -n "$TRANSCRIPT" ] && [ -f "$DEMO/answers" ]; then
+        report running UserPromptSubmit "" "$text"
+        sleep 1
+        jq -nc --arg t "Demo answer: got \"$text\". Everything is on track." \
+          '{type: "assistant", timestamp: (now | strftime("%Y-%m-%dT%H:%M:%S.000Z")),
+            message: {role: "assistant", content: [{type: "text", text: $t}]}}' >> "$TRANSCRIPT"
+        report idle Stop "" "Demo answer"
+      fi
       return 0
     fi
     # Over 128: the second passed. Anything else (end of input): don't spin.

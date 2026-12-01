@@ -74,6 +74,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SettingsCategory.storageKey, store: .windowState) private var category = SettingsCategory.general
+    @AppStorage(InboxOpenOn.key, store: .windowState) private var openOn = InboxOpenOn.lastUsed
     @State private var installed = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -168,6 +169,11 @@ struct SettingsView: View {
             }
         }
         Section("Startup and Quit") {
+            Picker("Open on", selection: $openOn) {
+                ForEach(InboxOpenOn.allCases) { Text($0.title).tag($0) }
+            }
+            Text("What the main window shows when ClaudeDeck starts: the view you used last, your sessions, or the Owner Inbox. ⌘⇧I switches at any time.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle("Launch ClaudeDeck at login", isOn: Binding(
                 get: { launchAtLogin },
                 set: { setLaunchAtLogin($0) }

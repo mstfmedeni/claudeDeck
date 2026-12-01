@@ -286,9 +286,9 @@ extension AppModel {
         }
     }
 
-    /// The Decisions tab.
-    func showDecisions() {
-        tabs.open(.decisions)
-        showMainWindow()
+    /// Decisions live in the Owner Inbox's conversation: it opens at the oldest one waiting
+    /// (or `id`). The old Decisions tab stays only for a tab restored from before.
+    func showDecisions(_ id: String? = nil) {
+        showOwnerInbox(scrollTo: id ?? decisions.pending.first?.id)
     }
 }

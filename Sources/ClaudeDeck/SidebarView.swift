@@ -52,8 +52,9 @@ struct SidebarView: View {
                         .sidebarStyle(scale: textScale, density: density)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                if model.deck.settings.sessionCLIEnabled || model.decisions.pendingCount > 0 {
-                    PendingDecisionsTray()
+                // Decisions are in the Owner Inbox's conversation (with the messages).
+                if model.deck.settings.sessionCLIEnabled || model.inboxBadgeCount > 0 {
+                    OwnerInboxTray()
                         .sidebarStyle(scale: textScale, density: density)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -83,7 +84,7 @@ struct SidebarView: View {
             }
             .animation(.snappy(duration: 0.3), value: waiting.isEmpty)
             .animation(.snappy(duration: 0.3), value: model.pendingAgents.isEmpty)
-            .animation(.snappy(duration: 0.3), value: model.decisions.pendingCount == 0)
+            .animation(.snappy(duration: 0.3), value: model.inboxBadgeCount == 0)
             .animation(.snappy(duration: 0.3), value: model.approvals.pendingCount == 0)
             .animation(.snappy(duration: 0.3), value: agentGroups.isEmpty)
         }
@@ -739,6 +740,10 @@ struct SessionMenu: View {
             Button("Resume") { model.launch(session.id, resume: true); model.selectedSessionID = session.id }
             Button("Start Fresh") { model.launch(session.id, resume: false); model.selectedSessionID = session.id }
             SessionAccountMenu(session: session)
+            Toggle("Mirror Replies to Owner Inbox", isOn: Binding(
+                get: { model.inbox.mirrored.contains(session.id) },
+                set: { model.setInboxMirror(session.id, $0) }
+            ))
         }
         if session.kind == .shell {
             Divider()

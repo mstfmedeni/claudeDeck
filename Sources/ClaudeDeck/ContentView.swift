@@ -26,7 +26,8 @@ struct ContentView: View {
                 }
             }
         } detail: {
-            WorkspaceView()
+            // Sessions, the Owner Inbox, or both (OwnerInboxView.swift).
+            MainModeContainer()
                 .safeAreaInset(edge: .top, spacing: 0) { PtydBanner() }
                 .inspector(isPresented: $showFiles) {
                     InspectorPanel(tab: $inspectorTab)
@@ -76,6 +77,7 @@ struct ContentView: View {
                 .keyboardShortcut("a", modifiers: [.command, .shift])
             }
             ToolbarItem(placement: .navigation) { SidebarModeMenu(mode: $sidebarMode) }
+            ToolbarItem(placement: .navigation) { MainModePicker() }
             ToolbarItem(placement: .navigation) {
                 Button {
                     model.presentAddProject()

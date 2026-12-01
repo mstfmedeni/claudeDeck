@@ -18,6 +18,7 @@ struct MenuBarLabel: View {
             model.openMainWindow = { openWindow(id: "main") }
             model.openEditorWindow = { openWindow(id: "editor", value: $0.standardizedFileURL) }
             model.openSettings = { openSettings() }
+            model.openInboxWindow = { openWindow(id: "owner-inbox") }
         }
     }
 }

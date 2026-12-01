@@ -18,12 +18,13 @@ extension AppModel {
         if action == .sendNow, !terminals.isRunning(id) || status(of: id).display.isBlocked { return }
         let result = session.queue.applying(action, to: prompt)
         mutate(userInitiated: false) { $0.updateSession(id) { $0.queue = result.queue } }
-        if let sent = result.sent, typePrompt(sent.text, into: id) == nil { queuedMessageTyped(sent.text) }
+        if let sent = result.sent, typePrompt(sent.text, into: id) == nil { queuedMessageTyped(sent.text, into: id) }
     }
 
     /// A queued owner's answer went into its session: the decision says "delivered" instead of
     /// staying "queued" (`claudedeck decision get`, the Decisions screen).
-    func queuedMessageTyped(_ text: String) {
+    func queuedMessageTyped(_ text: String, into session: UUID? = nil) {
+        if OwnerInbox.messageID(inPrompt: text) != nil { inboxTextTyped(text, into: session) }
         guard let id = Decisions.decisionID(inMessage: text), let decision = decisions.decision(id),
               ["queued", "resumed", "resume_queued"].contains(decision.delivery ?? "") else { return }
         decisions.setDelivery(id, "delivered")
@@ -54,7 +55,7 @@ extension AppModel {
             mutate(userInitiated: false) { $0.updateSession(id) { $0.queue.removeFirst() } }
             queueAwaiting[id] = Date()
             if typePrompt(next.text, into: id) == nil {
-                queuedMessageTyped(next.text)
+                queuedMessageTyped(next.text, into: id)
                 // The first message after a move: typed again if it never shows up (retryKicks).
                 if deliveryMoved.remove(id) != nil { pendingKicks[id] = PendingKick(message: next.text, sentAt: Date(), attempts: 1) }
             }

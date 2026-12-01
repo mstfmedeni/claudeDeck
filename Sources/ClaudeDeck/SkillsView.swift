@@ -314,6 +314,9 @@ private struct SkillDetail: View {
 /// A small markdown renderer: headings, fenced code, lists, quotes and paragraphs with inline styles.
 struct SkillMarkdownView: View {
     let markdown: String
+    /// Messages (the Owner Inbox): a Copy button on each code block, and line breaks inside a
+    /// paragraph kept as written.
+    var chat = false
 
     enum Block: Hashable {
         case heading(Int, String)
@@ -326,7 +329,7 @@ struct SkillMarkdownView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(Self.blocks(markdown).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(Self.blocks(markdown, keepLineBreaks: chat).enumerated()), id: \.offset) { _, block in
                 view(for: block)
             }
         }
@@ -344,7 +347,19 @@ struct SkillMarkdownView: View {
                 .font(.system(.callout, design: .monospaced))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
+                .padding(.trailing, chat ? 22 : 0)
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(alignment: .topTrailing) {
+                    if chat {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(code, forType: .string)
+                        } label: { Image(systemName: "doc.on.doc") }
+                            .buttonStyle(.borderless)
+                            .padding(6)
+                            .help("Copy")
+                    }
+                }
         case .bullet(let marker, let text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(verbatim: marker).foregroundStyle(.secondary)
@@ -367,12 +382,12 @@ struct SkillMarkdownView: View {
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
-    static func blocks(_ markdown: String) -> [Block] {
+    static func blocks(_ markdown: String, keepLineBreaks: Bool = false) -> [Block] {
         var blocks: [Block] = []
         var paragraph: [String] = []
         var code: [String]?
         func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))) }
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: keepLineBreaks ? "\n" : " "))) }
             paragraph = []
         }
         for raw in markdown.components(separatedBy: "\n") {

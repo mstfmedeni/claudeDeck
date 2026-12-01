@@ -109,6 +109,15 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
                 if !done.isEmpty { self.center?.removeDeliveredNotifications(withIdentifiers: done) }
             }
         }
+        let previousInbox = model.onInboxChanged
+        model.onInboxChanged = { [weak self] added in
+            previousInbox?(added)
+            guard let self else { return }
+            if let added { self.inboxPosted(added) }
+            // Done or read: its notification goes too.
+            let gone = self.model.inbox.messages.filter { $0.needsAction && ($0.done || $0.read) }.map { "inbox-\($0.id)" }
+            if !gone.isEmpty { self.center?.removeDeliveredNotifications(withIdentifiers: gone) }
+        }
         model.approvals.observe { [weak self] change in
             switch change {
             case .added(let approval): self?.approvalAsked(approval)
@@ -187,6 +196,23 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["decision": decision.id]
         content.threadIdentifier = "decisions"
         center.add(UNNotificationRequest(identifier: "decision-\(decision.id)", content: content, trigger: nil))
+    }
+
+    /// A session posted a needs-action message to the Owner Inbox (`claudedeck inbox post
+    /// --needs-action`): a notification under the usual setting; clicking it shows the message.
+    /// Others don't notify (`ask` and `notify` have their own banner already).
+    private func inboxPosted(_ message: InboxMessage) {
+        guard message.needsAction, message.kind == .post else { return }
+        if model.deck.settings.bounceDock, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        guard model.deck.settings.notifications, let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = message.project.isEmpty ? String(localized: "Owner Inbox") : String(localized: "Owner Inbox — \(message.project)")
+        content.subtitle = message.title
+        content.body = String(message.body.prefix(300))
+        content.sound = .default
+        content.userInfo = ["inbox": message.id]
+        content.threadIdentifier = "inbox"
+        center.add(UNNotificationRequest(identifier: "inbox-\(message.id)", content: content, trigger: nil))
     }
 
     /// A session waits for an approval: shown whatever the notification setting (nothing else
@@ -341,11 +367,19 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
             }
             return
         }
-        if userInfo["decision"] is String {
+        if let id = userInfo["decision"] as? String {
             await MainActor.run {
                 self.model.openMainWindow?()
                 NSApp.activate()
-                self.model.showDecisions()
+                self.model.showDecisions(id)
+            }
+            return
+        }
+        if let id = userInfo["inbox"] as? String {
+            await MainActor.run {
+                self.model.openMainWindow?()
+                NSApp.activate()
+                self.model.showOwnerInbox(scrollTo: id)
             }
             return
         }
