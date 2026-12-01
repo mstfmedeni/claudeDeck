@@ -212,6 +212,7 @@ struct PaneView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                SessionDecisionsStrip(sessionID: sessionID)
                 if !(model.agentNotes[sessionID] ?? []).isEmpty { AgentNotesStrip(sessionID: sessionID) }
                 if !session.queue.isEmpty { QueueStrip(session: session) }
                 if !running && !model.restartingSessions.contains(sessionID) { ExitedBar(session: session) }

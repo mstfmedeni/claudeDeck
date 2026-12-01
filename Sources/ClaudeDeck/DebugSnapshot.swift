@@ -105,6 +105,14 @@ enum DebugSnapshot {
             try? FileManager.default.removeItem(atPath: path)
             model.answerDecision(String(file.dropLast(7)), answer: answer, from: "mac")
         }
+        // `<session-uuid>.asides`: opens (or closes) that session pane's pending-decision strip.
+        for file in files where file.hasSuffix(".asides") {
+            let path = (dir as NSString).appendingPathComponent(file)
+            try? FileManager.default.removeItem(atPath: path)
+            if let id = UUID(uuidString: String(file.dropLast(7))) {
+                if model.inboxUI.sessionAsidesOpen.remove(id) == nil { model.inboxUI.sessionAsidesOpen.insert(id) }
+            }
+        }
         // `<approval-id>.approve` / `<approval-id>.refuse`: the Approvals card's buttons;
         // `<approval-id>.phone-approve` / `.phone-refuse`: as a phone's answer would come in.
         // The pending ones are written to `approvals.json` (ids, kinds, titles) every tick.

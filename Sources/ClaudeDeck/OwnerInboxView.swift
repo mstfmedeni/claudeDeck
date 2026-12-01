@@ -78,6 +78,8 @@ final class OwnerInboxUIState {
     var scrollRequest: InboxScrollRequest?
     /// The Decisions tab: the decision to scroll to and highlight (a notification's).
     var decisionFocus: InboxScrollRequest?
+    /// Sessions whose pane shows what they asked (SessionDecisionsStrip open).
+    var sessionAsidesOpen: Set<UUID> = []
     /// Why the last send didn't go (shown above the composer).
     var sendError: String?
 

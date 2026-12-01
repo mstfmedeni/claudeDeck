@@ -26471,6 +26471,116 @@
           }
         }
       }
+    },
+    "Pending decision": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekleyen karar"
+          }
+        }
+      }
+    },
+    "%lld pending decisions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld bekleyen karar"
+          }
+        }
+      }
+    },
+    "To do": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapılacak"
+          }
+        }
+      }
+    },
+    "%lld to do": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld yapılacak"
+          }
+        }
+      }
+    },
+    "Handled": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapıldı"
+          }
+        }
+      }
+    },
+    "cancelled": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iptal edildi"
+          }
+        }
+      }
+    },
+    "No pending decision": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekleyen karar yok"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gizle"
+          }
+        }
+      }
+    },
+    "Show what this session asked": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu oturumun sorduklarını göster"
+          }
+        }
+      }
+    },
+    "Open in the Owner Inbox": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen Kutun'da aç"
+          }
+        }
+      }
+    },
+    "Scrolls to the oldest one": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En eskisine kaydırır"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

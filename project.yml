@@ -186,6 +186,7 @@ targets:
       - Sources/ClaudeDeckCore/InboxLayout.swift
       - Sources/ClaudeDeckCore/InboxMarkdown.swift
       - Sources/ClaudeDeckCore/InboxQuery.swift
+      - Sources/ClaudeDeckCore/SessionAsides.swift
       - Sources/ClaudeDeckCore/AgendaBoard.swift
       - Sources/ClaudeDeckCore/AgentTree.swift
       - Sources/ClaudeDeckCore/TerminalKeys.swift

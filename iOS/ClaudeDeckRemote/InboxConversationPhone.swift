@@ -632,8 +632,7 @@ struct InboxRowPhone: View {
             case .cancelled: CancelledDecisionPhoneRow(decision: decision)
             }
         }
-        .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .decisionCardChrome()
         .frame(maxWidth: column, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

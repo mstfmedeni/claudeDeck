@@ -24,6 +24,8 @@ struct ConversationView: View {
     /// A message's text in the "Select Text" sheet.
     @State private var selecting: SelectableText?
     @State private var selectorID = UUID()
+    /// A waiting decision or post the pending bar asked to scroll to.
+    @State private var asideScroll: String?
     /// Claude's edits as diffs at their tool calls (SessionDetailView's toolbar switches it).
     @AppStorage(Self.inlineEditsKey) private var inlineEdits = true
     static let inlineEditsKey = "conversation.inlineEdits"
@@ -42,6 +44,8 @@ struct ConversationView: View {
     var body: some View {
         let conversation = store.conversations[sessionID]
         let session = store.snapshot?.session(sessionID)
+        let asides = store.conversationAsides(sessionID)
+        let pending = store.pendingAsides(sessionID)
         VStack(spacing: 0) {
             // Agents' notes: under the header, outside the conversation (they're not Claude's).
             if let notes = conversation?.agentNotes, !notes.isEmpty {
@@ -86,8 +90,12 @@ struct ConversationView: View {
                             ? conversation?.entries.last(where: { $0.questions != nil }).flatMap { $0.result == nil ? $0.id : nil } : nil
                         // Its own view, compared before it's drawn again: a state or detail change in
                         // the snapshot (every few seconds while Claude works) doesn't lay out the rows.
-                        ConversationRows(sessionID: sessionID, entries: Array(entries[start...]), pendingQuestion: pendingQuestion,
-                                         edits: showsEdits ? store.edits[sessionID] : nil)
+                        let drawn = Array(entries[start...])
+                        // This session's decisions and needs-action posts, where they were asked.
+                        let placement = SessionAsides.place(asides, among: drawn.map { (id: $0.id, date: $0.date) },
+                                                            hasEarlier: start > 0 || conversation?.hasMoreBefore == true)
+                        ConversationRows(sessionID: sessionID, entries: drawn, pendingQuestion: pendingQuestion,
+                                         edits: showsEdits ? store.edits[sessionID] : nil, asides: placement)
                             .equatable()
                         // Waiting for permission: the buttons at the end too, where the reading is.
                         if let session, session.permissionStamp != nil {
@@ -140,6 +148,12 @@ struct ConversationView: View {
                         Text("No messages yet").foregroundStyle(.secondary)
                     }
                 }
+                // The pending bar: to the oldest waiting decision (or post).
+                .onChange(of: asideScroll) { _, id in
+                    guard let id else { return }
+                    asideScroll = nil
+                    withAnimation(.snappy) { proxy.scrollTo(id, anchor: .top) }
+                }
                 .onChange(of: session?.permissionStamp) { _, stamp in
                     if stamp != nil { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
                 }
@@ -155,6 +169,11 @@ struct ConversationView: View {
                         withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
                     }
                 }
+            }
+            if !pending.isEmpty {
+                Divider()
+                PendingAsidesBar(pending: pending) { asideScroll = pending.oldestID }
+                    .transition(.opacity)
             }
             if showKeys { ConversationKeys(sessionID: sessionID) }
             Divider()
@@ -847,9 +866,21 @@ struct ConversationRows: View, Equatable {
     let entries: [ChatEntry]
     let pendingQuestion: String?
     let edits: RemoteEditsState?
+    /// The session's decisions and needs-action posts, placed by time (SessionAsides).
+    var asides = AsidePlacement()
 
     var body: some View {
-        ForEach(ChatItem.group(entries, apart: edits == nil ? [] : ChatItem.editTools)) { item in
+        ForEach(asides.leading) { ConversationAsideRow(aside: $0).id($0.id) }
+        ForEach(ChatItem.group(entries, apart: edits == nil ? [] : ChatItem.editTools, breaks: asides.anchors)) { item in
+            row(item)
+            if let following = asides.after[item.lastEntryID] {
+                ForEach(following) { ConversationAsideRow(aside: $0).id($0.id) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ item: ChatItem) -> some View {
             switch item {
             case .entry(let entry) where entry.questions != nil:
                 QuestionCard(entry: entry, sessionID: sessionID, pending: entry.id == pendingQuestion).id(entry.id)
@@ -864,7 +895,6 @@ struct ConversationRows: View, Equatable {
             case .tools(let entries):
                 ToolGroupView(entries: entries).id(item.id)
             }
-        }
     }
 }
 
@@ -881,11 +911,20 @@ enum ChatItem: Identifiable {
         }
     }
 
+    /// The id of its last entry (what a decision placed after it names).
+    var lastEntryID: String {
+        switch self {
+        case .entry(let entry): entry.id
+        case .tools(let entries): entries.last?.id ?? ""
+        }
+    }
+
     /// The tools whose calls show as diffs (with edits in the conversation): never grouped.
     static let editTools: Set<String> = ["Edit", "Write", "MultiEdit"]
 
-    /// `apart`: tools whose calls stay on their own rows.
-    static func group(_ entries: [ChatEntry], apart: Set<String> = []) -> [ChatItem] {
+    /// `apart`: tools whose calls stay on their own rows. `breaks`: entries a run ends with (a
+    /// decision follows them).
+    static func group(_ entries: [ChatEntry], apart: Set<String> = [], breaks: Set<String> = []) -> [ChatItem] {
         var items: [ChatItem] = []
         var run: [ChatEntry] = []
         func flush() {
@@ -901,6 +940,7 @@ enum ChatItem: Identifiable {
                 flush()
                 if groupable { run = [entry] } else { items.append(.entry(entry)) }
             }
+            if breaks.contains(entry.id) { flush() }
         }
         flush()
         return items
