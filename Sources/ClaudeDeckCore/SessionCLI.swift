@@ -206,6 +206,16 @@ public enum SessionCLI {
         case setProjectStatus(String)
         /// `POST /v1/cli/projects/{ref}/rename` (`name`, `folder=1`).
         case renameProject(String)
+        /// `POST /v1/cli/inbox`: a message for the owner's inbox.
+        case inboxPost
+        /// `GET /v1/cli/inbox` (`project`, `unread`, `needs_action`, `all`).
+        case inboxList
+        /// `GET /v1/cli/inbox/{id}`.
+        case inboxGet(String)
+        /// `POST /v1/cli/inbox/{id}/done`.
+        case inboxDone(String)
+        /// `GET`/`POST /v1/cli/inbox/mirror` (`on=1|0`): the caller's own mirror switch.
+        case inboxMirror
 
         public var scope: Scope {
             switch self {
@@ -235,6 +245,7 @@ public enum SessionCLI {
             case .projectStatuses, .showProjectStatus: .list
             case .setProjectStatus: .projectStatus
             case .renameProject: .projectRename
+            case .inboxPost, .inboxList, .inboxGet, .inboxDone, .inboxMirror: .decide
             }
         }
     }
@@ -256,6 +267,7 @@ public enum SessionCLI {
         let rest = Array(parts.dropFirst(2))
         func expect(_ wanted: String, _ route: Route) -> Match { method == wanted ? .route(route) : .methodNotAllowed }
         if let status = projectStatusMatch(method: method, rest: rest) { return status }
+        if let inbox = inboxMatch(method: method, rest: rest) { return inbox }
         switch rest.count {
         case 1 where rest[0] == "sessions": return expect("GET", .list)
         case 1 where rest[0] == "terminals": return expect("POST", .open)
@@ -799,6 +811,8 @@ public struct SessionCLIBook: Sendable {
     public var projectAdds = SessionCLILimiter(max: 10, window: 60 * 60)
     /// `claudedeck decide`: at most 10 questions in 10 minutes per calling session.
     public var decisions = SessionCLILimiter(max: 10, window: 10 * 60)
+    /// `claudedeck inbox post`: at most 30 in 10 minutes per session.
+    public var inboxPosts = SessionCLILimiter(max: 30, window: 10 * 60)
     /// "Session X started session Y" notices waiting to go out together (a burst is one notification).
     public var startNotices: [UUID: [String]] = [:]
 

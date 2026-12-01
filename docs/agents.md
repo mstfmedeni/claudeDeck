@@ -170,6 +170,11 @@ claudedeck decide QUESTION [--options "A,B,C"] [--recommend A] [--context TEXT] 
 claudedeck decision get ID [--json]
 claudedeck decision cancel ID [--reason TEXT] [--json]
 claudedeck decisions [--pending] [--json]
+claudedeck inbox post --title TEXT [--project NAME] [--needs-action] [--ref ID] [--body TEXT|-] [--json]
+claudedeck inbox list [--project NAME] [--unread] [--needs-action] [--all] [--json]
+claudedeck inbox get ID [--json]
+claudedeck inbox done ID [--json]
+claudedeck inbox mirror on|off|status [--json]
 claudedeck account list|current [--json]
 claudedeck account switch [--to NAME] [--json]
 claudedeck status [ID] [--json]
@@ -226,11 +231,14 @@ claudedeck skill setup [--user|--project] [--force]
   see [Resuming sessions](#resuming-sessions). **compact:** types `/compact` into itself (the default) or a Claude session it started; see
   [Compacting](#compacting). **remote-control off:** asks the owner to turn Claude Code's
   Remote Control off; see [Remote Control](#remote-control).
-- **notify:** a notification (unless notifications are off in Settings). **ask:** a note beside the
-  session ("claudedeck ask") and a notification; with `--agent`, the agent is asked under
-  `claudedeck-ask`'s rules. At most 10 notifications, questions and notes in 10 minutes per session.
+- **notify:** a notification (unless notifications are off in Settings), and always a message in
+  the [Owner Inbox](#owner-inbox). **ask:** a note beside the session ("claudedeck ask"), a
+  notification and a needs-action message in the Owner Inbox; with `--agent`, the agent is asked
+  under `claudedeck-ask`'s rules. At most 10 notifications, questions and notes in 10 minutes per session.
 - **decide**, **decision get**, **decision cancel**, **decisions:** a decision for the owner that doesn't block; see
   [Decisions](#decisions-for-the-owner) below.
+- **inbox post|list|get|done|mirror:** messages for the owner, kept in the Owner Inbox; see
+  [Owner Inbox](#owner-inbox) below.
 - **account list|current|switch:** the Claude accounts; see
   [Claude accounts](#claude-accounts-and-usage-limits) below.
 - **status:** one session's state and detail, its project, who started it (`startedBy`), the
@@ -267,7 +275,8 @@ token, and the API's token isn't accepted here). Its scopes:
 `projectRename` (`project rename`) also needs the caller's own project to be a coordinator
 project (below).
 
-`account list` and `account current` need `list`; `account switch` needs `account`.
+`account list` and `account current` need `list`; `account switch` needs `account`; `inbox`
+needs `decide` (so a terminal a session opened can `notify` but not post to the inbox).
 
 `start` (project add, new, resume), `server`, `simulators` (sim) and `close` also need their settings (below).
 `status` and `load` are under `list`; `slot` and `heavy` need `slots`.
@@ -313,6 +322,11 @@ Off, they answer `404 not_found`.
 | GET | `/v1/cli/decisions` | `pending=1` | decide |
 | GET | `/v1/cli/decisions/{id}` | | decide |
 | POST | `/v1/cli/decisions/{id}/cancel` | `reason` | decide |
+| POST | `/v1/cli/inbox` | `title, body, project, needs_action=1, ref` | decide |
+| GET | `/v1/cli/inbox` | `project, unread=1, needs_action=1, all=1` | decide |
+| GET | `/v1/cli/inbox/{id}` | | decide |
+| POST | `/v1/cli/inbox/{id}/done` | | decide |
+| GET/POST | `/v1/cli/inbox/mirror` | POST: `on=1` or `on=0` (the caller's own switch) | decide |
 | GET | `/v1/cli/accounts` · `/v1/cli/accounts/current` | | list |
 | POST | `/v1/cli/accounts/switch` | `to` (empty or `auto`: the first account with room) | account |
 | GET | `/v1/cli/sessions/{ref}/status` | | list |
@@ -1039,6 +1053,91 @@ can't ask.
   too_many_pending`); exit 4. Kept in Application Support/decisions.json: every pending one and
   the newest 200 answered or cancelled. Asking, answering, cancelling, dismissing, duplicates and
   refusals are in the Activity Log.
+- **Since the Owner Inbox:** pending and recent decisions are bubbles in the
+  [Owner Inbox](#owner-inbox) conversation, answered there with the same cards; **Your
+  Decisions** (the menu item, the sidebar tray, the notification) opens the inbox at the
+  decision.
+
+### Owner Inbox
+
+```sh
+claudedeck inbox post --title "Sürüm 1.2 hazır" --body - < notes.md     # prints m_0123456789
+claudedeck inbox post --title "Mağaza metni onayı" --needs-action --ref d_1a2b3c4d5e --body "…"
+claudedeck inbox list --needs-action      # ID, TIME, PROJECT, FLAGS, TITLE; newest first
+claudedeck inbox get m_0123456789         # header, body, then the thread
+claudedeck inbox done m_0123456789        # prints "done m_0123456789"
+claudedeck inbox mirror on                # this session's answers to the owner's turns go to the inbox
+```
+
+Long status messages (summaries, commands the owner has to run, drafts, approvals) get lost in a
+terminal's scrollback. A session posts them to the **Owner Inbox** instead: one conversation
+the owner reads and answers on the Mac. **Write it in Turkish** (the owner reads it); the
+command doesn't check.
+
+- **post:** `--title` (one line, at most 200 characters; line breaks are folded), `--body` markdown
+  (`-` reads stdin; at most 64 KB in UTF-8; `400 too_long`), `--needs-action` when the owner must
+  do or answer something, `--ref` a decision (`d_…`) or another message (`m_…`; `400 bad_ref`
+  otherwise), `--project` an id, name or path (default: the caller's project; unknown: exit 5).
+  Prints the id (`m_` and 10 hex digits); `--json` the message. At most 30 posts in 10 minutes per
+  session (`429 too_many`, exit 4).
+- **list:** messages not done, newest first; `--all` adds the done ones, `--unread`,
+  `--needs-action` and `--project` (name, id or path) filter. Text: `ID TIME PROJECT FLAGS TITLE`,
+  FLAGS `!` needs action, `*` unread, `✓` done, `↩` the owner replied, `-` none.
+- **get:** the message with its thread: `id`, `title`, `from`, `kind`, `created`, `state`, `ref`,
+  the body, then one `--- owner|SESSION · TIME · delivery` block per thread entry.
+- **done:** marks it done (the posting session when the matter is closed, or any session that
+  may post). Unknown: `404 unknown_message`, exit 5.
+- **mirror on|off|status:** the caller's own switch (also in the session's context menu:
+  **Mirror Replies to Owner Inbox**). While on, the session's last text of every turn the
+  **owner** started (typed in its terminal, sent from the phone or the inbox) becomes an inbox
+  message titled with its first line. Turns started by ClaudeDeck (`[ClaudeDeck …]` messages,
+  the continue message) or typed by another agent (`claudedeck send`, the local API, a resume
+  prompt) aren't mirrored. That split is a heuristic: ClaudeDeck remembers what agents typed
+  and compares the turn's prompt with it.
+- **notify and ask:** `claudedeck notify TEXT` always adds a message (`kind: notify`, no action
+  needed), even with notifications off; `claudedeck ask QUESTION` (no `--agent`) adds a
+  needs-action message (`kind: ask`) besides its note. The owner's reply to an ask goes to the
+  session as a reply (below) and removes the note beside it.
+- **Scope:** `decide` (Claude sessions and the owner's own terminals; a terminal a session
+  opened can't post).
+- **The owner's reply** goes to the posting session as a user turn, through the same path as a
+  decision's answer (queued while it works, typed at its turn, a stopped session resumed for it):
+
+  ```
+  [Owner reply to m_0123456789 "Title"]
+  His text, as many lines as he wrote.
+  ```
+
+  The title is on one line with `"` written as `'` (at most 120 characters). A **new message**
+  the owner writes to a session (the composer's target) starts with `[Owner message m_…]` and
+  the text on the next lines. Each reply's `delivery` is in `inbox get`: `queued`, `delivered`
+  (typed in), `resumed`, `resume_queued`, `terminal` or `no_session`. A message whose session was
+  removed can't be replied to.
+- **Answers:** when a session's turn that started with such a reply (or message) ends, its last
+  text in that turn is read from the transcript and added to the message's thread (`from:
+  session`). Answer the owner's reply directly; that text is what he sees.
+- **On the Mac:** the inbox is a conversation: sessions' messages on the left (sender, project,
+  time, the markdown with a Copy button on each code block), the owner's on the right; pending
+  decisions with their options; replies quote what they answer. Hover a bubble for **Reply** (it
+  quotes the message above the composer) and **Mark Done**. The composer sends with Return
+  (Shift-Return: a new line) to the quoted message, or else to the picked session (default: the
+  coordinator project's first Claude session, else the last one written to). **Next Open** jumps
+  to the next needs-action message or pending decision; a project filter narrows it. The main
+  window's toolbar switches **Sessions | Inbox | Both** (⌘⇧I toggles Sessions and Inbox; Both is
+  a resizable split with the selected session); **Window › Owner Inbox** (⌥⌘I) opens it in a
+  window of its own, sharing the draft and the read state. Settings › General › **Open on**:
+  Last Used (default), Sessions or Owner Inbox. The sidebar's **Owner Inbox** row counts unread
+  needs-action messages plus pending decisions (no badge at zero). A needs-action `post` is a
+  notification (unless notifications are off); clicking it opens the inbox at the message.
+  Everything up to the time the timeline was last at its end in a visible window counts as read.
+- **JSON** (`--json`): `id, created_at, kind` (`post`/`notify`/`ask`/`owner`/`mirror`)`,
+  session_id, session, project_id, project, title, body, needs_action, ref, read, done, done_at,
+  note_id, delivery` (the owner's own messages)`, replies` (`[{id, at, from` (`owner`/`session`)`,
+  text, delivery, answers}]`, oldest first); every key is always there.
+- **Kept** in Application Support/inbox.json (with the mirror switches and the read mark): done
+  messages go after 30 days; above 2 000 messages the oldest done ones go first, then the oldest
+  that need nothing (open needs-action ones stay). Post, reply, done, mirror and answers are in
+  the Activity Log.
 
 ### Agenda board
 

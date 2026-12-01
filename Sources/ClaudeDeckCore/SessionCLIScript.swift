@@ -104,6 +104,7 @@ extension SessionCLI {
       claudedeck approval cancel ID [--json]   (withdraws one this session asked for)
       claudedeck decisions [--pending] [--json]
           Every decision, newest first.
+    \#(inboxUsage)
     Simulators (Settings > Agents: "Sessions may reserve simulators"):
       claudedeck sim acquire [--device "iPhone 17 Pro"] [--duo] [--json]
           Simulators of this session's own, booted: prints "UDID  NAME" per device. --duo alone is
@@ -376,6 +377,12 @@ extension SessionCLI {
               unknown_decision) hint=" (see claudedeck decisions)" ;;
               already_answered) hint=" (the owner answered it already; see claudedeck decision get)" ;;
               already_cancelled) hint=" (it was cancelled already)" ;;
+              unknown_message) hint=" (see claudedeck inbox list)" ;;
+              bad_ref) hint=" (--ref takes a decision d_... or a message m_... id)" ;;
+              too_long) case "$command_name" in
+                  inbox) hint=" (--title at most 200 characters, --body at most 64 KB)" ;;
+                  *) hint="" ;;
+                esac ;;
               unknown_account) hint=" (see claudedeck account list)" ;;
               no_account) hint=" (no other account has room; see claudedeck account list)" ;;
               account_limited) hint=" (that account is at its usage limit)" ;;
@@ -1147,6 +1154,8 @@ extension SessionCLI {
 
     \#(projectStatusScript)
 
+    \#(inboxScript)
+
     cmd_project() {
       case "${1:-}" in
         add) ;;
@@ -1868,6 +1877,7 @@ extension SessionCLI {
       decision) cmd_decision "$@" ;;
       approval) cmd_approval "$@" ;;
       decisions) cmd_decisions "$@" ;;
+      inbox) cmd_inbox "$@" ;;
       account|accounts) cmd_account "$@" ;;
       sim) cmd_sim "$@" ;;
       usage) cmd_usage "$@" ;;
@@ -2092,6 +2102,8 @@ extension SessionCLI {
       `claudedeck status ID` shows the watch's state.
 
     \#(projectStatusSkill)
+
+    \#(inboxSkill)
 
     ### Closing sessions
 

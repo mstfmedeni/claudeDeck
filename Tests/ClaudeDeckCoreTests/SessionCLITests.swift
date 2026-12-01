@@ -1017,6 +1017,59 @@ import Testing
         #expect(SessionCLI.skill.contains("claudedeck decide") && SessionCLI.skill.contains("keep working"))
     }
 
+    // MARK: The Owner Inbox in the script
+
+    @Test func inboxArguments() throws {
+        let base = "http://127.0.0.1:47832/v1/cli/inbox"
+        let posted = try run(["inbox", "post", "--title", "Sürüm hazır", "--needs-action", "--ref", "d_0123456789",
+                              "--body", "**adım**", "--project", "shop"], answers: [("m_0123456789", "200 0")])
+        #expect(posted.code == 0 && posted.out == "m_0123456789\n")
+        let call = try #require(posted.curlCalls.first)
+        #expect(call.last == base && !call.contains("-G"))
+        #expect(call.contains("title=Sürüm hazır") && call.contains("needs_action=1") && call.contains("ref=d_0123456789"))
+        #expect(call.contains("body=**adım**") && call.contains("project=shop") && call.contains("format=text"))
+        let json = try run(["inbox", "post", "--json", "--title=t", "--body", "-"], answers: [("{}", "200 0")])
+        #expect(json.curlCalls.first?.contains("format=json") == true && json.curlCalls.first?.contains("needs_action=0") == true)
+        #expect(json.curlCalls.first?.contains("body=") == true)
+        // Usage errors never reach the API.
+        #expect(try run(["inbox", "post"]).curlCalls.isEmpty)
+        #expect(try run(["inbox", "post", "--title"]).code == 2)
+        #expect(try run(["inbox", "post", "--title", "t", "--ref", "x_1"]).code == 2)
+        #expect(try run(["inbox", "post", "--title", "t", "--bogus"]).code == 2)
+        #expect(try run(["inbox", "post", "--title", "t", "extra"]).code == 2)
+        #expect(try run(["inbox", "post", "--title", "t"], session: false).code == 2)
+        #expect(try run(["inbox"]).code == 2)
+        #expect(try run(["inbox", "show", "m_1"]).code == 2)
+        let long = try run(["inbox", "post", "--title", "t"], answers: [(#"{"error":"too_long"}"#, "400 2")])
+        #expect(long.code == 2 && long.err.contains("64 KB"))
+
+        let list = try run(["inbox", "list", "--unread", "--needs-action", "--project", "shop", "--all"], answers: [("ID  TIME", "200 0")])
+        let listCall = try #require(list.curlCalls.first)
+        #expect(listCall.last == base && listCall.contains("-G"))
+        #expect(listCall.contains("unread=1") && listCall.contains("needs_action=1") && listCall.contains("all=1") && listCall.contains("project=shop"))
+        #expect(try run(["inbox", "list", "--pending"]).code == 2)
+
+        let get = try run(["inbox", "get", "m_0123456789"], answers: [("id: m_0123456789", "200 0")])
+        #expect(get.out == "id: m_0123456789\n" && get.curlCalls.first?.last == base + "/m_0123456789" && get.curlCalls.first?.contains("-G") == true)
+        #expect(try run(["inbox", "get", "d_0123456789"]).curlCalls.isEmpty)
+        #expect(try run(["inbox", "get", "m_../x"]).code == 2)
+        #expect(try run(["inbox", "get"]).code == 2)
+        let unknown = try run(["inbox", "get", "m_404"], answers: [(#"{"error":"unknown_message"}"#, "404 5")])
+        #expect(unknown.code == 5 && unknown.err.contains("inbox list"))
+
+        let done = try run(["inbox", "done", "m_0123456789"], answers: [("done m_0123456789", "200 0")])
+        #expect(done.out == "done m_0123456789\n" && done.curlCalls.first?.last == base + "/m_0123456789/done" && done.curlCalls.first?.contains("-G") == false)
+        #expect(try run(["inbox", "done", "m_1", "m_2"]).code == 2)
+
+        let on = try run(["inbox", "mirror", "on"], answers: [("mirror on", "200 0")])
+        #expect(on.out == "mirror on\n" && on.curlCalls.first?.last == base + "/mirror" && on.curlCalls.first?.contains("on=1") == true)
+        #expect(try run(["inbox", "mirror", "off"], answers: [("mirror off", "200 0")]).curlCalls.first?.contains("on=0") == true)
+        #expect(try run(["inbox", "mirror"], answers: [("mirror off", "200 0")]).curlCalls.first?.contains("-G") == true)
+        #expect(try run(["inbox", "mirror", "maybe"]).code == 2)
+        #expect(SessionCLI.script.contains("Owner inbox") && SessionCLI.script.contains("Write it in Turkish"))
+        #expect(SessionCLI.skill.contains("claudedeck inbox post"))
+    }
+
     @Test func decisionCancelAndSupersedes() throws {
         let base = "http://127.0.0.1:47832/v1/cli/decisions"
         let cancelled = try run(["decision", "cancel", "d_0123456789", "--reason", "artık gerekmiyor"],
