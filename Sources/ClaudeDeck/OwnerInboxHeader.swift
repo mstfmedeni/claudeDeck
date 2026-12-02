@@ -21,15 +21,12 @@ struct InboxHeader: View {
             messages: model.inbox.messages.filter { project.isEmpty || $0.project.caseInsensitiveCompare(project) == .orderedSame },
             decisions: model.decisions.decisions.filter { project.isEmpty || $0.project.caseInsensitiveCompare(project) == .orderedSame })
         HStack(spacing: 12) {
-            Text("Owner Inbox").font(.system(size: 14, weight: .semibold))
-            projectScope
-            if !open.isEmpty {
-                Button { showOpen.toggle() } label: {
-                    Text("\(open.count) open ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.orange)
-                }
-                .buttonStyle(.plain)
-                .help("What waits on you")
-                .popover(isPresented: $showOpen, arrowEdge: .bottom) { openList(open) }
+            Text("Owner Inbox").font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
+            // Narrow (Both mode): "This Project" drops the name, then the count's words.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { projectScope(named: true); openButton(open, short: false) }
+                HStack(spacing: 12) { projectScope(named: false); openButton(open, short: false) }
+                HStack(spacing: 8) { projectScope(named: false); openButton(open, short: true) }
             }
             Spacer(minLength: 8)
             if ui.searching {
@@ -53,6 +50,21 @@ struct InboxHeader: View {
         .onChange(of: ui.searchFocus) {
             guard findKey || ui.searching else { return }
             searchFocused = true
+        }
+    }
+
+    @ViewBuilder
+    private func openButton(_ open: [InboxOpenItem], short: Bool) -> some View {
+        if !open.isEmpty {
+            Button { showOpen.toggle() } label: {
+                Group {
+                    if short { Text(verbatim: "\(open.count) ›") } else { Text("\(open.count) open ›") }
+                }
+                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(.orange).lineLimit(1).fixedSize()
+            }
+            .buttonStyle(.plain)
+            .help("What waits on you")
+            .popover(isPresented: $showOpen, arrowEdge: .bottom) { openList(open) }
         }
     }
 
@@ -104,9 +116,9 @@ struct InboxHeader: View {
     }
 
     /// This Project | All Projects: "This Project" follows the selected session's project.
-    private var projectScope: some View {
+    private func projectScope(named: Bool) -> some View {
         let ui = model.inboxUI
-        let current = model.inboxCurrentProject
+        let current = named ? model.inboxCurrentProject : nil
         return Picker("", selection: Binding(get: { ui.followCurrentProject },
                                              set: { ui.followCurrentProject = $0; if $0 { ui.filter.project = "" } })) {
             Text(verbatim: current.map { String(localized: "This Project") + " · " + $0 } ?? String(localized: "This Project")).tag(true)
@@ -115,7 +127,8 @@ struct InboxHeader: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-        .help(current == nil ? String(localized: "Select a session: its project's messages show.") : "")
+        .help(model.inboxCurrentProject.map { String(localized: "This Project") + " · " + $0 }
+              ?? String(localized: "Select a session: its project's messages show."))
     }
 
     private var filterMenu: some View {

@@ -257,13 +257,25 @@ struct PaneHeader: View {
         let status = model.status(of: session.id)
         HStack(spacing: 8) {
             StatusDot(display: status.display, unseen: model.isUnseenIdle(session.id))
+            // The name wins the width: in a narrow pane (Both mode) the badges and the detail
+            // give way before it truncates.
             Text(session.name).font(.callout.weight(focused ? .semibold : .regular)).lineLimit(1)
-            GitHubLinkBadge(session: session, answersDebugPresent: true)
-            StatusPill(display: status.display, unseen: model.isUnseenIdle(session.id))
-            ShellStartBadge(session: session)
-            if model.pencilSessions.contains(session.id) { PencilBadge() }
+                .layoutPriority(2)
+                .help(model.deck.project(session.projectID).map { "\($0.name) · \(session.name)" } ?? session.name)
+            // Badges drop before the name truncates: all, then the status alone, then none.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    GitHubLinkBadge(session: session, answersDebugPresent: true)
+                    StatusPill(display: status.display, unseen: model.isUnseenIdle(session.id))
+                    ShellStartBadge(session: session)
+                    if model.pencilSessions.contains(session.id) { PencilBadge() }
+                }
+                StatusPill(display: status.display, unseen: model.isUnseenIdle(session.id))
+                Color.clear.frame(width: 0, height: 0)
+            }
             if let detail = status.detail {
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .layoutPriority(-1)
             }
             Spacer(minLength: 4)
             PermissionButtons(sessionID: session.id).fixedSize()
