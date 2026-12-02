@@ -89,7 +89,12 @@ struct OwnerInboxView: View {
     var body: some View {
         let ui = model.inboxUI
         let all = InboxTimeline.entries(messages: model.inbox.messages, decisions: model.decisions.decisions)
-        let entries = InboxQuery.apply(ui.filter, to: all, seenUntil: model.inbox.seenUntil)
+        let entries = InboxQuery.apply(model.inboxEffectiveFilter, to: all, seenUntil: model.inbox.seenUntil)
+            .filter { entry in
+                // A done message shows as one line: its answers show once it's opened.
+                if case .reply(let message, _) = entry, message.done, !ui.expandedDone.contains(message.id) { return false }
+                return true
+            }
         let rows = InboxLayout.rows(entries)
         VStack(spacing: 0) {
             InboxHeader(all: all, findKey: ownWindow || model.inboxUI.mainMode == .inbox)
@@ -147,6 +152,8 @@ struct OwnerInboxView: View {
                 }
                 .onChange(of: ui.scrollRequest) { _, request in
                     guard let request else { return }
+                    // An entry asked for opens if it's a one-line done one.
+                    ui.expandedDone.insert(request.id)
                     // An older entry than the rows shown: show down to it first.
                     if let index = rows.firstIndex(where: { $0.id == request.id }), rows.count - index > window {
                         window = rows.count - index + 10
@@ -227,6 +234,7 @@ struct OwnerInboxView: View {
             Text("Nothing matches").font(.headline)
             Button("Show Everything") {
                 model.inboxUI.filter = InboxFilter()
+                model.inboxUI.followCurrentProject = false
                 model.inboxUI.searching = false
             }
         }
@@ -295,7 +303,15 @@ struct InboxRowView: View {
     var body: some View {
         Group {
             switch entry {
+            case .decision(let decision) where decision.status != .pending:
+                settled(entry.id, project: decision.project, title: decision.question,
+                        status: decision.status == .answered ? String(localized: "Answered: \(decision.answer ?? "")") : String(localized: "Cancelled"),
+                        symbol: decision.status == .answered ? "checkmark.circle.fill" : "xmark.circle",
+                        at: decision.answeredAt ?? decision.cancelledAt ?? decision.createdAt) { decisionRow(decision) }
             case .decision(let decision): decisionRow(decision)
+            case .message(let message) where message.done && !message.isFromOwner:
+                settled(entry.id, project: message.project, title: message.title, status: String(localized: "Marked Done"),
+                        symbol: "checkmark.circle.fill", at: message.createdAt) { sessionRow(message, reply: nil) }
             case .message(let message):
                 if message.isFromOwner { ownerRow(message, text: message.body, quote: nil, delivery: message.delivery, at: message.createdAt) }
                 else { sessionRow(message, reply: nil) }
@@ -313,6 +329,43 @@ struct InboxRowView: View {
                 .padding(.top, header ? size * 0.75 : 0)
                 .padding(.bottom, -size * 0.35)
         }
+    }
+
+    // MARK: Done and settled: one line
+
+    /// A done message or a settled decision: one line (project, title, how it ended) that opens
+    /// the whole entry on a click and closes it again.
+    @ViewBuilder
+    private func settled<Full: View>(_ id: String, project: String, title: String, status: String, symbol: String,
+                                     at date: Date, @ViewBuilder full: () -> Full) -> some View {
+        let open = model.inboxUI.expandedDone.contains(id)
+        VStack(alignment: .leading, spacing: size * 0.4) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    if open { model.inboxUI.expandedDone.remove(id) } else { model.inboxUI.expandedDone.insert(id) }
+                }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.system(size: size * 0.6, weight: .semibold)).foregroundStyle(.tertiary)
+                        .frame(width: size * 0.7)
+                    Image(systemName: symbol).font(.system(size: size * 0.8))
+                        .foregroundStyle(symbol == "xmark.circle" ? Color.secondary : Color.green.opacity(0.8))
+                    if !project.isEmpty { InboxProjectTag(project: project, size: size * 0.9) }
+                    Text(verbatim: title).font(.system(size: size * 0.93)).foregroundStyle(.secondary).lineLimit(1)
+                        .layoutPriority(1)
+                    Text(verbatim: status).font(.system(size: size * 0.82, weight: .medium)).foregroundStyle(.tertiary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(date, format: .dateTime.hour().minute()).font(.system(size: size * 0.75)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? String(localized: "Collapse") : String(localized: "Show details"))
+            if open { full() }
+        }
+        .frame(maxWidth: column, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: A session's message or answer
@@ -363,18 +416,19 @@ struct InboxRowView: View {
     /// Name (a click shows the session), project, time; quiet.
     private func senderLine(_ message: InboxMessage, at date: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            let name = message.session.isEmpty ? message.project : message.session
-            if let id = message.sessionID, model.deck.session(id) != nil {
-                Button { model.revealInSidebar(id) } label: {
-                    Text(name).font(.system(size: size * 0.93, weight: .semibold))
+            if !message.project.isEmpty { InboxProjectTag(project: message.project, size: size) }
+            // The session's name after the project's (alone when the post has no project).
+            let name = message.session.isEmpty || message.session == message.project ? (message.project.isEmpty ? message.session : "") : message.session
+            if !name.isEmpty {
+                if let id = message.sessionID, model.deck.session(id) != nil {
+                    Button { model.revealInSidebar(id) } label: {
+                        Text(verbatim: name).font(.system(size: size * 0.93, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show this session")
+                } else {
+                    Text(verbatim: name).font(.system(size: size * 0.93, weight: .semibold))
                 }
-                .buttonStyle(.plain)
-                .help("Show this session")
-            } else {
-                Text(name).font(.system(size: size * 0.93, weight: .semibold))
-            }
-            if !message.project.isEmpty, message.project != message.session {
-                Text(message.project).font(.system(size: size * 0.82)).foregroundStyle(.secondary)
             }
             Text(date, format: .dateTime.hour().minute()).font(.system(size: size * 0.8)).foregroundStyle(.tertiary)
         }
@@ -516,7 +570,9 @@ struct InboxRowView: View {
         VStack(alignment: .trailing, spacing: size * 0.3) {
             if header {
                 HStack(spacing: 6) {
-                    Text("You → \(message.session.isEmpty ? message.project : message.session)")
+                    Text("You →")
+                    if !message.project.isEmpty { InboxProjectTag(project: message.project, size: size) }
+                    if !message.session.isEmpty, message.session != message.project { Text(verbatim: message.session) }
                     Text(date, format: .dateTime.hour().minute()).foregroundStyle(.tertiary)
                 }
                 .font(.system(size: size * 0.8))

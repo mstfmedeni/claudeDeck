@@ -47,6 +47,7 @@ final class OwnerInboxUIState {
     static let modeKey = "inbox.mainMode"
     static let splitKey = "inbox.splitFraction"
     static let targetKey = "inbox.lastTarget"
+    static let followKey = "inbox.followCurrentProject"
 
     var mainMode: MainMode {
         didSet { UserDefaults.windowState.set(mainMode.rawValue, forKey: Self.modeKey) }
@@ -66,6 +67,14 @@ final class OwnerInboxUIState {
     }
     /// All / Open / Unread, a project, the search text (InboxQuery).
     var filter = InboxFilter()
+    /// "This Project": the inbox shows only the selected session's project, following the
+    /// selection (filter.project is then ignored).
+    var followCurrentProject: Bool {
+        didSet { UserDefaults.windowState.set(followCurrentProject, forKey: Self.followKey) }
+    }
+    /// Done messages and settled decisions opened from their one line (ids); the rest stay one
+    /// line, and a done message's answers hide with it.
+    var expandedDone: Set<String> = []
     /// The search field shows (⌘F); Esc clears and hides it.
     var searching = false
     /// Bumped by ⌘F: the search field takes the keyboard.
@@ -94,6 +103,7 @@ final class OwnerInboxUIState {
         let fraction = defaults.double(forKey: Self.splitKey)
         splitFraction = fraction > 0.15 && fraction < 0.85 ? fraction : 0.42
         lastTarget = defaults.string(forKey: Self.targetKey).flatMap(UUID.init(uuidString:))
+        followCurrentProject = defaults.bool(forKey: Self.followKey)
     }
 
     /// ⌘⇧I: the inbox, or back to the sessions.
@@ -103,10 +113,27 @@ final class OwnerInboxUIState {
 }
 
 extension AppModel {
-    /// Where a new message goes by default: the coordinator project's first Claude session,
-    /// else the last one written to, else the selected one.
+    /// The project of the selected session (the inbox's "This Project"), nil when none.
+    var inboxCurrentProject: String? {
+        guard let id = selectedSessionID, let session = deck.session(id) else { return nil }
+        return deck.project(session.projectID)?.name
+    }
+
+    /// The filter the conversation applies: "This Project" narrows to the selected session's
+    /// project (every project while no session is selected).
+    var inboxEffectiveFilter: InboxFilter {
+        var filter = inboxUI.filter
+        if inboxUI.followCurrentProject { filter.project = inboxCurrentProject ?? "" }
+        return filter
+    }
+
+    /// Where a new message goes by default: the selected session under "This Project", else the
+    /// coordinator project's first Claude session, else the last one written to, else the
+    /// selected one.
     var defaultInboxTarget: UUID? {
         let claude = deck.sessions.filter { $0.kind == .claude }
+        // "This Project": the conversation is the selected session's, so is the reply.
+        if inboxUI.followCurrentProject, let selected = selectedSessionID, claude.contains(where: { $0.id == selected }) { return selected }
         if let coordinator = claude.first(where: { deck.project($0.projectID)?.isCoordinator == true }) { return coordinator.id }
         if let last = inboxUI.lastTarget, claude.contains(where: { $0.id == last }) { return last }
         if let selected = selectedSessionID, claude.contains(where: { $0.id == selected }) { return selected }

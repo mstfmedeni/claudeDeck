@@ -283,6 +283,13 @@ enum DebugSnapshot {
                 model.inboxUI.searching = !model.inboxUI.filter.search.isEmpty
             }
         }
+        // `inbox.follow`: "on" shows only the selected session's project, "off" every project.
+        for file in files where file == "inbox.follow" {
+            let path = (dir as NSString).appendingPathComponent(file)
+            let value = contents(path).trimmingCharacters(in: .whitespacesAndNewlines)
+            try? FileManager.default.removeItem(atPath: path)
+            model.inboxUI.followCurrentProject = value == "on"
+        }
         for file in files where file == "inbox.window" {
             try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))
             model.openInboxWindow?()

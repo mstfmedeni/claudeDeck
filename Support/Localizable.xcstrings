@@ -27261,6 +27261,66 @@
           }
         }
       }
+    },
+    "You →": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen →"
+          }
+        }
+      }
+    },
+    "Select a session: its project's messages show.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir oturum seç: o projenin mesajları görünür."
+          }
+        }
+      }
+    },
+    "Answered: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtlandı: %@"
+          }
+        }
+      }
+    },
+    "Collapse": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daralt"
+          }
+        }
+      }
+    },
+    "Show details": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrıntıları göster"
+          }
+        }
+      }
+    },
+    "Marked Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapıldı"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

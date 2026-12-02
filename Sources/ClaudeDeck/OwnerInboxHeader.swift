@@ -16,9 +16,13 @@ struct InboxHeader: View {
 
     var body: some View {
         let ui = model.inboxUI
-        let open = InboxQuery.openItems(messages: model.inbox.messages, decisions: model.decisions.decisions)
+        let project = model.inboxEffectiveFilter.project
+        let open = InboxQuery.openItems(
+            messages: model.inbox.messages.filter { project.isEmpty || $0.project.caseInsensitiveCompare(project) == .orderedSame },
+            decisions: model.decisions.decisions.filter { project.isEmpty || $0.project.caseInsensitiveCompare(project) == .orderedSame })
         HStack(spacing: 12) {
             Text("Owner Inbox").font(.system(size: 14, weight: .semibold))
+            projectScope
             if !open.isEmpty {
                 Button { showOpen.toggle() } label: {
                     Text("\(open.count) open ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.orange)
@@ -71,6 +75,7 @@ struct InboxHeader: View {
                         // Nothing narrowing the conversation may hide it.
                         model.inboxUI.filter = InboxFilter()
                         model.inboxUI.searching = false
+                        model.revealOutsideCurrentProject(item.id)
                         model.inboxUI.scrollRequest = InboxScrollRequest(id: item.id)
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -98,6 +103,21 @@ struct InboxHeader: View {
         .frame(maxHeight: 420)
     }
 
+    /// This Project | All Projects: "This Project" follows the selected session's project.
+    private var projectScope: some View {
+        let ui = model.inboxUI
+        let current = model.inboxCurrentProject
+        return Picker("", selection: Binding(get: { ui.followCurrentProject },
+                                             set: { ui.followCurrentProject = $0; if $0 { ui.filter.project = "" } })) {
+            Text(verbatim: current.map { String(localized: "This Project") + " · " + $0 } ?? String(localized: "This Project")).tag(true)
+            Text("All Projects").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help(current == nil ? String(localized: "Select a session: its project's messages show.") : "")
+    }
+
     private var filterMenu: some View {
         let ui = model.inboxUI
         let projects = InboxQuery.projects(messages: model.inbox.messages, decisions: model.decisions.decisions)
@@ -109,7 +129,8 @@ struct InboxHeader: View {
                 Text("Unread").tag(InboxFilter.Scope.unread)
             }
             .pickerStyle(.inline)
-            Picker("Project", selection: Binding(get: { ui.filter.project }, set: { ui.filter.project = $0 })) {
+            Picker("Project", selection: Binding(get: { ui.followCurrentProject ? "" : ui.filter.project },
+                                                 set: { ui.filter.project = $0; ui.followCurrentProject = false })) {
                 Text("All Projects").tag("")
                 ForEach(projects, id: \.self) { project in
                     let count = unread[project] ?? 0
@@ -126,5 +147,33 @@ struct InboxHeader: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Filter and view")
+    }
+}
+
+/// A project's name as a tinted pill: in the inbox every message and decision leads with it,
+/// so which project speaks is clear at a glance. The tint is the project's dashboard color
+/// (its place in the sidebar), a stable one from the name when it's no longer in the deck.
+struct InboxProjectTag: View {
+    @Environment(AppModel.self) private var model
+    let project: String
+    let size: Double
+
+    var body: some View {
+        let color = tint
+        Text(verbatim: project)
+            .font(.system(size: size * 0.82, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, size * 0.5)
+            .padding(.vertical, size * 0.12)
+            .background(color.opacity(0.14), in: Capsule())
+            .lineLimit(1)
+    }
+
+    private var tint: Color {
+        if let match = model.deck.projects.first(where: { $0.name.caseInsensitiveCompare(project) == .orderedSame }) {
+            return model.dashboardColor(project: match.id)
+        }
+        let hash = project.lowercased().unicodeScalars.reduce(5381) { ($0 &* 33 &+ Int($1.value)) & 0x7fffffff }
+        return DashboardStyle.projectPalette[hash % DashboardStyle.projectPalette.count]
     }
 }

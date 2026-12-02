@@ -213,8 +213,10 @@ struct DecisionOrigin<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "signpost.right.and.left").foregroundStyle(.orange)
-            if !decision.project.isEmpty { Text(decision.project).fontWeight(.semibold) }
-            if let sessionID = decision.sessionID, model.deck.session(sessionID) != nil {
+            if !decision.project.isEmpty { InboxProjectTag(project: decision.project, size: size * 1.05) }
+            if decision.session == decision.project, !decision.project.isEmpty {
+                // The project tag says it already.
+            } else if let sessionID = decision.sessionID, model.deck.session(sessionID) != nil {
                 Text("·").foregroundStyle(.tertiary)
                 Button(decision.session) { model.reveal(sessionID); model.tabs.selectSessions() }
                     .buttonStyle(.link)

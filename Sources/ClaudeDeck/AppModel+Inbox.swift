@@ -349,8 +349,20 @@ extension AppModel {
             // A filter or a search mustn't hide it.
             inboxUI.filter = InboxFilter()
             inboxUI.searching = false
+            revealOutsideCurrentProject(entry)
             inboxUI.scrollRequest = InboxScrollRequest(id: entry)
         }
         showMainWindow()
+    }
+
+    /// "This Project" mustn't hide an entry asked for from elsewhere (a notification, the open
+    /// list): it switches to every project when the entry belongs to another one.
+    func revealOutsideCurrentProject(_ entry: String) {
+        guard inboxUI.followCurrentProject else { return }
+        let project = inbox.messages.first { $0.id == entry }?.project
+            ?? decisions.decisions.first { $0.id == entry }?.project
+        if let project, project.caseInsensitiveCompare(inboxCurrentProject ?? "") != .orderedSame {
+            inboxUI.followCurrentProject = false
+        }
     }
 }
