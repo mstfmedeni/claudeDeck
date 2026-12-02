@@ -80,6 +80,8 @@ struct DecisionsRow: View {
 
 struct DecisionsScreen: View {
     @Environment(RemoteStore.self) private var store
+    /// The decision a Portfolio link asked for, marked for a moment.
+    @State private var highlighted: String?
 
     var body: some View {
         let all = store.decisions ?? []
@@ -94,49 +96,71 @@ struct DecisionsScreen: View {
                 ContentUnavailableView("Nothing to Decide", systemImage: "signpost.right.and.left",
                                        description: Text("Sessions on the Mac ask with claudedeck decide and keep working; their questions show up here."))
             } else {
-                List {
-                    if !pending.isEmpty {
-                        Section {
-                            ForEach(pending) { decision in
-                                // The same "sending" state as the inbox's card (store.inboxUI).
-                                DecisionCardPhone(decision: decision, sending: store.inboxUI.decisionSent[decision.id]) { answer in
-                                    store.answerDecision(decision.id, answer: answer)
-                                }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    if store.canDismissDecisions {
-                                        Button(role: .destructive) {
-                                            store.dismissDecision(decision.id)
-                                        } label: {
-                                            Label("Remove", systemImage: "xmark.circle")
+                ScrollViewReader { proxy in
+                    List {
+                        if !pending.isEmpty {
+                            Section {
+                                ForEach(pending) { decision in
+                                    // The same "sending" state as the inbox's card (store.inboxUI).
+                                    DecisionCardPhone(decision: decision, sending: store.inboxUI.decisionSent[decision.id]) { answer in
+                                        store.answerDecision(decision.id, answer: answer)
+                                    }
+                                    .id(decision.id)
+                                    .listRowBackground(highlighted == decision.id ? Color.accentColor.opacity(0.14) : nil)
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                        if store.canDismissDecisions {
+                                            Button(role: .destructive) {
+                                                store.dismissDecision(decision.id)
+                                            } label: {
+                                                Label("Remove", systemImage: "xmark.circle")
+                                            }
                                         }
                                     }
                                 }
+                            } header: {
+                                Text("Waiting · \(pending.count)")
+                            } footer: {
+                                Text("Your answer goes to the session as its next message.")
                             }
-                        } header: {
-                            Text("Waiting · \(pending.count)")
-                        } footer: {
-                            Text("Your answer goes to the session as its next message.")
                         }
-                    }
-                    ForEach(history, id: \.day) { group in
-                        Section {
-                            ForEach(group.items) { decision in
-                                if decision.isCancelled {
-                                    CancelledDecisionPhoneRow(decision: decision)
-                                } else {
-                                    AnsweredDecisionPhoneRow(decision: decision)
+                        ForEach(history, id: \.day) { group in
+                            Section {
+                                ForEach(group.items) { decision in
+                                    Group {
+                                        if decision.isCancelled {
+                                            CancelledDecisionPhoneRow(decision: decision)
+                                        } else {
+                                            AnsweredDecisionPhoneRow(decision: decision)
+                                        }
+                                    }
+                                    .id(decision.id)
+                                    .listRowBackground(highlighted == decision.id ? Color.accentColor.opacity(0.14) : nil)
                                 }
+                            } header: {
+                                HistoryDayHeader(day: group.day)
                             }
-                        } header: {
-                            HistoryDayHeader(day: group.day)
                         }
                     }
+                    .onAppear { focus(proxy) }
+                    .onChange(of: store.inboxUI.decisionFocus) { focus(proxy) }
                 }
             }
         }
         .navigationTitle("Your Decisions")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(store.connection != .connected)
+    }
+
+    /// Scrolls to the decision a Portfolio link asked for and marks it for a moment.
+    private func focus(_ proxy: ScrollViewProxy) {
+        guard let id = store.inboxUI.decisionFocus else { return }
+        store.inboxUI.decisionFocus = nil
+        highlighted = id
+        DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .top) } }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            withAnimation(.easeOut) { if highlighted == id { highlighted = nil } }
+        }
     }
 }
 

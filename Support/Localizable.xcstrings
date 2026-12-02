@@ -27051,6 +27051,216 @@
           }
         }
       }
+    },
+    "%lld apps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld uygulama"
+          }
+        }
+      }
+    },
+    "%lld waiting %lld days or longer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld iş %lld gün veya daha uzun süredir bekliyor"
+          }
+        }
+      }
+    },
+    "No Apps Yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz Uygulama Yok"
+          }
+        }
+      }
+    },
+    "Put app projects in the “Apps” group on the Mac, or have a session run claudedeck app set.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama projelerini Mac'te “Apps” grubuna koy ya da bir oturuma claudedeck app set çalıştırt."
+          }
+        }
+      }
+    },
+    "Nothing Waits on You": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni Bekleyen Bir Şey Yok"
+          }
+        }
+      }
+    },
+    "Decisions, inbox messages that need you and waits on you show up here, oldest first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kararlar, senden işlem bekleyen gelen kutusu mesajları ve seni bekleyen işler burada; en eskisi üstte."
+          }
+        }
+      }
+    },
+    "Open waits": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekleyenler"
+          }
+        }
+      }
+    },
+    "Recently closed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kapananlar"
+          }
+        }
+      }
+    },
+    "Nothing open.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık bekleyen yok."
+          }
+        }
+      }
+    },
+    "Open Decision": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kararı Aç"
+          }
+        }
+      }
+    },
+    "Open Message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajı Aç"
+          }
+        }
+      }
+    },
+    "Closed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapandı"
+          }
+        }
+      }
+    },
+    "Closed %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kapandı"
+          }
+        }
+      }
+    },
+    "App Not Found": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Bulunamadı"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İndirme"
+          }
+        }
+      }
+    },
+    "Revenue": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelir"
+          }
+        }
+      }
+    },
+    "Period": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dönem"
+          }
+        }
+      }
+    },
+    "Updated %@ · %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ güncellendi · %@"
+          }
+        }
+      }
+    },
+    "Saved %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kaydedildi"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydediliyor…"
+          }
+        }
+      }
+    },
+    "These notes are longer than the phone gets. Edit them on the Mac.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu notlar telefona gelenden uzun. Mac'te düzenle."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

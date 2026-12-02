@@ -6,7 +6,7 @@ import UIKit
 /// `tmp/debug/` drive the app and `tmp/debug/remote.txt` reports its state.
 ///   agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
-///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) ·
+///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
 ///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
 @MainActor
 final class DebugHooks {
@@ -120,6 +120,10 @@ final class DebugHooks {
                 // The inbox at that message, as a notification tap opens it.
                 try? FileManager.default.removeItem(at: url)
                 store.openInbox(at: String(file.dropLast(6)))
+            } else if file == "portfoliopush.txt" {
+                // The Portfolio on Waiting on you, as the daily digest's notification tap opens it.
+                try? FileManager.default.removeItem(at: url)
+                store.openPortfolio(waiting: true)
             } else if file == "decisionspush.txt" {
                 // Your Decisions, as a decision's notification tap opens it.
                 try? FileManager.default.removeItem(at: url)

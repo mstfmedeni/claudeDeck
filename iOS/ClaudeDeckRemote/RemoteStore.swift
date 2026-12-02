@@ -27,6 +27,8 @@ final class RemoteStore {
     var answerError: String?
     /// The Owner Inbox on this device (InboxScreen.swift).
     let inboxUI = PhoneInbox()
+    /// The Portfolio on this device (PortfolioScreen.swift).
+    let portfolioUI = PhonePortfolio()
 
     // Conversations (ConversationView).
     struct Conversation: Equatable {
@@ -646,6 +648,7 @@ final class RemoteStore {
             editsAsked = [:]
             for id in openEdits.keys { requestEdits(id) }
             inboxUI.connectionStarted()
+            portfolioUI.connectionStarted()
             onConnected?()
         case .disconnected(let reason):
             hostConnection = nil
@@ -711,6 +714,7 @@ final class RemoteStore {
         answering = answering.filter { new.session($0)?.permissionStamp != nil || new.session($0)?.state == .needsAnswer }
         for session in fresh { LocalAlerts.post(session, hostName: new.hostName) }
         inboxSnapshotArrived(new)
+        portfolioSnapshotArrived(new)
     }
 
     // MARK: Answers

@@ -1491,7 +1491,7 @@ claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
   sends it once when it is back; nothing overdue, nothing is sent. The sidebar's **Portfolio**
   row and the phone's tab or row show the overdue count.
 - **Mac:** the **Portfolio** row in the sidebar (beside Your Decisions and the Owner Inbox) and
-  View › Portfolio (⌘⇧P) open the Portfolio tab: Apps | Waiting on you; a card opens its detail
+  File › Portfolio (⌘⇧P) open the Portfolio tab: Apps | Waiting on you; a card opens its detail
   (every open wait with Done, waits closed lately with Reopen, the notes with Edit). It uses the
   Owner Inbox's text size (⌘+ / ⌘- while it is in front). Projects have no icons: a card shows a
   colored letter.

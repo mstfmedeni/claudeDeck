@@ -219,7 +219,10 @@ struct RootView: View {
                 // has the screen as its first row instead).
                 if Self.usesTabs {
                     // The inbox tab only from a Mac that sends it (an older Mac: Sessions instead).
-                    let tab = Binding(get: { phoneTab == .inbox && store.inbox == nil ? .sessions : phoneTab }, set: { phoneTab = $0 })
+                    // The Portfolio tab likewise only from a Mac that sends it.
+                    let tab = Binding(get: {
+                        (phoneTab == .inbox && store.inbox == nil) || (phoneTab == .portfolio && store.portfolio == nil) ? .sessions : phoneTab
+                    }, set: { phoneTab = $0 })
                     TabView(selection: tab) {
                         Tab("Sessions", systemImage: "terminal", value: PhoneTab.sessions) { sessions }
                         if store.inbox != nil {
@@ -228,12 +231,18 @@ struct RootView: View {
                             }
                             .badge(store.inboxBadge)
                         }
+                        if store.portfolio != nil {
+                            Tab("Portfolio", systemImage: "square.grid.2x2", value: PhoneTab.portfolio) {
+                                NavigationStack { PortfolioScreen() }
+                            }
+                            .badge(store.portfolioOverdue)
+                        }
                         Tab("Mac Screen", systemImage: "display", value: PhoneTab.screen) {
                             NavigationStack { ScreenDetailView(back: { phoneTab = .sessions }) }
                         }
                     }
                     .onChange(of: phoneTab) { _, tab in
-                        if tab != .screen { InboxOpenOn.remember(inbox: tab == .inbox) }
+                        if tab == .sessions || tab == .inbox { InboxOpenOn.remember(inbox: tab == .inbox) }
                     }
                 } else {
                     sessions
@@ -349,6 +358,10 @@ struct RootView: View {
         .onChange(of: store.inboxUI.decisionsRequest, initial: true) { showDecisionsIfAsked() }
         // A tap that launched the app: the decisions come with the first snapshot.
         .onChange(of: store.decisions != nil) { showDecisionsIfAsked() }
+        // The daily digest's notification tap: the Portfolio on Waiting on you; a tap that
+        // launched the app waits for the first snapshot with the Portfolio.
+        .onChange(of: store.portfolioUI.showRequest, initial: true) { showPortfolioIfAsked() }
+        .onChange(of: store.portfolio != nil) { showPortfolioIfAsked() }
         .onChange(of: store.newWindowRequest) { _, request in
             guard let request, store.newWindowRequest?.token == request.token else { return }
             store.newWindowRequest = nil
@@ -360,7 +373,16 @@ struct RootView: View {
 // MARK: Sessions
 
 extension RootView {
-    enum PhoneTab: Hashable { case sessions, inbox, screen }
+    enum PhoneTab: Hashable { case sessions, inbox, portfolio, screen }
+
+    /// The Portfolio asked for (the digest's notification tap): its tab on the iPhone, its row
+    /// on the iPad, once the Mac's Portfolio is here.
+    func showPortfolioIfAsked() {
+        guard store.portfolioUI.showRequest != nil,
+              store.activeScene == nil || store.activeScene == sceneID, store.portfolio != nil else { return }
+        store.portfolioUI.showRequest = nil
+        if Self.usesTabs { phoneTab = .portfolio } else { selection = MacScreen.portfolio }
+    }
 
     /// A decision's notification tap: Your Decisions (in the Sessions tab on the iPhone), once
     /// the Mac's decisions are here.
@@ -469,6 +491,8 @@ struct SessionListView: View {
             if let approvals = store.approvals { ApprovalsRow(approvals: approvals) }
             // iPad: the Owner Inbox (the iPhone has it as a tab).
             if !RootView.usesTabs, let inbox = store.inbox { InboxRow(inbox: inbox) }
+            // iPad: the Portfolio (the iPhone has it as a tab).
+            if !RootView.usesTabs, let portfolio = store.portfolio { PortfolioRow(portfolio: portfolio) }
             if let decisions = store.decisions { DecisionsRow(decisions: decisions) }
             // The Mac's load: the level in its color, a tap for what is using the Mac.
             if let load = store.macLoad { MacLoadRow(load: load) }
@@ -667,6 +691,7 @@ struct SessionListView: View {
             case "simulators": selection = MacScreen.simulators
             case "decisions": selection = MacScreen.decisions
             case "inbox": store.openInbox()
+            case "portfolio": store.openPortfolio(waiting: false)
             case "agenda": selection = MacScreen.agenda
             case "agents": selection = MacScreen.agents
             case "approvals": selection = MacScreen.approvals

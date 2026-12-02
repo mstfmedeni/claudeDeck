@@ -92,6 +92,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Allow / Deny on a notification: connect, answer, wait for the Mac (iOS gives us ~30 s).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        // The daily digest of what waits on the owner: the Portfolio, on Waiting on you.
+        if info["portfolio"] != nil {
+            await MainActor.run { store.openPortfolio(waiting: true) }
+            return
+        }
         // An Owner Inbox message (the Mac's push or this app's banner): the inbox, at it.
         if let message = info["inbox"] as? String {
             await MainActor.run { store.openInbox(at: message) }

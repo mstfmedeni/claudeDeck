@@ -101,6 +101,8 @@ final class PhoneInbox {
     var showRequest: InboxShowRequest?
     /// "Show Your Decisions" (a decision's notification tap).
     var decisionsRequest: InboxShowRequest?
+    /// The decision Your Decisions scrolls to and marks (a Portfolio wait's link).
+    var decisionFocus: String?
     /// Why the last send didn't go.
     var sendError: String?
     struct PendingSend: Equatable {
