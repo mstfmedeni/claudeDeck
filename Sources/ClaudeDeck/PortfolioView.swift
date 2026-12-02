@@ -13,6 +13,8 @@ final class PortfolioUIState {
     }
 
     var filter: Filter = .apps
+    /// The stage pill above the app list (nil: every stage).
+    var stage: AppStage?
     /// The card shown in detail (nil: the list).
     var selected: UUID?
 }
@@ -39,7 +41,8 @@ struct PortfolioView: View {
                     } else if ui.filter == .owner {
                         ownerList(owner, cards: cards, now: now)
                     } else {
-                        appList(cards, now: now)
+                        stagePills(cards)
+                        appList(cards.filter { ui.stage == nil || $0.stage == ui.stage }, now: now)
                     }
                 }
                 .padding(.horizontal, 28)
@@ -64,18 +67,13 @@ struct PortfolioView: View {
                 }
                 .buttonStyle(.borderless)
             }
-            Text("Portfolio").font(.system(size: size * 1.4, weight: .bold))
-            Spacer()
-            Picker("", selection: Binding(get: { ui.filter }, set: { ui.filter = $0; ui.selected = nil })) {
-                Text("Apps (\(cards))").tag(PortfolioUIState.Filter.apps)
-                Group {
-                    if overdue > 0 { Text("Waiting on you (\(owner)) · \(overdue) overdue") } else { Text("Waiting on you (\(owner))") }
-                }
-                .tag(PortfolioUIState.Filter.owner)
+            Text("Portfolio").font(.system(size: size * 1.4, weight: .bold)).lineLimit(1).fixedSize()
+            Spacer(minLength: 8)
+            // Narrow (a split pane): the counts always stay; the words go first.
+            ViewThatFits(in: .horizontal) {
+                filterPicker(cards: cards, owner: owner, overdue: overdue, short: false)
+                filterPicker(cards: cards, owner: owner, overdue: overdue, short: true)
             }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .labelsHidden()
             Menu {
                 InboxDisplayMenu()
             } label: {
@@ -89,7 +87,61 @@ struct PortfolioView: View {
         .padding(.vertical, 12)
     }
 
+    private func filterPicker(cards: Int, owner: Int, overdue: Int, short: Bool) -> some View {
+        let ui = model.portfolioUI
+        return Picker("", selection: Binding(get: { ui.filter }, set: { ui.filter = $0; ui.selected = nil })) {
+            Text("Apps (\(cards))").tag(PortfolioUIState.Filter.apps)
+            Group {
+                if short { Text("You (\(owner))") }
+                else if overdue > 0 { Text("Waiting on you (\(owner)) · \(overdue) overdue") }
+                else { Text("Waiting on you (\(owner))") }
+            }
+            .tag(PortfolioUIState.Filter.owner)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        .labelsHidden()
+    }
+
     // MARK: Apps
+
+    /// "All · In development 3 · Live 5 …": one pill per stage that has apps; a click narrows
+    /// the list to it, a second click (or All) shows every app again.
+    @ViewBuilder
+    private func stagePills(_ cards: [PortfolioApp]) -> some View {
+        let counts = Dictionary(grouping: cards.compactMap(\.stage), by: { $0 }).mapValues(\.count)
+        let stages = AppStage.allCases.filter { (counts[$0] ?? 0) > 0 }
+        if !stages.isEmpty {
+            let ui = model.portfolioUI
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    pill(String(localized: "All"), count: cards.count, color: .accentColor, on: ui.stage == nil) { ui.stage = nil }
+                    ForEach(stages, id: \.self) { stage in
+                        pill(stage.title, count: counts[stage] ?? 0, color: PortfolioStageChip.color(stage), on: ui.stage == stage) {
+                            ui.stage = ui.stage == stage ? nil : stage
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .padding(.bottom, size * 0.6)
+        }
+    }
+
+    private func pill(_ title: String, count: Int, color: Color, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: { withAnimation(.snappy(duration: 0.2), action) }) {
+            HStack(spacing: 5) {
+                Text(verbatim: title)
+                Text(verbatim: "\(count)").monospacedDigit().opacity(0.7)
+            }
+            .font(.system(size: size * 0.85, weight: on ? .semibold : .medium))
+            .foregroundStyle(on ? Color.white : color)
+            .padding(.horizontal, size * 0.7).padding(.vertical, size * 0.28)
+            .background(on ? color : color.opacity(0.12), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
 
     @ViewBuilder
     private func appList(_ cards: [PortfolioApp], now: Date) -> some View {

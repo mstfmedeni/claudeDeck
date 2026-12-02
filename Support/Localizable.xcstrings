@@ -27351,6 +27351,16 @@
           }
         }
       }
+    },
+    "You (%lld)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen (%lld)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
