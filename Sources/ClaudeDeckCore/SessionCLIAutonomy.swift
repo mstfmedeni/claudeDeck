@@ -116,7 +116,9 @@ extension SessionCLI {
 
     public static func projectsText(_ projects: [SessionCLIProject]) -> String {
         let header = ["ID", "SESSIONS", "GROUP", "NAME", "PATH"]
-        let rows = projects.map { [String($0.id.uuidString.prefix(8)), String($0.sessions), $0.group ?? "-", $0.name, $0.path] }
+        let rows = projects.map {
+            [String($0.id.uuidString.prefix(8)), String($0.sessions), $0.group ?? "-", $0.name + ($0.shared ? " (shared)" : ""), $0.path]
+        }
         return table([header] + rows)
     }
 
@@ -146,14 +148,17 @@ public struct SessionCLIProject: Encodable, Sendable, Equatable {
     public var sessions: Int
     /// `project add`: the folder was already a project (nothing changed).
     public var existing: Bool?
+    /// A shared (standing agent) project (`Project.shared`).
+    public var shared: Bool
 
-    public init(id: UUID, name: String, path: String, group: String?, sessions: Int, existing: Bool? = nil) {
+    public init(id: UUID, name: String, path: String, group: String?, sessions: Int, existing: Bool? = nil, shared: Bool = false) {
         self.id = id
         self.name = name
         self.path = path
         self.group = group
         self.sessions = sessions
         self.existing = existing
+        self.shared = shared
     }
 }
 

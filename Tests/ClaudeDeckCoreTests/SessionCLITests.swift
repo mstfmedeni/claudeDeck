@@ -421,6 +421,29 @@ import Testing
         #expect(SessionCLI.skill.contains("claudedeck server paths relocate OLD NEW [--dry-run]"))
     }
 
+    /// `project set PROJECT --shared|--no-shared` (SessionCLIShared.swift).
+    @Test func projectSetSharedArguments() throws {
+        let on = try run(["project", "set", "DesignGate", "--shared"],
+                         answers: [("DesignGate: shared (any session may message and resume it)", "200 0")])
+        #expect(on.code == 0 && on.out == "DesignGate: shared (any session may message and resume it)\n")
+        let call = try #require(on.curlCalls.first)
+        #expect(call.last == "http://127.0.0.1:47832/v1/cli/projects/DesignGate/shared")
+        #expect(call.contains("shared=1") && call.contains("format=text"))
+        let off = try run(["project", "set", "self", "--no-shared", "--json"], answers: [("{}", "200 0")])
+        #expect(off.curlCalls.first?.contains("shared=0") == true && off.curlCalls.first?.contains("format=json") == true)
+        let refused = try run(["project", "set", "x", "--shared"], answers: [(#"{"error":"not_coordinator","message":"a session sets its own project"}"#, "403 4")])
+        #expect(refused.code == 4 && refused.err.contains("not_coordinator: a session sets its own project"))
+        #expect(try run(["project", "set", "x"]).code == 2)
+        #expect(try run(["project", "set", "--shared"]).code == 2)
+        #expect(try run(["project", "set", "x", "--shared", "--no-shared"]).code == 2)
+        #expect(try run(["project", "set", "x", "y", "--shared"]).code == 2)
+        #expect(try run(["project", "set", "x", "--nope"]).code == 2)
+        let ownerStopped = try run(["resume", "abcd1234"], answers: [(#"{"error":"owner_stopped","message":"the owner stopped it; only the owner resumes it"}"#, "403 4")])
+        #expect(ownerStopped.code == 4 && ownerStopped.err.contains("owner_stopped: the owner stopped it; only the owner resumes it"))
+        #expect(try run(["help"]).out.contains("claudedeck project set PROJECT --shared|--no-shared"))
+        #expect(SessionCLI.skill.contains("### Shared (standing agent) projects"))
+    }
+
     @Test func usageErrorsExitTwo() throws {
         #expect(try run(["help"]).code == 0)
         #expect(try run(["help"]).out.contains("claudedeck wait ID"))

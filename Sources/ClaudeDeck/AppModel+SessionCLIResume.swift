@@ -34,7 +34,8 @@ extension AppModel {
         let name = deck.session(id)?.name ?? deck.tombstone(id)?.name ?? ""
         let check = SessionCLI.mayResume(caller: caller, target: id, targetKind: deck.session(id)?.kind ?? .claude,
                                          running: isRunningForResume(id), resumable: isResumable(id),
-                                         startedBy: resumeStartedByMap(), openedBy: openedByMap(), settingOn: true)
+                                         startedBy: resumeStartedByMap(), openedBy: openedByMap(), settingOn: true,
+                                         targetShared: isSharedTarget(id), stoppedBy: stoppedBy(id))
         if let refusal = check.response {
             logAgent(callerName, inbound: true, "claudedeck resume · \(name): refused (\(SessionCLI.errorCode(of: refusal) ?? "refused"))", ok: false)
             return refusal
@@ -102,6 +103,17 @@ extension AppModel {
 
     private func isRunningForResume(_ id: UUID) -> Bool {
         deck.session(id) != nil && (terminals.isRunning(id) || terminals.readOnlySessions.contains(id))
+    }
+
+    /// A session (or a removed one, by its tombstone) of a shared project (`Project.shared`).
+    func isSharedTarget(_ id: UUID) -> Bool {
+        guard let projectID = deck.session(id)?.projectID ?? deck.tombstone(id)?.projectID else { return false }
+        return deck.project(projectID)?.isShared ?? false
+    }
+
+    /// Who stopped it last (a removed one: as it was when it was removed).
+    private func stoppedBy(_ id: UUID) -> SessionStopper? {
+        deck.session(id).map(\.stoppedBy) ?? deck.tombstone(id)?.stoppedBy
     }
 
     /// `claude --resume` would find its conversation (a removed one: and its project is still here).
@@ -263,7 +275,8 @@ extension AppModel {
     func cliSendResume(_ caller: UUID, to id: UUID, text: String, json: Bool) -> AgentHTTPResponse? {
         let sender = deck.session(caller)
         guard SessionCLI.sendMayResume(caller: caller, callerOpenedBy: sender?.openedBy, target: id, startedBy: resumeStartedByMap(),
-                                       openedBy: openedByMap(), startSetting: deck.settings.sessionsMayStartSessions) else { return nil }
+                                       openedBy: openedByMap(), startSetting: deck.settings.sessionsMayStartSessions,
+                                       targetShared: isSharedTarget(id)) else { return nil }
         let senderName = sender?.name ?? "claudedeck"
         switch autoResume(id, text: text, caller: caller, callerName: senderName, what: "claudedeck send") {
         case .resumed:

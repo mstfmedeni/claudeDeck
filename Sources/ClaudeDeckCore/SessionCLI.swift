@@ -101,8 +101,9 @@ public enum SessionCLI {
         /// Asking the owner to turn Claude Code's Remote Control off (`claudedeck remote-control
         /// off`): only ever through an approval the owner gives.
         case remoteControl
-        /// Setting a project's status line (`claudedeck project status set|clear`): its own
-        /// project, or any with the owner's coordinator switch on its project. Reading is `list`.
+        /// Setting a project's status line (`claudedeck project status set|clear`) and its shared
+        /// switch (`claudedeck project set --shared`): its own project, or any with the owner's
+        /// coordinator switch on its project. Reading is `list`.
         case projectStatus
         /// Renaming a project and moving its folder (`claudedeck project rename`): Claude sessions
         /// only, and only from a project the owner marked as a coordinator.
@@ -206,6 +207,8 @@ public enum SessionCLI {
         case setProjectStatus(String)
         /// `POST /v1/cli/projects/{ref}/rename` (`name`, `folder=1`).
         case renameProject(String)
+        /// `POST /v1/cli/projects/{ref}/shared` (`shared=1|0`): SessionCLIShared.swift.
+        case setProjectShared(String)
         /// `POST /v1/cli/inbox`: a message for the owner's inbox.
         case inboxPost
         /// `GET /v1/cli/inbox` (`project`, `unread`, `needs_action`, `all`).
@@ -256,7 +259,7 @@ public enum SessionCLI {
             case .load: .list
             case .slotAcquire, .slotRelease: .slots
             case .projectStatuses, .showProjectStatus: .list
-            case .setProjectStatus: .projectStatus
+            case .setProjectStatus, .setProjectShared: .projectStatus
             case .renameProject: .projectRename
             case .inboxPost, .inboxList, .inboxGet, .inboxDone, .inboxMirror: .decide
             case .appList, .appGet, .appWaitList: .list
@@ -282,6 +285,7 @@ public enum SessionCLI {
         let rest = Array(parts.dropFirst(2))
         func expect(_ wanted: String, _ route: Route) -> Match { method == wanted ? .route(route) : .methodNotAllowed }
         if let status = projectStatusMatch(method: method, rest: rest) { return status }
+        if let shared = projectSharedMatch(method: method, rest: rest) { return shared }
         if let inbox = inboxMatch(method: method, rest: rest) { return inbox }
         if let portfolio = portfolioMatch(method: method, rest: rest) { return portfolio }
         switch rest.count {
@@ -387,15 +391,17 @@ public enum SessionCLI {
     /// A Claude session the caller started (`claudedeck new`, `targetStartedBy`) is its own too.
     /// `projectCommandTerminal`: the target is a terminal with a startup command in the caller's
     /// project and the owner allows restarting those (`isProjectCommandTerminal` and the setting).
+    /// `targetShared`: a Claude session of a shared (standing agent) project, meant to receive
+    /// requests, so it's typed whatever "May type into Claude" says (its plain terminals aren't).
     public static func delivery(caller: UUID, target: UUID, targetKind: SessionKind, targetOpenedBy: UUID?,
                                 besideCaller: Bool, mayTypeIntoClaude: Bool, targetStartedBy: UUID? = nil,
-                                projectCommandTerminal: Bool = false) -> Delivery {
+                                projectCommandTerminal: Bool = false, targetShared: Bool = false) -> Delivery {
         guard target != caller else { return .refuse("cannot_send_to_self") }
         switch targetKind {
         case .shell:
             return targetOpenedBy == caller || besideCaller || projectCommandTerminal ? .type : .refuse("not_yours")
         case .claude:
-            return mayTypeIntoClaude || targetStartedBy == caller ? .type : .note
+            return mayTypeIntoClaude || targetShared || targetStartedBy == caller ? .type : .note
         }
     }
 

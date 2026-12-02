@@ -162,6 +162,7 @@ claudedeck close ID|self [--force] [--remove|--keep] [--json]
 claudedeck remove ID [--json]
 claudedeck restart ID [--json]
 claudedeck resume ID [--prompt TEXT|-] [--queue] [--json]
+claudedeck project set PROJECT --shared|--no-shared [--json]
 claudedeck compact [ID|self] [--json]
 claudedeck remote-control off ID|self|--all [--no-wait] [--json]
 claudedeck notify TEXT
@@ -282,7 +283,8 @@ token, and the API's token isn't accepted here). Its scopes:
 | A terminal a session opened with `claudedeck open` | ✓ | | | ✓ | ✓ | ✓ | | | | | | | ✓ | | | ✓ | | | | |
 
 `projectRename` (`project rename`) also needs the caller's own project to be a coordinator
-project (below).
+project (below). `project set --shared` is under `projectStatus` (its own project, or any from a
+coordinator project; see [Shared projects](#shared-standing-agent-projects)).
 
 `account list` and `account current` need `list`; `account switch` needs `account`; `inbox`
 needs `decide` (a terminal a session opened can't run `inbox`, though its `notify` still lands
@@ -298,7 +300,9 @@ Claude sessions** is on (off by default); then it's typed like `/v1/sessions/{id
 are refused. The output starts with what happened: `terminal:`, `claude:` or `note:`. A stopped
 Claude session the caller may resume (see [Resuming sessions](#resuming-sessions)) is resumed
 for the text when a session closed it: `resumed:` or `resume_queued:` (`--json`:
-`{"delivered":"resumed"}`, `{"delivered":"resume_queued","queue_id":"q_…"}`).
+`{"delivered":"resumed"}`, `{"delivered":"resume_queued","queue_id":"q_…"}`). A Claude session
+of a [shared project](#shared-standing-agent-projects) always gets the text typed (never a
+note), and any session's `send` resumes it when a session stopped it.
 
 **Environment.** While the setting is on, every terminal ClaudeDeck starts gets `CLAUDEDECK_SESSION`
 (its session id; a pane shows one session, so there's no separate pane id), `CLAUDEDECK_CLI_TOKEN`,
@@ -349,6 +353,7 @@ Off, they answer `404 not_found`.
 | POST | `/v1/cli/sessions/{ref}/restart` | `{ref}` may be a started queue id | restart |
 | POST | `/v1/cli/sessions/{ref}/compact` | `{ref}` may be `self` or a started queue id | compact |
 | POST | `/v1/cli/sessions/{ref}/resume` | `prompt`, `queue=1`; `{ref}` may be a removed session's id (or a unique prefix) | start |
+| POST | `/v1/cli/projects/{ref}/shared` | `shared=1\|0` | projectStatus |
 | POST | `/v1/cli/remote-control/off` | `target` (a session ref, `self`, or `all`); 202 `pending approval a_…` (exit 75) until the owner answers | remoteControl |
 | GET | `/v1/cli/load` | | list |
 | POST | `/v1/cli/slot/build/acquire` | `ticket` (wait in line), `timeout` (seconds, at most 25 per request), `label` | slots |
@@ -370,7 +375,7 @@ also `400 bad_permission_mode` / `bad_allow` / `bad_model` / `bad_effort` / `bad
 `400 cannot_restart_self`, `403 restart_off` / `close_off` / `not_yours`, `404 unknown_session`,
 `409 read_only` / `busy` / `not_running` / `not_restarted` / `switching_account`; for `compact` `400 not_claude`,
 `403 not_yours`, `404 unknown_session`, `409 read_only` / `blocked` / `not_running` / `switching_account`; for
-`resume` `400 not_claude` / `too_long`, `403 setting_off` / `not_yours`, `404 unknown_session`, `409 running` /
+`resume` `400 not_claude` / `too_long`, `403 setting_off` / `not_yours` / `owner_stopped`, `404 unknown_session`, `409 running` /
 `not_resumable` / `switching_account` / `busy`, `429 too_many_running` / `too_many_starts` / `overloaded` /
 `busy` / `too_many_queued`; for
 `remote-control off` `400 not_claude`, `403 owner_refused` / `approval_expired`, `404 unknown_session`; for accounts `400 not_claude`, `404 unknown_account`,
@@ -755,6 +760,9 @@ sessions** (the `start` scope; `403 setting_off`, exit 4).
 - **Whose:** the sessions `close` may end: ones the caller started, directly or through sessions
   they started (`startedBy` all the way up); never the owner's (`403 not_yours`). The caller itself
   is running (`409 running`). A plain terminal is `400 not_claude` (`restart` is for those).
+  Any session may resume a Claude session of a [shared project](#shared-standing-agent-projects),
+  unless the owner stopped it (`stoppedBy: owner`): `403 owner_stopped` ("the owner stopped it;
+  only the owner resumes it", exit 4). Its own start chain resumes it whoever stopped it.
 - **Removed ones:** a Claude session a session removed from the list (`close --remove`, `remove`,
   or `close` with **Closed sessions are removed from the list too**) leaves a small record in
   deck.json (`removedSessions`: id, project, name, Claude session id and transcript path, working
@@ -779,7 +787,8 @@ answer arrives for it**, on by default): a stopped Claude session whose `stopped
 (never one the owner stopped) is resumed when
 
 - `claudedeck send ID TEXT` (with Return) comes from a session that may resume it (the rule
-  above, with the `start` scope and its setting): `delivered: resumed`, or `resume_queued` with a
+  above, with the `start` scope and its setting; for a shared project's session, any session):
+  `delivered: resumed`, or `resume_queued` with a
   `queue_id` when the cap, the rate limit or the Mac's load says wait. A removed one (by its id) is
   restored first. When it isn't eligible, `send` is `409 not_running` as before.
 - the owner answers (or changes the answer to, or dismisses) its `claudedeck decide` question:
@@ -1334,6 +1343,42 @@ Command-line tool; off by default, exit 4 `setting_off`). When it's on there's n
   Every action is in the agent Activity Log, and the owner gets a notification "started Y in Z"
   (what one session does within 3 s is one notification). Terminals a session opened with
   `claudedeck open` don't have these scopes (`403 not_allowed`).
+
+### Shared (standing agent) projects
+
+Standing agents (a design or release review gate, an idea scout) live in their own projects,
+take requests from other projects' lead sessions, and often stop themselves between requests
+(`claudedeck close self --keep`). Marking their project **shared** lets any session reach them:
+
+```sh
+claudedeck project set PROJECT --shared|--no-shared [--json]
+# DesignGate: shared (any session may message and resume it)
+# --json: {"project":"DesignGate","shared":true}
+```
+
+- **The flag.** `"shared": true` on the project in deck.json (absent when off). The owner sets it
+  with **Shared Agent** in the project's context menu (next to the coordinator switch); a small
+  `person.2` symbol marks it beside the project's name in the sidebar. `claudedeck projects` shows
+  `(shared)` after the name (`--json`: `"shared": true|false`).
+- **`project set`:** a session sets its own project (`self`), or any project when its own project
+  is a coordinator project; otherwise `403 not_coordinator` (exit 4, with a `message`). Unknown
+  project: `404 unknown_project`. Needs the `projectStatus` scope (not a terminal a session
+  opened). Every change is in the agent Activity Log.
+- **`send` to a running Claude session of a shared project** is typed (submitted with Return),
+  whatever **May type into Claude** says: it is an agent meant to receive requests. Busy and
+  blocked handling as usual (queued while working, `409 blocked` on a permission or question).
+  Its plain terminals keep the usual rule (`403 not_yours`).
+- **`send` (with Return) to a stopped one** resumes it with the text as its first message
+  (`resumed` / `resume_queued`), whoever started it, also when it was removed from the list (by its
+  id, from its record). It still needs **Sessions may add projects and start Claude sessions**, the
+  caller's `start` scope and the automatic resume setting, and only a session a session stopped
+  (`stoppedBy: agent`) resumes this way: one the owner stopped stays stopped and `send` answers
+  `409 not_running` (exit 1), so the sender learns the request didn't land.
+- **`resume ID`** works for any session (setting on, Claude, stopped, resumable), except one the
+  owner stopped: `403 owner_stopped`.
+- **Unchanged:** `close`, `remove`, `restart` and `compact` of a shared project's session keep
+  their rules; a stranger still can't end it (`403 not_yours`). A resume by a stranger doesn't
+  change its `startedBy`.
 
 ### Renaming projects (coordinator projects)
 

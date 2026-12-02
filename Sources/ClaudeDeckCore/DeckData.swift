@@ -34,6 +34,17 @@ public struct Project: Codable, Identifiable, Sendable, Equatable {
         get { coordinator ?? false }
         set { coordinator = newValue ? true : nil }
     }
+    /// A shared (standing agent) project, e.g. a review gate other projects' leads send requests
+    /// to: any session may `send` to its Claude sessions (typed, not a note), and a message or
+    /// `resume` brings back one a session stopped, even when the caller didn't start it
+    /// (SessionCLIShared.swift). Set by the owner (context menu) or `claudedeck project set`.
+    /// nil: no.
+    public var shared: Bool?
+    /// `shared`, with nil as false; off is stored as nil.
+    public var isShared: Bool {
+        get { shared ?? false }
+        set { shared = newValue ? true : nil }
+    }
 
     public init(id: UUID = UUID(), path: String, name: String? = nil, groupID: UUID? = nil, pinned: Bool = false, collapsed: Bool = false) {
         self.id = id

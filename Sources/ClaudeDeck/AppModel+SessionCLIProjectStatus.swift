@@ -26,7 +26,7 @@ extension AppModel {
         }
     }
 
-    private func statusProject(_ caller: UUID, _ ref: String) -> Result<Project, AgentHTTPRequestRefusal> {
+    func statusProject(_ caller: UUID, _ ref: String) -> Result<Project, AgentHTTPRequestRefusal> {
         switch SessionCLI.project(ref, callerProject: deck.session(caller)?.projectID, projects: deck.projects) {
         case .found(let id):
             if let project = deck.project(id) { return .success(project) }

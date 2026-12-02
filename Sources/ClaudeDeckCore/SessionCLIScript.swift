@@ -26,7 +26,8 @@ extension SessionCLI {
           Types TEXT (- reads stdin) into a terminal this session opened or one beside it.
           A Claude session gets it submitted (queued if it's working; --no-enter only types it);
           a plain terminal only with --enter. Another Claude session gets it as a note unless
-          the user lets sessions type into Claude.
+          the user lets sessions type into Claude (a shared project's sessions always take it,
+          and one a session stopped resumes for it: see project set).
       claudedeck capture ID [--lines N] [--trim] [--json]
           The screen and scrollback as text.
       claudedeck wait ID [--timeout SECONDS] [--json]
@@ -146,11 +147,12 @@ extension SessionCLI {
 
     Projects and sessions (Settings > Agents: "Sessions may add projects and start Claude sessions"):
       claudedeck projects [--json]
-          The deck's projects: id, sessions, group, name, path.
+          The deck's projects: id, sessions, group, name ("(shared)" after a shared one), path.
       claudedeck project add PATH [--name NAME] [--group GROUP] [--create] [--json]
           Adds a folder as a project (an existing one: returns it). --create makes the folder,
           only under your home folder. Prints the project id.
     \#(projectStatusUsage)
+    \#(projectSharedUsage)
       claudedeck project rename PROJECT NEWNAME [--folder] [--json]
           Renames a project, like its Rename… in ClaudeDeck; --folder also renames its folder
           (next to where it is), moves Claude's conversations of it, repairs git worktrees and
@@ -176,7 +178,8 @@ extension SessionCLI {
       claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
           Queued starts; show prints the session id once it started.
       claudedeck resume ID [--prompt TEXT|-] [--queue] [--json]
-          Resumes a stopped Claude session this one started (or one they started) with its
+          Resumes a stopped Claude session this one started (or one they started, or any
+          session of a shared project the owner didn't stop) with its
           conversation and the same id, so send, wait and decide answers reach it again. One
           removed from the list comes back for 30 days while its transcript exists. --prompt is
           its first message. Counts like new (cap, rate limit, load); --queue waits for room.
@@ -329,7 +332,8 @@ extension SessionCLI {
               queued) hint=" (still queued; claudedeck wait QID)" ;;
               queue_cancelled|queue_failed) hint=" (see claudedeck queue show QID)" ;;
               unknown_project) hint=" (see claudedeck projects)" ;;
-              not_coordinator) hint=" (only sessions of a coordinator project may rename projects; the owner turns that on in the project's menu)" ;;
+              not_coordinator) hint=" (only sessions of a coordinator project may do that; the owner turns that on in the project's menu)" ;;
+              owner_stopped) hint=" (ask the owner instead of retrying)" ;;
               sessions_running) hint=" (end them first; nothing was changed)" ;;
               bad_name) hint=" (a folder name can't be empty, contain / or be . or ..)" ;;
               exists) hint=" (something with that name is already next to the folder)" ;;
@@ -345,7 +349,7 @@ extension SessionCLI {
               not_allowed) hint=" (this session's token doesn't allow that)" ;;
               not_yours) case "$command_name" in
                   close|remove) hint=" (only this session, the sessions it started and the terminals it opened)" ;;
-                  resume) hint=" (only Claude sessions this session started, or ones they started)" ;;
+                  resume) hint=" (only Claude sessions this session started, or ones they started, or ones of a shared project)" ;;
                   restart) hint=" (only terminals this session opened, or command terminals of its own project)" ;;
                   compact) hint=" (only this session and the Claude sessions it started)" ;;
                   decide|decision) hint=" (only the session that asked it, or one that started that session)" ;;
@@ -1158,6 +1162,8 @@ extension SessionCLI {
 
     \#(projectStatusScript)
 
+    \#(projectSharedScript)
+
     \#(inboxScript)
 
     \#(portfolioScript)
@@ -1167,7 +1173,8 @@ extension SessionCLI {
         add) ;;
         status) shift; cmd_project_status "$@"; return ;;
         rename) shift; cmd_project_rename "$@"; return ;;
-        *) die "project: try claudedeck project add PATH [--name NAME] [--group GROUP] [--create], project status, or project rename PROJECT NEWNAME [--folder]" ;;
+        set) shift; cmd_project_set "$@"; return ;;
+        *) die "project: try claudedeck project add PATH [--name NAME] [--group GROUP] [--create], project status, project rename PROJECT NEWNAME [--folder], or project set PROJECT --shared|--no-shared" ;;
       esac
       shift
       path=""; name=""; group=""; create=0
@@ -2110,6 +2117,8 @@ extension SessionCLI {
 
     \#(projectStatusSkill)
 
+    \#(projectSharedSkill)
+
     \#(inboxSkill)
 
     \#(portfolioSkill)
@@ -2170,13 +2179,15 @@ extension SessionCLI {
       `too_many_…`, `overloaded`); `--queue` waits for room and prints a queue id (`wait QID`).
       Exit 1 `running` when it already runs (just `send`); exit 1 `not_resumable` when its
       transcript, folder or project is gone (start a `new` one); exit 4 `not_yours` for sessions
-      you didn't start; exit 5 for an unknown id.
+      you didn't start (except a shared project's: see below; exit 4 `owner_stopped` when the
+      owner stopped that one); exit 5 for an unknown id.
     - Usually you don't need `resume` at all: unless the user turned it off, `claudedeck send`
       to a stopped session that a session closed resumes it with your text as its first
       message (`resumed`, or `resume_queued` with a queue id when there's no room), and so does
       the owner's answer to its `claudedeck decide` question. So a lead can `decide`, then
       `close self --keep`, and continue when the answer comes. Sessions the user stopped
-      themselves are never resumed that way (`send` gives exit 1 `not_running`).
+      themselves are never resumed that way (`send` gives exit 1 `not_running`). A session of a
+      shared project resumes for anyone's `send`, not only the sessions that started it.
 
     ### Restarting terminals
 

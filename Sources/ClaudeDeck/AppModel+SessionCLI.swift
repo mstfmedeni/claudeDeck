@@ -163,6 +163,8 @@ extension AppModel {
             return cliProjectStatus(caller, route: route, form: form, json: json)
         case .renameProject(let ref):
             return await cliRenameProject(caller, project: ref, form: form, json: json)
+        case .setProjectShared(let ref):
+            return cliSetProjectShared(caller, ref: ref, form: form, json: json)
         }
     }
 
@@ -319,7 +321,8 @@ extension AppModel {
         // (that would race the move); with `.type` below the text waits in its queue.
         let moving = target.kind == .claude && (switchingAccounts.contains(target.id) || pendingAccountMoves.contains(target.id))
         // A stopped Claude session a session closed resumes for it when the caller may resume it
-        // (the close chain, not only the sessions it started itself; Settings › Agents).
+        // (the close chain, not only the sessions it started itself; Settings › Agents), or when
+        // it belongs to a shared project (any caller; never one the owner stopped).
         if target.kind == .claude, enter, !moving, !terminals.isRunning(target.id),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let resumed = cliSendResume(caller, to: target.id, text: text, json: json) { return resumed }
@@ -333,7 +336,8 @@ extension AppModel {
         let delivery = SessionCLI.delivery(caller: caller, target: target.id, targetKind: target.kind, targetOpenedBy: target.openedBy,
                                            besideCaller: panes.contains(caller) && panes.contains(target.id),
                                            mayTypeIntoClaude: deck.settings.sessionsMayTypeIntoClaude, targetStartedBy: target.startedBy,
-                                           projectCommandTerminal: projectCommandTerminal)
+                                           projectCommandTerminal: projectCommandTerminal,
+                                           targetShared: target.kind == .claude && isSharedTarget(target.id))
         switch delivery {
         case .refuse(let reason):
             return reason == "cannot_send_to_self"

@@ -124,6 +124,9 @@ extension SessionCLI {
         case running
         /// No conversation `claude --resume` could find (`409 not_resumable`).
         case notResumable
+        /// A shared project's session the caller didn't start, which the owner stopped
+        /// (`403 owner_stopped`): only the owner resumes it.
+        case ownerStopped
 
         public var response: AgentHTTPResponse? {
             switch self {
@@ -133,20 +136,26 @@ extension SessionCLI {
             case .notClaude: failure(400, "not_claude", exit: .usage)
             case .running: failure(409, "running", exit: .failed)
             case .notResumable: failure(409, "not_resumable", exit: .failed)
+            case .ownerStopped: failure(403, "owner_stopped", message: "the owner stopped it; only the owner resumes it", exit: .refused)
             }
         }
     }
 
     /// `resume`: the sessions `close` may end (`mayClose`: the ones it started, directly or
     /// through sessions it started), Claude sessions only, once stopped, with a conversation to
-    /// resume. Itself is running by definition.
+    /// resume. Itself is running by definition. A session of a shared project (`targetShared`)
+    /// may be resumed by any session, but not when the owner stopped it (`stoppedBy == .owner`):
+    /// that one only the owner resumes. Its own chain resumes it whoever stopped it, as before.
     public static func mayResume(caller: UUID, target: UUID, targetKind: SessionKind, running: Bool, resumable: Bool,
-                                 startedBy: [UUID: UUID], openedBy: [UUID: UUID] = [:], settingOn: Bool) -> ResumeCheck {
+                                 startedBy: [UUID: UUID], openedBy: [UUID: UUID] = [:], settingOn: Bool,
+                                 targetShared: Bool = false, stoppedBy: SessionStopper? = nil) -> ResumeCheck {
         guard settingOn else { return .settingOff }
         guard target != caller else { return .running }
-        guard mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy) else { return .notYours }
+        let own = mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy)
+        guard own || targetShared else { return .notYours }
         guard targetKind == .claude else { return .notClaude }
         guard !running else { return .running }
+        if !own, stoppedBy == .owner { return .ownerStopped }
         return resumable ? .allowed : .notResumable
     }
 
@@ -200,10 +209,12 @@ extension SessionCLI {
 
     /// Whether `send`'s caller may have its message resume `target`: the same chain as `resume`
     /// and its setting, and a token with the `start` scope (never a terminal a session opened).
+    /// A shared project's session (`targetShared`) is open to any caller; `autoResume` still
+    /// leaves the ones the owner stopped alone.
     public static func sendMayResume(caller: UUID, callerOpenedBy: UUID?, target: UUID, startedBy: [UUID: UUID],
-                                     openedBy: [UUID: UUID] = [:], startSetting: Bool) -> Bool {
+                                     openedBy: [UUID: UUID] = [:], startSetting: Bool, targetShared: Bool = false) -> Bool {
         guard startSetting, scopes(openedBy: callerOpenedBy).contains(.start), target != caller else { return false }
-        return mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy)
+        return targetShared || mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy)
     }
 
     /// Text for `resume`'s answer.

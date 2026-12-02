@@ -11,7 +11,7 @@ extension AppModel {
     private func cliProjectInfo(_ project: Project, existing: Bool? = nil) -> SessionCLIProject {
         SessionCLIProject(id: project.id, name: project.name, path: project.path,
                           group: project.groupID.flatMap { id in deck.groups.first { $0.id == id }?.name },
-                          sessions: deck.sessions(in: project.id).count, existing: existing)
+                          sessions: deck.sessions(in: project.id).count, existing: existing, shared: project.isShared)
     }
 
     func cliProjects(json: Bool) -> AgentHTTPResponse {

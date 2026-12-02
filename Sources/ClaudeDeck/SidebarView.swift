@@ -427,6 +427,7 @@ struct ProjectRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
                 Text(project.name).fontWeight(.medium).lineLimit(1)
+                if project.isShared { SharedAgentBadge() }
                 if let status = project.status { ProjectStatusBadge(status: status) }
                 Spacer(minLength: 4)
                 if project.collapsed || !active { AggregateBadge(sessionIDs: all.map(\.id)) }
@@ -475,6 +476,7 @@ struct CompactProjectRow: View {
                     if project.pinned {
                         Image(systemName: "pin.fill").sidebarFont(.caption2).foregroundStyle(.tertiary)
                     }
+                    if project.isShared { SharedAgentBadge() }
                     if let projectStatus = project.status { ProjectStatusBadge(status: projectStatus) }
                     GitHubLinkBadge(session: session)
                     RemoteControlBadge(sessionID: session.id)
@@ -842,6 +844,7 @@ struct ProjectMenu: View {
         ProjectAccountMenu(project: project)
         ProjectStatusMenuItems(project: project)
         CoordinatorToggle(project: project)
+        SharedAgentToggle(project: project)
         Menu("Move to Group") {
             ForEach(model.deck.groups) { group in
                 Button(group.name) { model.mutate { $0.updateProject(project.id) { $0.groupID = group.id } } }

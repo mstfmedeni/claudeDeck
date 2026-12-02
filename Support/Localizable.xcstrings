@@ -27321,6 +27321,36 @@
           }
         }
       }
+    },
+    "Shared Agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paylaşılan Ajan"
+          }
+        }
+      }
+    },
+    "Any session may message and resume its stopped sessions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her oturum ona mesaj gönderebilir ve durdurulmuş oturumlarını devam ettirebilir"
+          }
+        }
+      }
+    },
+    "Shared agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paylaşılan ajan"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
