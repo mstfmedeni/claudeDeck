@@ -97,6 +97,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         model.onCountsChanged = { [weak self] in self?.updateBadge() }
         model.onAgentRegistered = { [weak self] record in self?.agentRegistered(record) }
         model.onSessionNotice = { [weak self] id, text in self?.sessionNotice(id, text) }
+        model.onPortfolioDigest = { [weak self] title, body in self?.portfolioDigest(title: title, body: body) }
         model.onAccountNotice = { [weak self] notice in self?.accountNotice(notice) }
         let previousDecisions = model.onDecisionsChanged
         model.onDecisionsChanged = { [weak self] added in
@@ -183,6 +184,18 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["systemLoad": true]
         content.threadIdentifier = "systemLoad"
         center.add(UNNotificationRequest(identifier: "system-load", content: content, trigger: nil))
+    }
+
+    /// The Portfolio's daily digest (its own switch in Settings; clicking opens "Waiting on you").
+    private func portfolioDigest(title: String, body: String) {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["portfolio": "owner"]
+        content.threadIdentifier = "portfolio"
+        center.add(UNNotificationRequest(identifier: "portfolio-digest", content: content, trigger: nil))
     }
 
     /// `claudedeck decide`: a decision waits for the owner (clicking opens Your Decisions).
@@ -372,6 +385,14 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
                 self.model.openMainWindow?()
                 NSApp.activate()
                 self.model.showDecisions(id)
+            }
+            return
+        }
+        if userInfo["portfolio"] is String {
+            await MainActor.run {
+                self.model.openMainWindow?()
+                NSApp.activate()
+                self.model.showPortfolio(waitingOnYou: true)
             }
             return
         }

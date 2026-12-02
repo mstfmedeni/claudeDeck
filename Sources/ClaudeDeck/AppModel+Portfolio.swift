@@ -1,0 +1,312 @@
+import ClaudeDeckCore
+import Foundation
+
+/// The Portfolio ("Portföy", Portfolio.swift): one card per app project, what each waits on, and
+/// "Waiting on you" across everything (pending decisions, open needs-action inbox posts, waits
+/// on the owner). Sessions fill the cards with `claudedeck app …`; the owner edits notes and
+/// closes waits on the Mac or the phone. A daily digest reminds him of what has waited longer
+/// than the set number of days. Kept in Application Support/portfolio.json. Contract:
+/// docs/agents.md.
+extension AppModel {
+    // MARK: Routes
+
+    func cliPortfolio(_ caller: UUID, route: SessionCLI.Route, form: [String: String], json: Bool) -> AgentHTTPResponse {
+        let callerName = deck.session(caller)?.name ?? "claudedeck"
+        switch route {
+        case .appList:
+            let cards = portfolioCards
+            return SessionCLI.answer(200, cards, text: SessionCLI.appListText(cards), exit: .ok, json: json)
+        case .appGet(let ref):
+            switch portfolioProject(caller, ref) {
+            case .failure(let refusal): return refusal.response
+            case .success(let project):
+                let app = portfolioCard(project)
+                return SessionCLI.answer(200, app, text: SessionCLI.appText(app), exit: .ok, json: json)
+            }
+        case .appSet(let ref):
+            let project: Project
+            switch portfolioWritable(caller, ref, verb: "app set") {
+            case .failure(let refusal): return refusal.response
+            case .success(let found): project = found
+            }
+            let update: PortfolioUpdate
+            switch SessionCLI.portfolioUpdate(form) {
+            case .failure(let refusal):
+                logAgent(callerName, inbound: true, "claudedeck app set · \(project.name): refused (\(refusal.code))", ok: false)
+                return SessionCLI.portfolioRefusal(refusal)
+            case .success(let value): update = value
+            }
+            portfolio.apply(update, to: project.id, name: project.name, by: callerName)
+            portfolioChanged()
+            logAgent(callerName, inbound: true, "claudedeck app set · \(project.name)")
+            let app = portfolioCard(project)
+            return SessionCLI.answer(200, app, text: SessionCLI.appText(app), exit: .ok, json: json)
+        case .appNote(let ref):
+            let project: Project
+            switch portfolioWritable(caller, ref, verb: "app note") {
+            case .failure(let refusal): return refusal.response
+            case .success(let found): project = found
+            }
+            let text = form["text"] ?? ""
+            guard text.count <= Portfolio.maxNotes else { return SessionCLI.portfolioRefusal(InboxRefusal("too_long")) }
+            portfolio.setNotes(project.id, name: project.name, text: text, append: form["append"] == "1", by: callerName)
+            portfolioChanged()
+            logAgent(callerName, inbound: true, "claudedeck app note · \(project.name)\(form["append"] == "1" ? " (append)" : "")")
+            let app = portfolioCard(project)
+            return SessionCLI.answer(200, app, text: "notes saved · \(project.name)", exit: .ok, json: json)
+        case .appWaitAdd(let ref):
+            let project: Project
+            switch portfolioWritable(caller, ref, verb: "app wait add") {
+            case .failure(let refusal): return refusal.response
+            case .success(let found): project = found
+            }
+            var wait: PortfolioWait
+            switch SessionCLI.portfolioWait(form, by: callerName) {
+            case .failure(let refusal):
+                logAgent(callerName, inbound: true, "claudedeck app wait add · \(project.name): refused (\(refusal.code))", ok: false)
+                return SessionCLI.portfolioRefusal(refusal)
+            case .success(let value): wait = value
+            }
+            while portfolio.wait(wait.id) != nil { wait.id = Portfolio.newWaitID() }
+            portfolio.addWait(wait, to: project.id, name: project.name)
+            // A ref answered already closes it at once.
+            portfolio.reconcile(decisions: decisions.decisions, messages: inbox.messages)
+            portfolioChanged()
+            logAgent(callerName, inbound: true, "claudedeck app wait add \(wait.id) · \(project.name) · on \(wait.on.rawValue) · "
+                + String(wait.text.prefix(80)))
+            let saved = portfolio.wait(wait.id)?.wait ?? wait
+            return SessionCLI.answer(200, SessionCLIWait(projectId: project.id, project: project.name, wait: saved), text: saved.id,
+                                     exit: .ok, json: json)
+        case .appWaitDone(let id):
+            guard Portfolio.isValidWaitID(id), let found = portfolio.wait(id) else {
+                return SessionCLI.failure(404, "unknown_wait", exit: .unknown)
+            }
+            if case .failure(let refusal) = portfolioWritable(caller, found.projectID.uuidString, verb: "app wait done") { return refusal.response }
+            guard let wait = portfolio.setWaitDone(id, true, by: callerName) else { return SessionCLI.failure(404, "unknown_wait", exit: .unknown) }
+            portfolioChanged()
+            logAgent(callerName, inbound: true, "claudedeck app wait done \(wait.id)")
+            let name = deck.project(found.projectID)?.name ?? portfolio.app(found.projectID)?.project ?? ""
+            return SessionCLI.answer(200, SessionCLIWait(projectId: found.projectID, project: name, wait: wait), text: "done \(wait.id)",
+                                     exit: .ok, json: json)
+        case .appWaitList:
+            var projectID: UUID?
+            let ref = (form["project"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !ref.isEmpty {
+                switch portfolioProject(caller, ref) {
+                case .failure(let refusal): return refusal.response
+                case .success(let project): projectID = project.id
+                }
+            }
+            var party: WaitParty?
+            if let on = form["on"], !on.isEmpty {
+                guard let known = WaitParty(rawValue: on) else { return SessionCLI.portfolioRefusal(InboxRefusal("bad_party")) }
+                party = known
+            }
+            let known = Set(deck.projects.map(\.id))
+            let list = portfolio.openWaits(project: projectID, on: party).filter { known.contains($0.app.projectID) }.map {
+                SessionCLIWait(projectId: $0.app.projectID, project: deck.project($0.app.projectID)?.name ?? $0.app.project, wait: $0.wait)
+            }
+            return SessionCLI.answer(200, list, text: SessionCLI.waitListText(list), exit: .ok, json: json)
+        default:
+            return SessionCLI.failure(404, "not_found", exit: .unknown)
+        }
+    }
+
+    /// The project `ref` names; an unknown one answers with the close matches.
+    private func portfolioProject(_ caller: UUID, _ ref: String) -> Result<Project, AgentHTTPRequestRefusal> {
+        switch SessionCLI.project(ref, callerProject: deck.session(caller)?.projectID, projects: deck.projects) {
+        case .found(let id):
+            if let project = deck.project(id) { return .success(project) }
+            return .failure(.init(SessionCLI.unknownAppProject(ref, names: deck.projects.map(\.name))))
+        case .unknown: return .failure(.init(SessionCLI.unknownAppProject(ref, names: deck.projects.map(\.name))))
+        case .ambiguous: return .failure(.init(SessionCLI.failure(400, "ambiguous", exit: .usage)))
+        }
+    }
+
+    /// A project the caller may write: its own, or any from a coordinator project (the rule of
+    /// `project status set`).
+    private func portfolioWritable(_ caller: UUID, _ ref: String, verb: String) -> Result<Project, AgentHTTPRequestRefusal> {
+        let project: Project
+        switch portfolioProject(caller, ref) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let found): project = found
+        }
+        let session = deck.session(caller)
+        let coordinator = session.flatMap { deck.project($0.projectID) }?.isCoordinator ?? false
+        guard ProjectStatus.mayWrite(callerProject: session?.projectID, target: project.id, callerIsCoordinator: coordinator) else {
+            logAgent(session?.name ?? "claudedeck", inbound: true, "claudedeck \(verb) · \(project.name): refused (not its project)", ok: false)
+            return .failure(.init(SessionCLI.notYourApp))
+        }
+        return .success(project)
+    }
+
+    // MARK: What the views show
+
+    /// Every app card in the sidebar's order (blank ones for "Apps" projects without data).
+    var portfolioCards: [PortfolioApp] {
+        Portfolio.appCards(projects: deck.projects, groups: deck.groups, book: portfolio)
+    }
+
+    func portfolioCard(_ project: Project) -> PortfolioApp {
+        var app = portfolio.app(project.id) ?? PortfolioApp(projectID: project.id, project: project.name)
+        app.project = project.name
+        return app
+    }
+
+    /// Everything waiting on the owner, oldest first (every project, not only apps).
+    var ownerWaitItems: [OwnerWaitItem] {
+        OwnerWaiting.items(apps: portfolioCards, decisions: decisions.decisions, messages: inbox.messages)
+    }
+
+    /// Items past the reminder threshold (the Portfolio row's and tab's badge). Reads
+    /// `portfolioClock`, so it follows the minute tick.
+    var portfolioOverdueCount: Int {
+        OwnerWaiting.overdue(ownerWaitItems, days: portfolio.reminders.days, now: portfolioClock).count
+    }
+
+    // MARK: The owner's edits (Mac and phone)
+
+    func setPortfolioNotes(_ projectID: UUID, text: String, by who: String = "owner") {
+        guard let project = deck.project(projectID) else { return }
+        let text = String(text.prefix(Portfolio.maxNotes))
+        guard text.trimmingCharacters(in: .whitespacesAndNewlines) != portfolio.app(projectID)?.notes else { return }
+        portfolio.setNotes(projectID, name: project.name, text: text, append: false, by: who)
+        portfolioChanged()
+        logAgent("ClaudeDeck", inbound: false, "portfolio notes of \(project.name) edited by the \(who)")
+    }
+
+    @discardableResult
+    func setPortfolioWaitDone(_ id: String, _ done: Bool, by who: String = "owner") -> Bool {
+        guard portfolio.setWaitDone(id, done, by: who) != nil else { return false }
+        portfolioChanged()
+        logAgent("ClaudeDeck", inbound: false, "portfolio wait \(id) \(done ? "done" : "open again") by the \(who)")
+        return true
+    }
+
+    func setPortfolioReminders(_ change: (inout PortfolioReminderSettings) -> Void) {
+        var settings = portfolio.reminders
+        change(&settings)
+        guard settings != portfolio.reminders else { return }
+        let moved = settings.hour != portfolio.reminders.hour || settings.minute != portfolio.reminders.minute
+        portfolio.reminders = settings
+        // A moved time counts from now: today's new moment, if already past, isn't fired at once.
+        if moved, PortfolioDigest.isDue(now: Date(), last: portfolio.lastDigestAt, settings: settings) {
+            portfolio.lastDigestAt = Date()
+        }
+        portfolioChanged()
+    }
+
+    // MARK: Waits that close themselves
+
+    /// Open waits whose decision was answered (or cancelled), or whose inbox message is done,
+    /// are closed. Called before the decisions' and the inbox's change callbacks fire, so the
+    /// snapshot they publish already shows it.
+    func reconcilePortfolio() {
+        let closed = portfolio.reconcile(decisions: decisions.decisions, messages: inbox.messages)
+        guard !closed.isEmpty else { return }
+        savePortfolio()
+        logAgent("ClaudeDeck", inbound: false, "portfolio: \(closed.joined(separator: ", ")) closed (ref resolved)")
+    }
+
+    // MARK: Kept on disk (Application Support/portfolio.json)
+
+    private var portfolioURL: URL {
+        DeckDataStore.default().url.deletingLastPathComponent().appending(path: "portfolio.json")
+    }
+
+    func loadPortfolio() {
+        if let data = try? Data(contentsOf: portfolioURL) {
+            do {
+                portfolio = try JSONDecoder().decode(PortfolioBook.self, from: data)
+                portfolio.prune()
+            } catch {
+                logAgent("ClaudeDeck", inbound: false, "couldn't read portfolio.json: \(error.localizedDescription)", ok: false)
+            }
+        }
+        reconcilePortfolio()
+        startPortfolioReminders()
+    }
+
+    /// Saved at once (small and rare), then the phones' snapshot.
+    func portfolioChanged() {
+        savePortfolio()
+        onPortfolioChanged?()
+    }
+
+    private func savePortfolio() {
+        do {
+            try JSONEncoder().encode(portfolio).write(to: portfolioURL, options: .atomic)
+        } catch {
+            logAgent("ClaudeDeck", inbound: false, "couldn't save the portfolio: \(error.localizedDescription)", ok: false)
+        }
+    }
+
+    // MARK: The daily digest
+
+    /// Every minute: the clock the overdue badge reads, and the digest when it is due (a Mac
+    /// that slept through the moment catches up once on waking).
+    private func startPortfolioReminders() {
+        portfolioTask?.cancel()
+        portfolioTask = Task { @MainActor [weak self] in
+            // Launch first: the notification and push handlers are set up by then.
+            try? await Task.sleep(for: .seconds(10))
+            while !Task.isCancelled {
+                guard let self else { return }
+                let now = Date()
+                let overdueBefore = self.portfolioOverdueCount
+                self.portfolioClock = now
+                if PortfolioDigest.isDue(now: now, last: self.portfolio.lastDigestAt, settings: self.portfolio.reminders) {
+                    self.firePortfolioDigest(now: now)
+                } else if self.portfolioOverdueCount != overdueBefore {
+                    // An item crossed the threshold: the phones' badge.
+                    self.onPortfolioChanged?()
+                }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    /// The digest: counts per project of what has waited `days` days or longer, as a Mac
+    /// notification and a push to the paired phones. Nothing overdue: nothing is sent (the day
+    /// still counts as done).
+    func firePortfolioDigest(now: Date = Date()) {
+        portfolio.lastDigestAt = now
+        savePortfolio()
+        let overdue = OwnerWaiting.overdue(ownerWaitItems, days: portfolio.reminders.days, now: now)
+        guard !overdue.isEmpty else { return }
+        let digest = Self.portfolioDigestText(overdue, now: now)
+        logAgent("ClaudeDeck", inbound: false, "portfolio digest: \(overdue.count) item(s) waiting on the owner")
+        onPortfolioDigest?(digest.title, digest.body)
+        remote.pushPortfolioDigest(title: digest.title, body: digest.body)
+    }
+
+    static func portfolioDigestText(_ overdue: [OwnerWaitItem], now: Date = Date()) -> (title: String, body: String) {
+        let title = String(localized: "\(overdue.count) items waiting for you")
+        let parts = OwnerWaiting.countsByProject(overdue).map { "\($0.project.isEmpty ? String(localized: "Other") : $0.project) \($0.count)" }
+        var body = parts.joined(separator: " · ")
+        if let oldest = overdue.first {
+            body += "\n" + String(localized: "Oldest: \(oldest.title) (\(Portfolio.ageDays(since: oldest.since, now: now)) days)")
+        }
+        return (title, body)
+    }
+
+    // MARK: The phone (RemoteController)
+
+    func remotePortfolio() -> RemotePortfolio {
+        RemotePortfolio.make(cards: portfolioCards, owner: ownerWaitItems, settings: portfolio.reminders, now: portfolioClock)
+    }
+
+    // MARK: Showing it
+
+    /// The Portfolio tab ("Portföy"), with "Waiting on you" when `waitingOnYou`. Inbox-only mode
+    /// gives way to the sessions so the tab isn't hidden.
+    func showPortfolio(waitingOnYou: Bool = false) {
+        if inboxUI.mainMode == .inbox { inboxUI.mainMode = .sessions }
+        tabs.open(.portfolio)
+        if waitingOnYou {
+            portfolioUI.filter = .owner
+            portfolioUI.selected = nil
+        }
+        showMainWindow()
+    }
+}

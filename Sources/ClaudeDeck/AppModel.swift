@@ -116,6 +116,16 @@ final class AppModel {
     var inbox = InboxBook()
     /// A message was added (or anything changed: nil): notifications, the badge.
     @ObservationIgnored var onInboxChanged: ((_ added: InboxMessage?) -> Void)?
+    /// The Portfolio: app cards and their waits (`claudedeck app`; AppModel+Portfolio.swift).
+    var portfolio = PortfolioBook()
+    /// A card or wait changed (remotes get the snapshot).
+    @ObservationIgnored var onPortfolioChanged: (() -> Void)?
+    /// The daily digest is out (AttentionCenter shows it): title, body.
+    @ObservationIgnored var onPortfolioDigest: ((String, String) -> Void)?
+    /// The minute tick the overdue badge reads (ages change with time, not data).
+    var portfolioClock = Date()
+    @ObservationIgnored var portfolioTask: Task<Void, Never>?
+    let portfolioUI = PortfolioUIState()
     /// What the inbox views share (the draft, the reply being written, the main window's mode),
     /// so the main window's and the separate window's views are one inbox.
     let inboxUI = OwnerInboxUIState()
@@ -313,6 +323,7 @@ final class AppModel {
         loadAgentNotes()
         loadDecisions()
         loadInbox()
+        loadPortfolio() // after decisions and the inbox: waits close on their refs
         loadApprovals()
         loadAccountLimits()
         usage.onUpdate = { [weak self] in self?.accountUsageUpdated(ClaudeAccounts.defaultID) }

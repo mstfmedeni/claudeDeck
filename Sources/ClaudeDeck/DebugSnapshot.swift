@@ -54,6 +54,22 @@ enum DebugSnapshot {
             try? FileManager.default.removeItem(atPath: path)
             LoadController.shared.inject(text)
         }
+        // `portfolio.show`: opens the Portfolio tab: "apps", "owner" (Waiting on you) or a project
+        // id (its card); `portfolio.digest`: sends the daily digest now; `portfolio.size`: the
+        // inbox text size the Portfolio uses, in points.
+        for file in files where file == "portfolio.show" || file == "portfolio.digest" || file == "portfolio.size" {
+            let path = (dir as NSString).appendingPathComponent(file)
+            let text = contents(path).trimmingCharacters(in: .whitespacesAndNewlines)
+            try? FileManager.default.removeItem(atPath: path)
+            switch file {
+            case "portfolio.digest": model.firePortfolioDigest()
+            case "portfolio.size": if let size = Double(text) { UserDefaults.windowState.set(size, forKey: InboxTextSize.key) }
+            default:
+                model.showPortfolio(waitingOnYou: text == "owner")
+                if text == "apps" { model.portfolioUI.filter = .apps; model.portfolioUI.selected = nil }
+                if let id = UUID(uuidString: text) { model.portfolioUI.selected = id }
+            }
+        }
         // `load.tab`: opens the "Mac Yükü" tab.
         for file in files where file == "load.tab" {
             try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent(file))

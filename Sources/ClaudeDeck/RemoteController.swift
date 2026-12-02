@@ -185,6 +185,12 @@ final class RemoteController {
             self?.publishSnapshot()
             if let added { self?.pushInbox(added) }
         }
+        // A Portfolio card or wait changed, or an item crossed the reminder threshold.
+        let previousPortfolio = model.onPortfolioChanged
+        model.onPortfolioChanged = { [weak self] in
+            previousPortfolio?()
+            self?.publishSnapshot()
+        }
         // An approval asked or answered: the phones' list.
         // A new one is also pushed (phones that aren't looking); a result line updates the history.
         model.approvals.observe { [weak self] change in
@@ -401,6 +407,12 @@ final class RemoteController {
                     guard let model = self?.model, model.deck.session(sessionID)?.kind == .claude else { return }
                     model.setInboxMirror(sessionID, on, by: "phone")
                 }
+            }
+            server.onPortfolioNote = { [weak self] projectID, text in
+                MainActor.assumeIsolated { self?.model?.setPortfolioNotes(projectID, text: text, by: "phone") }
+            }
+            server.onPortfolioWaitDone = { [weak self] id, done in
+                MainActor.assumeIsolated { _ = self?.model?.setPortfolioWaitDone(id, done, by: "phone") }
             }
             server.onServerPlanRepair = { deploymentID, reply in
                 MainActor.assumeIsolated { ServerPlanController.shared.fixWithClaude(deploymentID) { reply($0, $1) } }
@@ -846,6 +858,7 @@ final class RemoteController {
         snapshot.agentsQueued = model.deck.cliQueue.filter { $0.status == .queued }.count
         snapshot.load = LoadController.shared.remoteLoad
         snapshot.inbox = model.remoteInbox()
+        snapshot.portfolio = model.remotePortfolio()
         RemotePhoneFeeds.shared.apply(to: &snapshot, model: model)
         server.snapshot = snapshot
     }
@@ -1360,6 +1373,16 @@ final class RemoteController {
         let payload = APNs.noticePayload(title: title, subtitle: Self.hostName, body: body, threadID: "inbox", sound: true,
                                          info: ["inbox": message.id], badge: model?.ownerWaitingCount)
         send(payload, to: devices, credentials: credentials, collapseID: "inbox-\(message.id)")
+    }
+
+    /// The Portfolio's daily digest: every paired phone, connected or not (nothing on the phone
+    /// shows it otherwise), while the host is on. A tap opens "Waiting on you" (`portfolio`).
+    func pushPortfolioDigest(title: String, body: String) {
+        guard model?.deck.settings.remoteHost == true, let credentials = local.apns, !local.unreadSecrets.contains(.apnsKey),
+              !local.pushDevices.isEmpty else { return }
+        let payload = APNs.noticePayload(title: title, subtitle: Self.hostName, body: body, threadID: "portfolio", sound: true,
+                                         info: ["portfolio": "owner"], badge: model?.ownerWaitingCount)
+        send(payload, to: local.pushDevices, credentials: credentials, collapseID: "portfolio-digest")
     }
 
     func sendTestPush() {

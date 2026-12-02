@@ -606,9 +606,9 @@ public extension AppStage {
         switch self {
         case .dev: String(localized: "In development")
         case .review: String(localized: "In review")
-        case .live: String(localized: "Live")
+        case .live: String(localized: "Live in store")
         case .paused: String(localized: "On hold")
-        case .stopped: String(localized: "Stopped")
+        case .stopped: String(localized: "Discontinued")
         }
     }
 }

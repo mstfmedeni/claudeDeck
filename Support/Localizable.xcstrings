@@ -26581,6 +26581,476 @@
           }
         }
       }
+    },
+    "In development": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geliştirmede"
+          }
+        }
+      }
+    },
+    "In review": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İncelemede"
+          }
+        }
+      }
+    },
+    "On hold": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beklemede"
+          }
+        }
+      }
+    },
+    "You": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen"
+          }
+        }
+      }
+    },
+    "Supplier": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tedarikçi"
+          }
+        }
+      }
+    },
+    "today": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bugün"
+          }
+        }
+      }
+    },
+    "for %lld days": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gündür"
+          }
+        }
+      }
+    },
+    "waiting since today": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bugünden beri bekliyor"
+          }
+        }
+      }
+    },
+    "waiting for %lld days": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gündür bekliyor"
+          }
+        }
+      }
+    },
+    "%lld downloads": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld indirme"
+          }
+        }
+      }
+    },
+    "last 28 days": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "son 28 gün"
+          }
+        }
+      }
+    },
+    "%lld items waiting for you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyen %lld iş"
+          }
+        }
+      }
+    },
+    "Oldest: %@ (%lld days)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En eskisi: %@ (%lld gündür)"
+          }
+        }
+      }
+    },
+    "Portfolio": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portföy"
+          }
+        }
+      }
+    },
+    "Your apps: what each is for, where it stands, what waits on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaların: ne işe yaradıkları, ne durumda oldukları, seni bekleyenler"
+          }
+        }
+      }
+    },
+    "All Apps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Uygulamalar"
+          }
+        }
+      }
+    },
+    "Apps (%lld)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamalar (%lld)"
+          }
+        }
+      }
+    },
+    "Waiting on you (%lld) · %lld overdue": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyenler (%lld) · %lld gecikmiş"
+          }
+        }
+      }
+    },
+    "Waiting on you (%lld)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyenler (%lld)"
+          }
+        }
+      }
+    },
+    "Text size (⌘+ / ⌘-)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazı boyutu (⌘+ / ⌘-)"
+          }
+        }
+      }
+    },
+    "No apps yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz uygulama yok"
+          }
+        }
+      }
+    },
+    "Put your app projects in a group named \"Apps\" in the sidebar, or let a session fill a card with claudedeck app set PROJECT.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama projelerini kenar çubuğunda \"Apps\" adlı bir gruba koy ya da bir oturum kartı claudedeck app set PROJE ile doldursun."
+          }
+        }
+      }
+    },
+    "Nothing waits on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyen bir şey yok"
+          }
+        }
+      }
+    },
+    "Decisions, inbox posts that need you and waits on you show up here, oldest first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kararlar, senden bir şey isteyen gelen kutusu mesajları ve seni bekleyen işler burada görünür; en eskisi üstte."
+          }
+        }
+      }
+    },
+    "Oldest first. Waiting %lld days or more: orange, and in the daily reminder.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En eskisi üstte. %lld gün ve daha uzun süredir bekleyenler turuncu ve günlük hatırlatmada."
+          }
+        }
+      }
+    },
+    "No details yet: a session fills them with claudedeck app set.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz bilgi yok: bir oturum claudedeck app set ile doldurur."
+          }
+        }
+      }
+    },
+    "Show the card": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kartı göster"
+          }
+        }
+      }
+    },
+    "Decision": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karar"
+          }
+        }
+      }
+    },
+    "This no longer waits on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artık seni beklemiyor"
+          }
+        }
+      }
+    },
+    "Nothing waiting.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekleyen bir şey yok."
+          }
+        }
+      }
+    },
+    "Closed lately": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kapananlar"
+          }
+        }
+      }
+    },
+    "Notes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notlar"
+          }
+        }
+      }
+    },
+    "No notes.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not yok."
+          }
+        }
+      }
+    },
+    "Add Notes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Ekle"
+          }
+        }
+      }
+    },
+    "Edit Notes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notları Düzenle"
+          }
+        }
+      }
+    },
+    "Updated %@%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncellendi: %@%@"
+          }
+        }
+      }
+    },
+    "Store": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mağaza"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüm"
+          }
+        }
+      }
+    },
+    "%lld items have waited on you %lld days or more (⌘⇧P)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld iş %lld gün veya daha uzun süredir seni bekliyor (⌘⇧P)"
+          }
+        }
+      }
+    },
+    "Your apps and what waits on you (⌘⇧P)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaların ve seni bekleyenler (⌘⇧P)"
+          }
+        }
+      }
+    },
+    "Daily reminder of what waits on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyenleri her gün hatırlat"
+          }
+        }
+      }
+    },
+    "Remind after %lld days": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gün sonra hatırlat"
+          }
+        }
+      }
+    },
+    "Items in Portfolio › Waiting on you (decisions, inbox posts that need you, waits on you) older than this come back once a day as one notification, on this Mac and on paired phones. The Portfolio row shows how many.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portföy › Seni bekleyenler'deki (kararlar, senden bir şey isteyen mesajlar, seni bekleyen işler) bu süreyi geçenler günde bir kez tek bildirimle hatırlatılır, bu Mac'te ve eşli telefonlarda. Portföy satırı kaç tane olduğunu gösterir."
+          }
+        }
+      }
+    },
+    "Live in store": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yayında"
+          }
+        }
+      }
+    },
+    "Discontinued": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durduruldu"
+          }
+        }
+      }
+    },
+    "Waiting on": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekleyenler"
+          }
+        }
+      }
+    },
+    "Respond": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtla"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -89,6 +89,8 @@ extension AppModel {
             return cliInboxDone(caller, id: id, json: json)
         case .inboxMirror:
             return cliInboxMirror(caller, form: form, json: json)
+        case .appList, .appGet, .appSet, .appNote, .appWaitAdd, .appWaitList, .appWaitDone:
+            return cliPortfolio(caller, route: route, form: form, json: json)
         case .ask:
             return cliAsk(caller, form: form, json: json)
         case .projects:

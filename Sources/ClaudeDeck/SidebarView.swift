@@ -63,6 +63,12 @@ struct SidebarView: View {
                         .sidebarStyle(scale: textScale, density: density)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                // Your apps and what waits on you (the badge: items past the reminder threshold).
+                if model.deck.settings.sessionCLIEnabled || !model.portfolioCards.isEmpty {
+                    PortfolioTray()
+                        .sidebarStyle(scale: textScale, density: density)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 if model.deck.settings.simulators {
                     SimulatorsTray()
                         .sidebarStyle(scale: textScale, density: density)

@@ -175,6 +175,13 @@ claudedeck inbox list [--project NAME] [--unread] [--needs-action] [--all] [--js
 claudedeck inbox get ID [--json]
 claudedeck inbox done ID [--json]
 claudedeck inbox mirror on|off|status [--json]
+claudedeck app set PROJECT [--description TEXT] [--stage dev|review|live|paused|stopped] [--store TEXT] [--version TEXT] [--downloads N] [--revenue TEXT] [--metrics-period TEXT] [--json]
+claudedeck app get PROJECT [--json]
+claudedeck app list [--json]
+claudedeck app note PROJECT TEXT|- [--append] [--json]
+claudedeck app wait add PROJECT --on owner|apple|supplier|agent --text TEXT [--ref d_x|m_x] [--since YYYY-MM-DD] [--json]
+claudedeck app wait done ID [--json]
+claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
 claudedeck account list|current [--json]
 claudedeck account switch [--to NAME] [--json]
 claudedeck status [ID] [--json]
@@ -239,6 +246,8 @@ claudedeck skill setup [--user|--project] [--force]
   [Decisions](#decisions-for-the-owner) below.
 - **inbox post|list|get|done|mirror:** messages for the owner, kept in the Owner Inbox; see
   [Owner Inbox](#owner-inbox) below.
+- **app set|get|list|note, app wait add|done|list:** an app's card in the Portfolio and what it
+  waits on; see [Portfolio](#portfolio-claudedeck-app-) below.
 - **account list|current|switch:** the Claude accounts; see
   [Claude accounts](#claude-accounts-and-usage-limits) below.
 - **status:** one session's state and detail, its project, who started it (`startedBy`), the
@@ -1414,6 +1423,85 @@ claudedeck project status clear PROJECT [--json]
 - **Phone:** hosts with `RemoteSnapshot.Feature.projectStatus` send it as `RemoteProject.status`
   (optional; older phones ignore it). The remote shows the text on project rows and the summary
   at the top of the project's long-press menu.
+
+### Portfolio (`claudedeck app …`)
+
+The Portfolio ("Portföy") shows the owner one card per app project, so he can follow which app
+does what, where it stands and what waits on whom without asking: what the app does, its stage,
+the store's state and version, the last 28 days' downloads and revenue, free-text notes, the
+project's status line (above), and its **waits**. **Sessions keep their app's card true.**
+
+```sh
+claudedeck app set PROJECT [--description TEXT] [--stage dev|review|live|paused|stopped] [--store TEXT] \
+                   [--version TEXT] [--downloads N] [--revenue TEXT] [--metrics-period TEXT] [--json]
+claudedeck app get PROJECT [--json]
+claudedeck app list [--json]
+claudedeck app note PROJECT TEXT|- [--append] [--json]
+claudedeck app wait add PROJECT --on owner|apple|supplier|agent --text TEXT [--ref d_x|m_x] [--since YYYY-MM-DD] [--json]   # prints w_0123456789
+claudedeck app wait done ID [--json]
+claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
+```
+
+- **Which projects are apps:** every project in a sidebar group named **Apps** (any case; a
+  blank card until something is set) and every project with app data (`app set`, `note` or a
+  wait). PROJECT: `self`, an id (or a unique prefix), a name or a path. An unknown one is
+  `404 unknown_project` (exit 5) with the close names: `no project matches Evkontol; did you
+  mean: EvKontrol`.
+- **`app set`:** only the options given change; an empty value clears a field (`--version ""`).
+  Texts are one line (description at most 300 characters, store 80, version, revenue and
+  metrics period 40; `400 too_long`). `--stage`: `dev`, `review`, `live`, `paused`, `stopped`
+  (`400 bad_stage`; shown as Geliştirmede, İncelemede, Yayında, Beklemede, Durduruldu).
+  `--downloads`: a whole number (`400 bad_downloads`); `--revenue` is free text ("$412");
+  both cover the last 28 days unless `--metrics-period` names the period. No option:
+  `400 nothing_to_set`.
+- **`app note`:** replaces the notes (at most 8 000 characters; `-` reads stdin); `--append`
+  adds a line. Text starting with `-` goes after `--`. The owner edits the same notes on the Mac
+  and the phone.
+- **Waits:** `--on owner` (Sen), `apple`, `supplier` (tedarikçi) or `agent` (ajan); `--text` one
+  line, at most 500 characters; `--since` a past day (`YYYY-MM-DD`, the Mac's time zone; default
+  now; `400 bad_since`); `400 bad_party`, `400 bad_ref`. `app wait done` closes one
+  (`404 unknown_wait`); `app wait list` shows the open ones, oldest first, with their age in days.
+- **Refs close waits:** a wait with `--ref d_…` closes itself when that decision is answered or
+  cancelled, one with `--ref m_…` when that inbox message is marked done (`done_by`:
+  `d_… answered`, `d_… cancelled`, `m_… done`). The close is kept: reopening the message later
+  doesn't reopen the wait. A ref ClaudeDeck doesn't know (yet) leaves the wait open.
+- **Who may write:** like `project status set`: a session writes its own project's card and
+  waits; a coordinator project's sessions any project's (`403 not_your_project`, exit 4).
+  Writing needs the scope `decide`, reading `list`.
+- **Routes:** `GET /v1/cli/apps`, `GET /v1/cli/apps/{ref}`, `POST /v1/cli/apps/{ref}`
+  (`description`, `stage`, `store`, `version`, `downloads`, `revenue`, `metrics_period`; only the
+  keys sent change), `POST /v1/cli/apps/{ref}/note` (`text`, `append=1`),
+  `POST /v1/cli/apps/{ref}/waits` (`on`, `text`, `ref`, `since`), `GET /v1/cli/waits`
+  (`project`, `on`), `POST /v1/cli/waits/{id}/done`.
+- **JSON:** a card is `{"project_id","project","description","stage","store","version",
+  "downloads","revenue","metrics_period","notes","notes_updated_at","updated_at","updated_by",
+  "waits"}`; a wait `{"id","on","text","ref","since","created_at","created_by","done","done_at",
+  "done_by"}`, and the `app wait` commands add `"project_id","project"`. Every key is always
+  there (null when unset).
+- **Waiting on you ("Seni bekleyenler"):** the Portfolio's second view gathers everything that
+  waits on the owner, from every project (not only apps), oldest first, each with its age
+  ("3 gündür bekliyor"): pending decisions, open needs-action inbox posts (read or not) and open
+  waits `--on owner`. A wait on the owner whose ref is one of those decisions or messages is the
+  same matter: one item, with the wait's text and app and the older date. A click opens the
+  decision in Your Decisions or the message in the Owner Inbox; a plain wait has **Done**.
+- **Reminders:** Settings › Notifications › Portfolio: a daily reminder (on by default) at a set
+  time (10:00) of the items that have waited at least N days (2; 1–30): one notification with the
+  count per project and the oldest item, on the Mac and pushed to every paired phone (APNs set
+  up; `portfolio` in the payload opens Waiting on you). A Mac that slept or was off at that time
+  sends it once when it is back; nothing overdue, nothing is sent. The sidebar's **Portfolio**
+  row and the phone's tab or row show the overdue count.
+- **Mac:** the **Portfolio** row in the sidebar (beside Your Decisions and the Owner Inbox) and
+  View › Portfolio (⌘⇧P) open the Portfolio tab: Apps | Waiting on you; a card opens its detail
+  (every open wait with Done, waits closed lately with Reopen, the notes with Edit). It uses the
+  Owner Inbox's text size (⌘+ / ⌘- while it is in front). Projects have no icons: a card shows a
+  colored letter.
+- **Phone:** hosts with `RemoteSnapshot.Feature.portfolio` send `RemoteSnapshot.portfolio`
+  (`apps`: the cards with open waits and those closed in the last week, notes cut at 4 000
+  characters; `owner`: Waiting on you; `overdue_days`, `overdue`). iPhone: a Portfolio tab;
+  iPad: a Portfolio row. Notes and Done/Reopen go back as `portfolioNote` / `portfolioWaitDone`.
+- **Kept** in Application Support/portfolio.json (cards, reminder settings, when the digest last
+  went): closed waits go after 30 days, at most 200 waits per app. Every write is in the
+  Activity Log.
 
 ### ServerPlan (`claudedeck server …`)
 

@@ -65,7 +65,7 @@ struct WorkspaceView: View {
         case .automations: ""
         case .repository(let repo, _): (repo as NSString).abbreviatingWithTildeInPath
         case .inbox: ""
-        case .search, .skills, .dashboard, .remoteTerminal, .simulators, .decisions, .agentsOverview, .approvals, .macLoad: ""
+        case .search, .skills, .dashboard, .remoteTerminal, .simulators, .decisions, .agentsOverview, .approvals, .macLoad, .portfolio: ""
         case .agenda(let id): (model.deck.project(id)?.path).map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""
         }
     }
@@ -116,6 +116,8 @@ private struct TabContent: View {
             if isSelected { AgentsOverviewView() }
         case .macLoad:
             if isSelected { LoadDetailView() }   // measures processes only while shown
+        case .portfolio:
+            PortfolioView()
         }
     }
 }
@@ -278,6 +280,7 @@ private struct TabItem: View {
         case .agenda: Image(systemName: "rectangle.split.3x1")
         case .agentsOverview: Image(systemName: "point.3.connected.trianglepath.dotted")
         case .macLoad: Image(systemName: "cpu")
+        case .portfolio: Image(systemName: "square.grid.2x2")
         }
     }
 
@@ -536,6 +539,7 @@ extension WorkspaceTab {
         case .agenda(let id): "agenda:\(id.uuidString)"
         case .agentsOverview: "agentsOverview"
         case .macLoad: "macLoad"
+        case .portfolio: "portfolio"
         }
     }
 
@@ -561,6 +565,7 @@ extension WorkspaceTab {
             MainActor.assumeIsolated { AgendaController.tabTitle(id) }
         case .agentsOverview: String(localized: "Agents")
         case .macLoad: String(localized: "Mac Load")
+        case .portfolio: String(localized: "Portfolio")
         }
     }
 
@@ -588,6 +593,7 @@ extension WorkspaceTab {
         case .agenda: String(localized: "The project's docs/AGENDA.md as a board")
         case .agentsOverview: String(localized: "Sessions started by sessions, by project")
         case .macLoad: String(localized: "What is using the Mac: sessions, simulators, builds")
+        case .portfolio: String(localized: "Your apps: what each is for, where it stands, what waits on you")
         default: url.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? ""
         }
     }

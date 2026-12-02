@@ -30,6 +30,8 @@ struct ClaudeDeckApp: App {
                 Button("Dashboard") { delegate.model.showDashboard() }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Your Decisions") { delegate.model.showDecisions() }
+                Button("Portfolio") { delegate.model.showPortfolio() }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("Owner Inbox") { delegate.model.inboxUI.toggle(); delegate.model.showMainWindow() }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Owner Inbox in a Separate Window") { delegate.model.openInboxWindow?() }
@@ -187,6 +189,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The Decisions tab in front: its own text size.
                 if NSApp.keyWindow != nil, NSApp.keyWindow === self.model.tabs.mainWindow, self.model.tabs.selected == .decisions {
                     DecisionsTextSize.zoom(by: step)
+                    return true
+                }
+                // The Portfolio tab reads like the inbox: the inbox's text size.
+                if NSApp.keyWindow != nil, NSApp.keyWindow === self.model.tabs.mainWindow, self.model.tabs.selected == .portfolio {
+                    InboxTextSize.zoom(by: step)
                     return true
                 }
                 self.model.zoomTerminals(by: step)

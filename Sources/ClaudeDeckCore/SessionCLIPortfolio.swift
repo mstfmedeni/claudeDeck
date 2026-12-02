@@ -148,6 +148,11 @@ extension SessionCLI {
         return previous[b.count]
     }
 
+    /// Writing another project's card or waits without the coordinator switch (`403 not_your_project`).
+    public static let notYourApp = failure(403, "not_your_project",
+                                           message: "a session writes its own project's app card and waits (a coordinator project's sessions write any)",
+                                           exit: .refused)
+
     /// `404 unknown_project` naming the close matches (no quotes or slashes: the script reads
     /// the message with a simple pattern).
     public static func unknownAppProject(_ ref: String, names: [String]) -> AgentHTTPResponse {

@@ -278,6 +278,7 @@ extension AppModel {
 
     /// Saved at once (a decision is rare and small): one asked just before quitting stays.
     func decisionsChanged(added: OwnerDecision?) {
+        reconcilePortfolio() // a wait on an answered decision closes
         onDecisionsChanged?(added)
         do {
             try JSONEncoder().encode(decisions).write(to: decisionsURL, options: .atomic)

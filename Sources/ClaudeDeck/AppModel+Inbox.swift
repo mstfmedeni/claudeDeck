@@ -296,6 +296,7 @@ extension AppModel {
 
     /// Saved at once (posts are rare and small): one posted just before quitting stays.
     func inboxChanged(added: InboxMessage?) {
+        reconcilePortfolio() // a wait on a message marked done closes
         onInboxChanged?(added)
         saveInbox()
     }

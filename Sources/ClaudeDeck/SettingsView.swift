@@ -277,6 +277,9 @@ struct SettingsView: View {
             Toggle("Show notifications (permission / question / done)", isOn: setting(\.notifications))
             Toggle("Bounce the Dock icon", isOn: setting(\.bounceDock))
         }
+        Section("Portfolio") {
+            PortfolioReminderSettingsView()
+        }
     }
 
     // MARK: iCloud

@@ -1,0 +1,581 @@
+import ClaudeDeckCore
+import SwiftUI
+
+/// What the Portfolio views share: the filter and the open card.
+@Observable
+@MainActor
+final class PortfolioUIState {
+    enum Filter: String, Hashable {
+        /// Every app card.
+        case apps
+        /// "Waiting on you": decisions, needs-action posts and waits on the owner.
+        case owner
+    }
+
+    var filter: Filter = .apps
+    /// The card shown in detail (nil: the list).
+    var selected: UUID?
+}
+
+/// "Portföy": one card per app (what it does, where it stands, what it waits on) and "Waiting on
+/// you" across everything. Read like the Owner Inbox: plain rows, big type (the inbox's text
+/// size, ⌘+ / ⌘-), no boxes inside boxes.
+struct PortfolioView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(InboxTextSize.key, store: .windowState) private var size = InboxTextSize.standard
+
+    var body: some View {
+        let ui = model.portfolioUI
+        let cards = model.portfolioCards
+        let owner = model.ownerWaitItems
+        let now = model.portfolioClock
+        VStack(spacing: 0) {
+            header(cards: cards.count, owner: owner.count, overdue: model.portfolioOverdueCount)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let id = ui.selected, let card = cards.first(where: { $0.projectID == id }) {
+                        PortfolioDetail(app: card, size: size, now: now)
+                    } else if ui.filter == .owner {
+                        ownerList(owner, cards: cards, now: now)
+                    } else {
+                        appList(cards, now: now)
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 1000, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .animation(.snappy(duration: 0.2), value: ui.selected)
+        .animation(.snappy(duration: 0.2), value: ui.filter)
+    }
+
+    // MARK: Header
+
+    private func header(cards: Int, owner: Int, overdue: Int) -> some View {
+        @Bindable var ui = model.portfolioUI
+        return HStack(spacing: 14) {
+            if ui.selected != nil {
+                Button { ui.selected = nil } label: {
+                    Label("All Apps", systemImage: "chevron.left").font(.system(size: size * 0.9))
+                }
+                .buttonStyle(.borderless)
+            }
+            Text("Portfolio").font(.system(size: size * 1.4, weight: .bold))
+            Spacer()
+            Picker("", selection: Binding(get: { ui.filter }, set: { ui.filter = $0; ui.selected = nil })) {
+                Text("Apps (\(cards))").tag(PortfolioUIState.Filter.apps)
+                Group {
+                    if overdue > 0 { Text("Waiting on you (\(owner)) · \(overdue) overdue") } else { Text("Waiting on you (\(owner))") }
+                }
+                .tag(PortfolioUIState.Filter.owner)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .labelsHidden()
+            Menu {
+                InboxDisplayMenu()
+            } label: {
+                Image(systemName: "textformat.size")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Text size (⌘+ / ⌘-)")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    // MARK: Apps
+
+    @ViewBuilder
+    private func appList(_ cards: [PortfolioApp], now: Date) -> some View {
+        if cards.isEmpty {
+            PortfolioEmpty(size: size, symbol: "square.grid.2x2", title: String(localized: "No apps yet"),
+                           text: String(localized: "Put your app projects in a group named \"Apps\" in the sidebar, or let a session fill a card with claudedeck app set PROJECT."))
+        } else {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                if index > 0 { Divider().padding(.leading, size * 3.2) }
+                PortfolioRow(app: card, size: size, now: now)
+            }
+        }
+    }
+
+    // MARK: Waiting on you
+
+    @ViewBuilder
+    private func ownerList(_ items: [OwnerWaitItem], cards: [PortfolioApp], now: Date) -> some View {
+        if items.isEmpty {
+            PortfolioEmpty(size: size, symbol: "checkmark.circle", title: String(localized: "Nothing waits on you"),
+                           text: String(localized: "Decisions, inbox posts that need you and waits on you show up here, oldest first."))
+        } else {
+            Text("Oldest first. Waiting \(model.portfolio.reminders.days) days or more: orange, and in the daily reminder.")
+                .font(.system(size: size * 0.85))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 10)
+            let cardIDs = Set(cards.map(\.projectID))
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider().padding(.leading, size * 2.4) }
+                OwnerWaitRow(item: item, size: size, now: now, overdueDays: model.portfolio.reminders.days,
+                             hasCard: item.projectID.map(cardIDs.contains) ?? false)
+            }
+        }
+    }
+}
+
+// MARK: Rows
+
+/// A letter in a colored circle: the project's mark (projects have no icons of their own).
+struct PortfolioMonogram: View {
+    let name: String
+    let size: Double
+
+    var body: some View {
+        let letter = name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
+        Text(letter)
+            .font(.system(size: size * 1.1, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(width: size * 2.3, height: size * 2.3)
+            .background(Self.color(for: name).gradient, in: RoundedRectangle(cornerRadius: size * 0.6, style: .continuous))
+    }
+
+    static let palette: [Color] = [.blue, .purple, .pink, .orange, .teal, .indigo, .green, .mint, .cyan, .brown]
+
+    static func color(for name: String) -> Color {
+        let sum = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
+        return palette[sum % palette.count]
+    }
+}
+
+/// The stage as a small colored word.
+struct PortfolioStageChip: View {
+    let stage: AppStage
+    let size: Double
+
+    var body: some View {
+        Text(stage.title)
+            .font(.system(size: size * 0.75, weight: .semibold))
+            .foregroundStyle(Self.color(stage))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Self.color(stage).opacity(0.13), in: Capsule())
+    }
+
+    static func color(_ stage: AppStage) -> Color {
+        switch stage {
+        case .dev: .blue
+        case .review: .orange
+        case .live: .green
+        case .paused: .secondary
+        case .stopped: .red
+        }
+    }
+}
+
+/// One app in the list: name, stage, status, what it does, store and numbers, what it waits on.
+struct PortfolioRow: View {
+    @Environment(AppModel.self) private var model
+    let app: PortfolioApp
+    let size: Double
+    let now: Date
+
+    var body: some View {
+        let status = model.deck.project(app.projectID)?.status
+        HStack(alignment: .top, spacing: size * 0.9) {
+            PortfolioMonogram(name: app.project, size: size)
+            VStack(alignment: .leading, spacing: size * 0.35) {
+                HStack(spacing: 8) {
+                    Text(app.project).font(.system(size: size * 1.15, weight: .semibold))
+                    if let stage = app.stage { PortfolioStageChip(stage: stage, size: size) }
+                    if let status {
+                        Text(status.text).font(.system(size: size * 0.85))
+                            .foregroundStyle(ProjectStatusBadge.color(status.tone))
+                            .lineLimit(1)
+                            .help(ProjectStatusBadge.tooltip(status, now: now))
+                    }
+                    Spacer(minLength: 0)
+                }
+                if let description = app.description {
+                    Text(description).font(.system(size: size)).foregroundStyle(.primary.opacity(0.85))
+                } else if app.isBlank {
+                    Text("No details yet: a session fills them with claudedeck app set.")
+                        .font(.system(size: size * 0.9)).foregroundStyle(.tertiary)
+                }
+                PortfolioFacts(app: app, size: size)
+                let open = app.openWaits
+                if !open.isEmpty {
+                    VStack(alignment: .leading, spacing: size * 0.3) {
+                        ForEach(open) { wait in PortfolioWaitLine(wait: wait, size: size, now: now, overdueDays: model.portfolio.reminders.days) }
+                    }
+                    .padding(.top, 2)
+                }
+                if !app.notes.isEmpty {
+                    Text(app.notes).font(.system(size: size * 0.9)).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+        .padding(.vertical, size * 0.9)
+        .contentShape(Rectangle())
+        .onTapGesture { model.portfolioUI.selected = app.projectID }
+        .help("Show the card")
+    }
+}
+
+/// "Store: 1.2 in review · v1.2" and "1840 downloads · $412 · last 28 days".
+struct PortfolioFacts: View {
+    let app: PortfolioApp
+    let size: Double
+
+    var body: some View {
+        let store = [app.store, app.version.map { "v\($0)" }].compactMap { $0 }.joined(separator: " · ")
+        if !store.isEmpty || Portfolio.metricsText(app) != nil {
+            HStack(spacing: 14) {
+                if !store.isEmpty {
+                    Label(store, systemImage: "bag").labelStyle(.titleAndIcon)
+                }
+                if let metrics = Portfolio.metricsText(app) {
+                    Label(metrics, systemImage: "chart.line.uptrend.xyaxis")
+                }
+            }
+            .font(.system(size: size * 0.85))
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// A wait in a card: who, what, how long, and its decision or message.
+struct PortfolioWaitLine: View {
+    @Environment(AppModel.self) private var model
+    let wait: PortfolioWait
+    let size: Double
+    let now: Date
+    let overdueDays: Int
+
+    var body: some View {
+        let days = Portfolio.ageDays(since: wait.since, now: now)
+        let late = wait.on == .owner && days >= overdueDays
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Circle().fill(Self.color(wait.on)).frame(width: size * 0.45, height: size * 0.45)
+            Text(wait.on.title).font(.system(size: size * 0.9, weight: .semibold)).foregroundStyle(Self.color(wait.on))
+            Text(wait.text).font(.system(size: size * 0.9)).lineLimit(2)
+            Text("· " + Portfolio.ageText(since: wait.since, now: now)).font(.system(size: size * 0.85))
+                .foregroundStyle(late ? Color.orange : Color.secondary)
+            if let ref = wait.ref { PortfolioRefLink(ref: ref, size: size) }
+        }
+    }
+
+    static func color(_ party: WaitParty) -> Color {
+        switch party {
+        case .owner: .orange
+        case .apple: .blue
+        case .supplier: .purple
+        case .agent: .teal
+        }
+    }
+}
+
+/// A decision or inbox message id that opens it (Your Decisions, the Owner Inbox).
+struct PortfolioRefLink: View {
+    @Environment(AppModel.self) private var model
+    let ref: String
+    let size: Double
+
+    var body: some View {
+        Button {
+            Self.open(ref, model: model)
+        } label: {
+            Label(ref.hasPrefix("d_") ? String(localized: "Decision") : String(localized: "Message"),
+                  systemImage: ref.hasPrefix("d_") ? "signpost.right.and.left" : "tray")
+                .font(.system(size: size * 0.8, weight: .medium))
+        }
+        .buttonStyle(.link)
+        .help(ref)
+    }
+
+    @MainActor static func open(_ ref: String, model: AppModel) {
+        if ref.hasPrefix("d_") { model.showDecisions(ref) } else { model.showOwnerInbox(scrollTo: ref) }
+    }
+}
+
+/// One thing waiting on the owner: what, which app, how long; a click opens it.
+struct OwnerWaitRow: View {
+    @Environment(AppModel.self) private var model
+    let item: OwnerWaitItem
+    let size: Double
+    let now: Date
+    let overdueDays: Int
+    let hasCard: Bool
+
+    var body: some View {
+        let days = Portfolio.ageDays(since: item.since, now: now)
+        let late = days >= overdueDays
+        HStack(alignment: .top, spacing: size * 0.8) {
+            Image(systemName: Self.symbol(item.kind))
+                .font(.system(size: size * 1.05))
+                .foregroundStyle(late ? Color.orange : Color.secondary)
+                .frame(width: size * 1.6)
+            VStack(alignment: .leading, spacing: size * 0.3) {
+                Text(item.title).font(.system(size: size * 1.05, weight: .medium)).lineLimit(3)
+                HStack(spacing: 6) {
+                    if !item.project.isEmpty {
+                        if hasCard, let id = item.projectID {
+                            Button(item.project) {
+                                model.portfolioUI.selected = id
+                            }
+                            .buttonStyle(.link)
+                        } else {
+                            Text(item.project)
+                        }
+                        Text("·").foregroundStyle(.tertiary)
+                    }
+                    Text(Self.kindTitle(item.kind)).foregroundStyle(.secondary)
+                    Text("·").foregroundStyle(.tertiary)
+                    Text(Portfolio.waitingText(since: item.since, now: now))
+                        .foregroundStyle(late ? Color.orange : Color.secondary)
+                        .fontWeight(late ? .semibold : .regular)
+                }
+                .font(.system(size: size * 0.85))
+            }
+            Spacer(minLength: 8)
+            if let ref = item.ref {
+                Button(ref.hasPrefix("d_") ? String(localized: "Respond") : String(localized: "Open")) {
+                    PortfolioRefLink.open(ref, model: model)
+                }
+                .controlSize(.large)
+            } else {
+                Button("Done") { model.setPortfolioWaitDone(item.id, true) }
+                    .controlSize(.large)
+                    .help("This no longer waits on you")
+            }
+        }
+        .padding(.vertical, size * 0.75)
+    }
+
+    static func symbol(_ kind: OwnerWaitItem.Kind) -> String {
+        switch kind {
+        case .decision: "signpost.right.and.left"
+        case .message: "tray.full"
+        case .wait: "hourglass"
+        }
+    }
+
+    static func kindTitle(_ kind: OwnerWaitItem.Kind) -> String {
+        switch kind {
+        case .decision: String(localized: "Decision")
+        case .message: String(localized: "Inbox")
+        case .wait: String(localized: "Waiting")
+        }
+    }
+}
+
+// MARK: Detail
+
+/// One card in full: the facts, every open wait (with Done), the ones closed lately, and the
+/// notes the owner can edit.
+struct PortfolioDetail: View {
+    @Environment(AppModel.self) private var model
+    let app: PortfolioApp
+    let size: Double
+    let now: Date
+    @State private var draft = ""
+    @State private var editing = false
+
+    var body: some View {
+        let status = model.deck.project(app.projectID)?.status
+        VStack(alignment: .leading, spacing: size * 1.1) {
+            HStack(alignment: .center, spacing: size * 0.9) {
+                PortfolioMonogram(name: app.project, size: size * 1.3)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(app.project).font(.system(size: size * 1.5, weight: .bold))
+                        if let stage = app.stage { PortfolioStageChip(stage: stage, size: size) }
+                    }
+                    if let description = app.description {
+                        Text(description).font(.system(size: size * 1.05)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let status {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(status.text).font(.system(size: size, weight: .semibold)).foregroundStyle(ProjectStatusBadge.color(status.tone))
+                    if let summary = status.summary { Text(summary).font(.system(size: size * 0.9)).foregroundStyle(.secondary) }
+                }
+            }
+            facts
+            section(String(localized: "Waiting on")) {
+                let open = app.openWaits
+                if open.isEmpty {
+                    Text("Nothing waiting.").font(.system(size: size * 0.95)).foregroundStyle(.secondary)
+                }
+                ForEach(open) { wait in
+                    HStack(alignment: .firstTextBaseline) {
+                        PortfolioWaitLine(wait: wait, size: size, now: now, overdueDays: model.portfolio.reminders.days)
+                        Spacer(minLength: 8)
+                        Button("Done") { model.setPortfolioWaitDone(wait.id, true) }
+                    }
+                }
+                let closed = app.waits.filter(\.done).suffix(5)
+                if !closed.isEmpty {
+                    Text("Closed lately").font(.system(size: size * 0.8, weight: .semibold)).foregroundStyle(.tertiary).padding(.top, 6)
+                    ForEach(Array(closed.reversed())) { wait in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "checkmark").foregroundStyle(.green)
+                            Text(wait.on.title).fontWeight(.semibold)
+                            Text(wait.text).strikethrough().lineLimit(1)
+                            if let by = wait.doneBy { Text("· \(by)").foregroundStyle(.tertiary) }
+                            Spacer(minLength: 8)
+                            Button("Reopen") { model.setPortfolioWaitDone(wait.id, false) }.buttonStyle(.link)
+                        }
+                        .font(.system(size: size * 0.85))
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            section(String(localized: "Notes")) {
+                if editing {
+                    TextEditor(text: $draft)
+                        .font(.system(size: size))
+                        .frame(minHeight: size * 8)
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                    HStack {
+                        Button("Cancel") { editing = false }
+                        Button("Save") {
+                            model.setPortfolioNotes(app.projectID, text: draft)
+                            editing = false
+                        }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines) == app.notes)
+                    }
+                } else {
+                    if app.notes.isEmpty {
+                        Text("No notes.").font(.system(size: size * 0.95)).foregroundStyle(.secondary)
+                    } else {
+                        Text(app.notes).font(.system(size: size)).textSelection(.enabled)
+                    }
+                    Button(app.notes.isEmpty ? String(localized: "Add Notes") : String(localized: "Edit Notes")) {
+                        draft = app.notes
+                        editing = true
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: size * 0.9))
+                }
+            }
+            if let at = app.updatedAt {
+                Text("Updated \(at.formatted(date: .abbreviated, time: .shortened))\(app.updatedBy.map { " · \($0)" } ?? "")")
+                    .font(.system(size: size * 0.8))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .onChange(of: app.projectID) { editing = false }
+    }
+
+    @ViewBuilder
+    private var facts: some View {
+        let rows: [(String, String)] = [
+            (String(localized: "Store"), app.store),
+            (String(localized: "Version"), app.version),
+            (String(localized: "Numbers"), Portfolio.metricsText(app)),
+        ].compactMap { label, value in value.map { (label, $0) } }
+        if !rows.isEmpty {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                ForEach(rows, id: \.0) { label, value in
+                    GridRow {
+                        Text(label).foregroundStyle(.secondary)
+                        Text(value).textSelection(.enabled)
+                    }
+                }
+            }
+            .font(.system(size: size))
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: size * 0.5) {
+            Text(title).font(.system(size: size * 0.8, weight: .semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+            content()
+        }
+    }
+}
+
+struct PortfolioEmpty: View {
+    let size: Double
+    let symbol: String
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol).font(.system(size: size * 2.4)).foregroundStyle(.tertiary)
+            Text(title).font(.system(size: size * 1.2, weight: .semibold))
+            Text(text).font(.system(size: size * 0.95)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 60)
+    }
+}
+
+// MARK: Sidebar
+
+/// Above the sidebar's waiting tray, beside Your Decisions and the Owner Inbox: the Portfolio
+/// with the number of items waiting on the owner past the reminder threshold.
+struct PortfolioTray: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let overdue = model.portfolioOverdueCount
+        VStack(spacing: 0) {
+            Divider()
+            Button { model.showPortfolio(waitingOnYou: overdue > 0) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.grid.2x2").foregroundStyle(overdue > 0 ? Color.orange : Color.secondary)
+                    Text("Portfolio").sidebarFont(.callout, weight: .semibold)
+                    Spacer()
+                    if overdue > 0 {
+                        Text("\(overdue)").sidebarFont(.caption, weight: .bold).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7).padding(.vertical, 1)
+                            .background(Color.orange, in: Capsule())
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .sidebarRowPadding(7)
+            .help(overdue > 0 ? String(localized: "\(overdue) items have waited on you \(model.portfolio.reminders.days) days or more (⌘⇧P)")
+                              : String(localized: "Your apps and what waits on you (⌘⇧P)"))
+        }
+        .background(.bar)
+    }
+}
+
+// MARK: Settings
+
+/// Settings › Notifications: the Portfolio's daily reminder.
+struct PortfolioReminderSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let reminders = model.portfolio.reminders
+        Toggle("Daily reminder of what waits on you", isOn: Binding(get: { reminders.enabled }, set: { on in model.setPortfolioReminders { $0.enabled = on } }))
+        Stepper(value: Binding(get: { reminders.days }, set: { days in model.setPortfolioReminders { $0.days = days } }),
+                in: PortfolioReminderSettings.dayRange) {
+            Text("Remind after \(reminders.days) days")
+        }
+        DatePicker("Time", selection: Binding(get: {
+            Calendar.current.date(bySettingHour: reminders.hour, minute: reminders.minute, second: 0, of: Date()) ?? Date()
+        }, set: { date in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+            model.setPortfolioReminders { $0.hour = parts.hour ?? 10; $0.minute = parts.minute ?? 0 }
+        }), displayedComponents: .hourAndMinute)
+        .disabled(!reminders.enabled)
+        Text("Items in Portfolio › Waiting on you (decisions, inbox posts that need you, waits on you) older than this come back once a day as one notification, on this Mac and on paired phones. The Portfolio row shows how many.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+}
