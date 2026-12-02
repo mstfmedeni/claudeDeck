@@ -216,6 +216,19 @@ public enum SessionCLI {
         case inboxDone(String)
         /// `GET`/`POST /v1/cli/inbox/mirror` (`on=1|0`): the caller's own mirror switch.
         case inboxMirror
+        /// `GET /v1/cli/apps`: every app card (`claudedeck app list`).
+        case appList
+        /// `GET /v1/cli/apps/{ref}` / `POST` (`app get` / `app set`).
+        case appGet(String)
+        case appSet(String)
+        /// `POST /v1/cli/apps/{ref}/note`.
+        case appNote(String)
+        /// `POST /v1/cli/apps/{ref}/waits`.
+        case appWaitAdd(String)
+        /// `GET /v1/cli/waits` (`app wait list`).
+        case appWaitList
+        /// `POST /v1/cli/waits/{id}/done`.
+        case appWaitDone(String)
 
         public var scope: Scope {
             switch self {
@@ -246,6 +259,8 @@ public enum SessionCLI {
             case .setProjectStatus: .projectStatus
             case .renameProject: .projectRename
             case .inboxPost, .inboxList, .inboxGet, .inboxDone, .inboxMirror: .decide
+            case .appList, .appGet, .appWaitList: .list
+            case .appSet, .appNote, .appWaitAdd, .appWaitDone: .decide
             }
         }
     }
@@ -268,6 +283,7 @@ public enum SessionCLI {
         func expect(_ wanted: String, _ route: Route) -> Match { method == wanted ? .route(route) : .methodNotAllowed }
         if let status = projectStatusMatch(method: method, rest: rest) { return status }
         if let inbox = inboxMatch(method: method, rest: rest) { return inbox }
+        if let portfolio = portfolioMatch(method: method, rest: rest) { return portfolio }
         switch rest.count {
         case 1 where rest[0] == "sessions": return expect("GET", .list)
         case 1 where rest[0] == "terminals": return expect("POST", .open)

@@ -37,6 +37,9 @@ public enum WorkspaceTab: Hashable, Codable, Sendable {
     /// "Mac Yükü": the Mac's load in detail (per-session CPU and memory, simulators, builds,
     /// idle agents, charts). Not restored at launch: older versions can't decode it.
     case macLoad
+    /// "Portföy": one card per app project and what waits on the owner. Not restored at launch:
+    /// older versions can't decode it.
+    case portfolio
 
     public var fileURL: URL? {
         if case .file(let url) = self { url } else { nil }
@@ -139,7 +142,7 @@ public struct WorkspaceTabList: Equatable, Codable, Sendable {
         copy.tabs = tabs.filter {
             switch $0 {
             case .sessions, .file, .automations, .inbox, .search, .skills, .dashboard: true
-            case .diff, .repository, .remoteTerminal, .simulators, .decisions, .agenda, .agentsOverview, .approvals, .macLoad: false
+            case .diff, .repository, .remoteTerminal, .simulators, .decisions, .agenda, .agentsOverview, .approvals, .macLoad, .portfolio: false
             }
         }
         if !copy.tabs.contains(selected) { copy.selected = .sessions }

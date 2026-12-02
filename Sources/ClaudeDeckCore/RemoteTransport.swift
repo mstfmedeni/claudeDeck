@@ -408,6 +408,10 @@ public final class RemoteServer: @unchecked Sendable {
     public var onInboxDone: ((_ id: String, _ done: Bool) -> Void)?
     public var onInboxSeen: ((_ until: Date) -> Void)?
     public var onInboxMirror: ((_ sessionID: UUID, _ on: Bool) -> Void)?
+    /// `portfolioNote` (text cut to `Portfolio.maxNotes`).
+    public var onPortfolioNote: ((_ projectID: UUID, _ text: String) -> Void)?
+    /// `portfolioWaitDone` (ids checked).
+    public var onPortfolioWaitDone: ((_ id: String, _ done: Bool) -> Void)?
     /// The set of sessions any remote watches changed (the host taps only those).
     public var onWatchedChanged: ((Set<UUID>) -> Void)?
 
@@ -744,6 +748,10 @@ public final class RemoteServer: @unchecked Sendable {
                 onInboxSeen?(until)
             case .inboxMirror(let sessionID, let on):
                 onInboxMirror?(sessionID, on)
+            case .portfolioNote(let projectID, let text):
+                onPortfolioNote?(projectID, String(text.prefix(Portfolio.maxNotes)))
+            case .portfolioWaitDone(let waitID, let done) where Portfolio.isValidWaitID(waitID):
+                onPortfolioWaitDone?(waitID, done)
             case .browseFolder(let path):
                 let channel = peer.channel
                 onBrowseFolder?(path) { [queue] answer in queue.async { channel.send(answer) } }

@@ -274,6 +274,11 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     case inboxSeen(until: Date)
     /// Remote → host: "Mirror Replies to Owner Inbox" for a session (hosts with `Feature.inbox`).
     case inboxMirror(sessionID: UUID, on: Bool)
+    /// Remote → host: the owner's notes for an app card (replaced; cut to `Portfolio.maxNotes`;
+    /// hosts with `Feature.portfolio`). The next snapshot shows them.
+    case portfolioNote(projectID: UUID, text: String)
+    /// Remote → host: the owner closes a wait (or opens it again; hosts with `Feature.portfolio`).
+    case portfolioWaitDone(id: String, done: Bool)
     /// Phone → host: send push notifications to this device (APNs.swift).
     case registerPush(token: Data, topic: String, environment: String, deviceName: String)
     case ping
@@ -422,6 +427,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
     /// The Owner Inbox: the newest messages, the read mark, unread and badge counts (hosts with
     /// `Feature.inbox`). Decisions come in `decisions` / `decisionHistory` as before.
     public var inbox: RemoteInbox?
+    /// The Portfolio: app cards, "Waiting on you" and the overdue count (hosts with
+    /// `Feature.portfolio`).
+    public var portfolio: RemotePortfolio?
 
     public enum Feature {
         /// `sendPromptWithFiles` (phone) and `pasteFiles` (another Mac).
@@ -508,7 +516,10 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         /// `inbox` in the snapshot; `inboxPageRequest`, `inboxGet`, `inboxReply`, `inboxCompose`,
         /// `inboxDone`, `inboxSeen`, `inboxMirror`; inbox pushes carry `inbox` (the message id).
         public static let inbox = "inbox"
-        public static let all: Set<String> = [projectStatus, inbox, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// `portfolio` in the snapshot; `portfolioNote`, `portfolioWaitDone`; the daily digest's
+        /// push carries `portfolio`.
+        public static let portfolio = "portfolio"
+        public static let all: Set<String> = [projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,
