@@ -259,6 +259,12 @@ public enum OwnerInbox {
         "[Owner reply to \(id) \"\(quotedTitle(title))\"]\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// What the posting session gets when the owner marks its needs-action message done.
+    public static func doneText(id: String, title: String) -> String {
+        "[Owner marked \(id) \"\(quotedTitle(title))\" done]\n"
+            + "The owner handled it. Continue whatever waited on it (close the matching portfolio wait if any); no reply is needed."
+    }
+
     /// What the target session gets for the owner's new message.
     public static func ownerMessageText(id: String, text: String) -> String {
         "[Owner message \(id)]\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)

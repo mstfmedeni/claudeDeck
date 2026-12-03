@@ -1134,6 +1134,16 @@ command doesn't check.
   the text on the next lines. Each reply's `delivery` is in `inbox get`: `queued`, `delivered`
   (typed in), `resumed`, `resume_queued`, `terminal` or `no_session`. A message whose session was
   removed can't be replied to.
+- **Marked done by the owner:** when the owner marks a `--needs-action` post (or an ask) done
+  on the Mac or the phone, the posting session gets, the same way:
+
+  ```
+  [Owner marked m_0123456789 "Title" done]
+  The owner handled it. Continue whatever waited on it ...
+  ```
+
+  Treat it as "done": go on with the work that waited, close the matching portfolio wait. A
+  session's own `inbox done` sends nothing.
 - **Answers:** when a session's turn that started with such a reply (or message) ends, its last
   text in that turn is read from the transcript and added to the message's thread (`from:
   session`). Answer the owner's reply directly; that text is what he sees.

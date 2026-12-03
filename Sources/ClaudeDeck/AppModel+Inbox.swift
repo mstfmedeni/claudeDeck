@@ -194,9 +194,20 @@ extension AppModel {
     /// Marks it done (or open again). Logged.
     @discardableResult
     func setInboxDone(_ id: String, _ done: Bool, by who: String = "ClaudeDeck") -> InboxMessage? {
+        let wasDone = inbox.message(id)?.done ?? false
         guard let message = inbox.setDone(id, done) else { return nil }
         inboxChanged(added: nil)
         logAgent(who, inbound: who != "ClaudeDeck", "inbox \(message.id) \(done ? "done" : "open again")")
+        // The owner (Mac or phone, not a session's own `inbox done`) closed something a session
+        // asked him to do: that session hears it, as it would a reply.
+        if done, !wasDone, who == "ClaudeDeck" || who == "phone", message.needsAction,
+           [.post, .ask].contains(message.kind), let sessionID = message.sessionID,
+           deck.session(sessionID)?.kind == .claude {
+            let delivery = deliverOwnerText(sessionID, text: OwnerInbox.doneText(id: message.id, title: message.title),
+                                            what: "inbox \(message.id) done")
+            logAgent(message.session.isEmpty ? message.project : message.session, inbound: false,
+                     "inbox \(message.id) done told the session · " + Self.decisionDeliveryLog(delivery))
+        }
         return message
     }
 
