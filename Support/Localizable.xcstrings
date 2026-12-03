@@ -27391,6 +27391,36 @@
           }
         }
       }
+    },
+    "Go to Session": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturuma Git"
+          }
+        }
+      }
+    },
+    "Show the session that added this": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunu ekleyen oturumu göster"
+          }
+        }
+      }
+    },
+    "Added without a decision or message to open. Ask the session that added it, or mark it done.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açılacak bir karar ya da mesaj olmadan eklenmiş. Ekleyen oturuma sor ya da Bitti de."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

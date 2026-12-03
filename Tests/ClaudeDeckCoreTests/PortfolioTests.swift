@@ -286,8 +286,10 @@ import Testing
         #expect(refused(["on": "boss", "text": "x"]) == "bad_party")
         #expect(refused(["on": "owner", "text": "  "]) == "bad_request")
         #expect(refused(["on": "owner", "text": "x", "ref": "w_1"]) == "bad_ref")
-        #expect(refused(["on": "owner", "text": "x", "since": "2026-13-01"]) == "bad_since")
-        #expect(refused(["on": "owner", "text": "x", "since": "2027-01-01"]) == "bad_since")
+        #expect(refused(["on": "owner", "text": "x"]) == "ref_required")
+        #expect(refused(["on": "agent", "text": "x"]) == nil)
+        #expect(refused(["on": "owner", "text": "x", "ref": "m_1", "since": "2026-13-01"]) == "bad_since")
+        #expect(refused(["on": "owner", "text": "x", "ref": "m_1", "since": "2027-01-01"]) == "bad_since")
         #expect(refused(["on": "owner", "text": String(repeating: "x", count: Portfolio.maxWaitText + 1)]) == "too_long")
     }
 

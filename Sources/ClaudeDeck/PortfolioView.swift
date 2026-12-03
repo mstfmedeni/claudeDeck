@@ -449,6 +449,12 @@ struct OwnerWaitRow: View {
                     }
                     .controlSize(.large)
                 }
+                if item.ref == nil, let session = creator {
+                    // An older wait with nothing to open: the session that added it can say more.
+                    Button("Go to Session") { model.revealInSidebar(session) }
+                        .controlSize(.large)
+                        .help("Show the session that added this")
+                }
                 if let wait = waitID {
                     Button("Done") { model.setPortfolioWaitDone(wait, true) }
                         .controlSize(.large)
@@ -461,6 +467,12 @@ struct OwnerWaitRow: View {
 
     /// The wait behind the item: its own id, or the one folded into a decision or message.
     private var waitID: String? { item.kind == .wait ? item.id : item.waitID }
+
+    /// The session that added the wait, while it still exists (by its name then).
+    private var creator: UUID? {
+        guard let name = wait?.createdBy else { return nil }
+        return model.deck.sessions.first { $0.name == name }?.id
+    }
 
     private var wait: PortfolioWait? {
         guard let id = waitID else { return nil }
@@ -490,6 +502,9 @@ struct OwnerWaitRow: View {
                 }
             } else if let ref = item.ref {
                 Text("The linked item (\(ref)) is no longer in the inbox.").font(.system(size: size * 0.88)).foregroundStyle(.secondary)
+            } else {
+                Text("Added without a decision or message to open. Ask the session that added it, or mark it done.")
+                    .font(.system(size: size * 0.88)).foregroundStyle(.secondary)
             }
             if let wait {
                 let by = wait.createdBy.map { " · \($0)" } ?? ""

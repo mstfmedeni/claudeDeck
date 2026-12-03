@@ -1504,7 +1504,10 @@ claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
   and the phone.
 - **Waits:** `--on owner` (Sen), `apple`, `supplier` (tedarikçi) or `agent` (ajan); `--text` one
   line, at most 500 characters; `--since` a past day (`YYYY-MM-DD`, the Mac's time zone; default
-  now; `400 bad_since`); `400 bad_party`, `400 bad_ref`. `app wait done` closes one
+  now; `400 bad_since`); `400 bad_party`, `400 bad_ref`. `--on owner` needs `--ref`
+  (`400 ref_required`): the owner opens the decision or message from "Seni bekleyenler", so
+  post it first (`claudedeck decide` for an approval, `inbox post --needs-action` otherwise).
+  `app wait done` closes one
   (`404 unknown_wait`); `app wait list` shows the open ones, oldest first, with their age in days.
 - **Refs close waits:** a wait with `--ref d_…` closes itself when that decision is answered or
   cancelled, one with `--ref m_…` when that inbox message is marked done (`done_by`:

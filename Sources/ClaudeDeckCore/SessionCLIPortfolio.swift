@@ -79,7 +79,7 @@ extension SessionCLI {
     }
 
     /// `app wait add`'s form. Refusals: `bad_party`, `bad_request` (no text), `too_long`,
-    /// `bad_ref`, `bad_since`.
+    /// `bad_ref`, `ref_required` (a wait on the owner without a decision or message to open), `bad_since`.
     public static func portfolioWait(_ form: [String: String], by who: String?, now: Date = Date(),
                                      calendar: Calendar = .current) -> Result<PortfolioWait, InboxRefusal> {
         guard let party = WaitParty(rawValue: (form["on"] ?? "").trimmingCharacters(in: .whitespaces).lowercased()) else {
@@ -89,6 +89,8 @@ extension SessionCLI {
         guard text.count <= Portfolio.maxWaitText else { return .failure(.init("too_long")) }
         let ref = (form["ref"] ?? "").trimmingCharacters(in: .whitespaces)
         if !ref.isEmpty, !Portfolio.isValidRef(ref) { return .failure(.init("bad_ref")) }
+        // The owner opens what waits on him from the Portfolio: it needs something to open.
+        if party == .owner, ref.isEmpty { return .failure(.init("ref_required")) }
         var since = now
         let sinceText = (form["since"] ?? "").trimmingCharacters(in: .whitespaces)
         if !sinceText.isEmpty {
@@ -106,6 +108,7 @@ extension SessionCLI {
         case "bad_party": "--on is owner, apple, supplier or agent"
         case "bad_since": "--since takes a past day as YYYY-MM-DD"
         case "bad_ref": "--ref takes a decision d_... or a message m_... id"
+        case "ref_required": "--on owner needs --ref: first ask with claudedeck decide (an approval) or claudedeck inbox post --needs-action (anything else), then pass its d_... or m_... id"
         case "bad_request": "--text is empty"
         case "nothing_to_set": "give at least one of --description, --stage, --store, --version, --downloads, --revenue, --metrics-period"
         case "too_long": "too long (description 300, store 80, version, revenue and period 40, wait text 500 characters)"
@@ -183,8 +186,8 @@ extension SessionCLI {
       claudedeck app wait add PROJECT --on owner|apple|supplier|agent --text TEXT [--ref d_x|m_x]
                      [--since YYYY-MM-DD] [--json]
           Something the app waits on; prints its id (w_...). --on owner counts in the owner's
-          "Seni bekleyenler" and his daily reminder. --ref: the decision or inbox message it is
-          about; the wait closes itself when that decision is answered (or cancelled) or that
+          "Seni bekleyenler" and his daily reminder, and needs --ref (what he opens there; post
+          it first). --ref: the decision or inbox message it is about; the wait closes itself when that decision is answered (or cancelled) or that
           message is marked done.
       claudedeck app wait done ID [--json]
       claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
