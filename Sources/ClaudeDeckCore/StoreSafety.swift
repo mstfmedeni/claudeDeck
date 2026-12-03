@@ -47,3 +47,10 @@ public enum StoreSafety {
         return url.deletingLastPathComponent().appending(path: "\(base).\(reason)-\(formatter.string(from: now)).json")
     }
 }
+
+/// An array element decoded on its own: one that can't be read is nil, not an error for the
+/// whole array.
+struct Lossy<T: Decodable>: Decodable {
+    var value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}

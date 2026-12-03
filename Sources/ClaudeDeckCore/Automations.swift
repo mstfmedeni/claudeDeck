@@ -263,12 +263,6 @@ public struct AutomationRun: Codable, Identifiable, Sendable, Equatable {
     }
 }
 
-/// Decodes an element or nil instead of failing the whole array.
-struct Lossy<T: Decodable>: Decodable {
-    var value: T?
-    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
-}
-
 // MARK: - Due evaluation
 
 /// What the scheduler should do with an automation at `now`.
