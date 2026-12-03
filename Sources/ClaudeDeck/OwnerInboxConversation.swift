@@ -320,7 +320,7 @@ struct InboxRowView: View {
                 else { sessionRow(message, reply: reply) }
             }
         }
-        .padding(.top, header ? size * 1.25 : size * 0.45)
+        .padding(.top, header ? size * 1.25 : size * 0.7)
         .background {
             // A notification's or an open item's entry, highlighted for a moment.
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -370,10 +370,19 @@ struct InboxRowView: View {
 
     // MARK: A session's message or answer
 
+    /// The session's name as shown after the project tag: empty when it only repeats the
+    /// project ("P" or "P · P"), without the "P · " prefix otherwise.
+    static func sessionLabel(_ session: String, project: String) -> String {
+        guard !project.isEmpty else { return session }
+        var name = session
+        if name.hasPrefix(project + " · ") { name.removeFirst(project.count + 3) }
+        return name == project ? "" : name
+    }
+
     private func sessionRow(_ message: InboxMessage, reply: InboxReply?) -> some View {
         let open = reply == nil && message.isOpen
         return VStack(alignment: .leading, spacing: size * 0.3) {
-            if header { senderLine(message, at: reply?.at ?? message.createdAt).padding(.leading, 12) }
+            if header { senderLine(message, at: reply?.at ?? message.createdAt).padding(.leading, 4) }
             VStack(alignment: .leading, spacing: size * 0.4) {
                 if let reply {
                     let answered = reply.answers.flatMap { id in message.replies.first { $0.id == id }?.text } ?? (message.isFromOwner ? message.body : message.title)
@@ -384,10 +393,17 @@ struct InboxRowView: View {
                     footer(message)
                 }
             }
-            // Needs action: a thin accent rule beside the text, nothing heavier.
-            .padding(.leading, 12)
+            // Each message sits on a quiet surface so consecutive ones don't run together;
+            // needs action adds a thin accent rule on its leading edge.
+            .padding(.horizontal, size * 1.0)
+            .padding(.vertical, size * 0.75)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(alignment: .leading) {
-                Capsule().fill(open ? Color.orange : Color.clear).frame(width: 3)
+                if open {
+                    UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, style: .continuous)
+                        .fill(Color.orange).frame(width: 3)
+                }
             }
         }
         .frame(maxWidth: column, alignment: .leading)
@@ -418,7 +434,7 @@ struct InboxRowView: View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             if !message.project.isEmpty { InboxProjectTag(project: message.project, size: size) }
             // The session's name after the project's (alone when the post has no project).
-            let name = message.session.isEmpty || message.session == message.project ? (message.project.isEmpty ? message.session : "") : message.session
+            let name = InboxRowView.sessionLabel(message.session, project: message.project)
             if !name.isEmpty {
                 if let id = message.sessionID, model.deck.session(id) != nil {
                     Button { model.revealInSidebar(id) } label: {
@@ -572,7 +588,8 @@ struct InboxRowView: View {
                 HStack(spacing: 6) {
                     Text("You →")
                     if !message.project.isEmpty { InboxProjectTag(project: message.project, size: size) }
-                    if !message.session.isEmpty, message.session != message.project { Text(verbatim: message.session) }
+                    let session = InboxRowView.sessionLabel(message.session, project: message.project)
+                    if !session.isEmpty { Text(verbatim: session) }
                     Text(date, format: .dateTime.hour().minute()).foregroundStyle(.tertiary)
                 }
                 .font(.system(size: size * 0.8))
@@ -670,11 +687,11 @@ struct InboxMarkdownView: View {
                 .font(.system(size: size * (level == 1 ? 1.3 : level == 2 ? 1.16 : 1.04), weight: level == 1 ? .bold : .semibold))
                 .padding(.top, size * 0.3)
         case .paragraph(let text):
-            Text(Self.inline(text)).font(.system(size: size)).lineSpacing(size * 0.25)
+            Text(Self.inline(text)).font(.system(size: size)).lineSpacing(size * 0.3)
         case .bullet(let depth, let marker, let text):
             HStack(alignment: .firstTextBaseline, spacing: size * 0.45) {
                 Text(verbatim: marker).foregroundStyle(.secondary).frame(minWidth: size * 0.7, alignment: .trailing)
-                Text(Self.inline(text)).lineSpacing(size * 0.25)
+                Text(Self.inline(text)).lineSpacing(size * 0.3)
             }
             .font(.system(size: size))
             .padding(.leading, CGFloat(depth) * size * 1.2)
@@ -690,14 +707,22 @@ struct InboxMarkdownView: View {
         case .rule:
             Divider()
         case .table(let header, let rows):
-            Grid(alignment: .leading, horizontalSpacing: size, verticalSpacing: size * 0.35) {
-                GridRow { ForEach(header.indices, id: \.self) { Text(Self.inline(header[$0])).fontWeight(.semibold) } }
-                Divider()
+            // Rows separated by hairlines so wrapped cells stay with their row.
+            Grid(alignment: .leading, horizontalSpacing: size * 1.1, verticalSpacing: size * 0.45) {
+                GridRow {
+                    ForEach(header.indices, id: \.self) {
+                        Text(Self.inline(header[$0])).fontWeight(.semibold).foregroundStyle(.secondary)
+                    }
+                }
                 ForEach(rows.indices, id: \.self) { row in
-                    GridRow { ForEach(rows[row].indices, id: \.self) { Text(Self.inline(rows[row][$0])) } }
+                    Divider().opacity(0.6)
+                    GridRow(alignment: .firstTextBaseline) {
+                        ForEach(rows[row].indices, id: \.self) { Text(Self.inline(rows[row][$0])).lineSpacing(size * 0.2) }
+                    }
                 }
             }
             .font(.system(size: size * 0.93))
+            .padding(.vertical, size * 0.2)
         }
     }
 

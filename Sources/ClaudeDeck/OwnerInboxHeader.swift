@@ -126,6 +126,7 @@ struct InboxHeader: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .controlSize(.regular)
         .fixedSize()
         .help(model.inboxCurrentProject.map { String(localized: "This Project") + " · " + $0 }
               ?? String(localized: "Select a session: its project's messages show."))
