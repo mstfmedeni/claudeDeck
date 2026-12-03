@@ -27441,6 +27441,26 @@
           }
         }
       }
+    },
+    "Move Inbox to the Left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen Kutusunu Sola Taşı"
+          }
+        }
+      }
+    },
+    "Move Inbox to the Right": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen Kutusunu Sağa Taşı"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

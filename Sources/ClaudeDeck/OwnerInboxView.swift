@@ -48,6 +48,7 @@ final class OwnerInboxUIState {
     static let splitKey = "inbox.splitFraction"
     static let targetKey = "inbox.lastTarget"
     static let followKey = "inbox.followCurrentProject"
+    static let sideKey = "inbox.onRight"
 
     var mainMode: MainMode {
         didSet { UserDefaults.windowState.set(mainMode.rawValue, forKey: Self.modeKey) }
@@ -55,6 +56,10 @@ final class OwnerInboxUIState {
     /// The inbox's share of the width in Both mode.
     var splitFraction: Double {
         didSet { UserDefaults.windowState.set(splitFraction, forKey: Self.splitKey) }
+    }
+    /// Both mode: the inbox on the right of the sessions instead of the left (⇄ in the toolbar).
+    var onRight: Bool {
+        didSet { UserDefaults.windowState.set(onRight, forKey: Self.sideKey) }
     }
     var draft = ""
     /// The message the composer replies to (nil: a new message to `target`).
@@ -104,6 +109,7 @@ final class OwnerInboxUIState {
         splitFraction = fraction > 0.15 && fraction < 0.85 ? fraction : 0.42
         lastTarget = defaults.string(forKey: Self.targetKey).flatMap(UUID.init(uuidString:))
         followCurrentProject = defaults.bool(forKey: Self.followKey)
+        onRight = defaults.bool(forKey: Self.sideKey)
     }
 
     /// ⌘⇧I: the inbox, or back to the sessions.
@@ -272,24 +278,21 @@ struct MainModeContainer: View {
 
     var body: some View {
         let mode = model.inboxUI.mainMode
+        let onRight = mode == .both && model.inboxUI.onRight
         GeometryReader { geo in
             let inboxWidth = mode == .both ? max(minWidth, min(geo.size.width - minWidth, geo.size.width * model.inboxUI.splitFraction)) : geo.size.width
-            ZStack(alignment: .topLeading) {
+            ZStack(alignment: onRight ? .topTrailing : .topLeading) {
                 WorkspaceView()
-                    .padding(.leading, mode == .both ? inboxWidth + divider : 0)
+                    .padding(onRight ? .trailing : .leading, mode == .both ? inboxWidth + divider : 0)
                     .opacity(mode == .inbox ? 0 : 1)
                     .allowsHitTesting(mode != .inbox)
                     .accessibilityHidden(mode == .inbox)
                     .disabled(mode == .inbox)
                 // Always there (hidden in Sessions mode), so its scroll position stays.
                 HStack(spacing: 0) {
+                    if onRight { inboxDivider(inboxWidth: inboxWidth, total: geo.size.width, onRight: true) }
                     OwnerInboxView(visible: mode != .sessions).frame(width: inboxWidth)
-                    if mode == .both {
-                        PaneDivider(width: divider) { delta in
-                            let width = inboxWidth + delta
-                            model.inboxUI.splitFraction = Double(min(max(minWidth, width), geo.size.width - minWidth) / max(geo.size.width, 1))
-                        }
-                    }
+                    if mode == .both, !onRight { inboxDivider(inboxWidth: inboxWidth, total: geo.size.width, onRight: false) }
                 }
                 .opacity(mode == .sessions ? 0 : 1)
                 .allowsHitTesting(mode != .sessions)
@@ -311,6 +314,17 @@ struct MainModeContainer: View {
         }
     }
 
+    /// Dragging it toward the inbox shrinks the inbox, on either side.
+    private func inboxDivider(inboxWidth: CGFloat, total: CGFloat, onRight: Bool) -> some View {
+        PaneDivider(width: divider) { delta in
+            let width = inboxWidth + (onRight ? -delta : delta)
+            model.inboxUI.splitFraction = Double(min(max(minWidth, width), total - minWidth) / max(total, 1))
+        }
+        .contextMenu {
+            Button(onRight ? "Move Inbox to the Left" : "Move Inbox to the Right") { model.inboxUI.onRight.toggle() }
+        }
+    }
+
     private func surfaceSessions() {
         // Not while the deck is still being restored at launch (it selects a session itself).
         guard Date().timeIntervalSince(appearedAt) > 3 else { return }
@@ -324,13 +338,19 @@ struct MainModePicker: View {
 
     var body: some View {
         let count = model.inboxBadgeCount
-        Picker("View", selection: Binding(get: { model.inboxUI.mainMode }, set: { model.inboxUI.mainMode = $0 })) {
-            ForEach(MainMode.allCases) { mode in
-                Text(verbatim: mode == .inbox && count > 0 ? "\(mode.title) (\(count))" : mode.title).tag(mode)
+        HStack(spacing: 6) {
+            Picker("View", selection: Binding(get: { model.inboxUI.mainMode }, set: { model.inboxUI.mainMode = $0 })) {
+                ForEach(MainMode.allCases) { mode in
+                    Text(verbatim: mode == .inbox && count > 0 ? "\(mode.title) (\(count))" : mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .help("Sessions, the Owner Inbox, or both side by side (⌘⇧I switches)")
+            if model.inboxUI.mainMode == .both {
+                Button { model.inboxUI.onRight.toggle() } label: { Image(systemName: "arrow.left.arrow.right") }
+                    .help(model.inboxUI.onRight ? "Move Inbox to the Left" : "Move Inbox to the Right")
             }
         }
-        .pickerStyle(.segmented)
-        .help("Sessions, the Owner Inbox, or both side by side (⌘⇧I switches)")
     }
 }
 

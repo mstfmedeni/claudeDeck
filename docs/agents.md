@@ -1183,7 +1183,8 @@ command doesn't check.
   front, and Settings › Terminals & Editor › Owner Inbox) and **message width** (Narrow, Medium,
   Full: the default, the pane's width). The main
   window's toolbar switches **Sessions | Inbox | Both** (⌘⇧I toggles Sessions and Inbox; Both is
-  a resizable split with the selected session); **Window › Owner Inbox** (⌥⌘I) opens it in a
+  a resizable split with the selected session; the ⇄ button beside the control, or the divider's
+  context menu, puts the inbox on the left or the right and is remembered); **Window › Owner Inbox** (⌥⌘I) opens it in a
   window of its own, sharing the draft and the read state. Settings › General › **Open on**:
   Last Used (default), Sessions or Owner Inbox. The sidebar's **Owner Inbox** row counts unread
   needs-action messages, the **Your Decisions** row above it the pending decisions (no badge at
