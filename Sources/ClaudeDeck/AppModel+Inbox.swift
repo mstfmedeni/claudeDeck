@@ -285,7 +285,7 @@ extension AppModel {
     }
 
     func loadInbox() {
-        if let data = try? Data(contentsOf: inboxURL) {
+        if let data = StoreSafety.read(inboxURL) {
             do {
                 inbox = try JSONDecoder().decode(InboxBook.self, from: data)
                 // Entries it couldn't read are skipped: the file as it was stays beside it.

@@ -3,6 +3,18 @@ import Foundation
 /// Guards for the app's JSON stores (inbox, decisions, portfolio): a file that can't be read in
 /// full is copied aside before the app saves over it, so nothing is lost for good.
 public enum StoreSafety {
+    /// The file's bytes; a file that exists but can't be read yet (another process replacing
+    /// it) is tried a few more times. nil: no file, or unreadable (a copy is attempted).
+    public static func read(_ url: URL, attempts: Int = 5) -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        for attempt in 1...max(1, attempts) {
+            if let data = try? Data(contentsOf: url), !data.isEmpty { return data }
+            if attempt < attempts { Thread.sleep(forTimeInterval: 0.05) }
+        }
+        keepCopy(of: url, reason: "unreadable")
+        return nil
+    }
+
     /// The number of entries in the top-level array `key` of a JSON object (0 if none).
     public static func count(of key: String, in data: Data) -> Int {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
