@@ -518,11 +518,15 @@ struct PortfolioOwnerRow: View {
                 .lineLimit(1)
             }
             Spacer(minLength: 4)
-            if item.kind == .wait {
-                Button("Done") { store.setPortfolioWait(item.id, done: true) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(store.connection != .connected)
+            // Done except on a decision (answered instead): a message is marked done, a wait closed.
+            if item.kind != .decision {
+                Button("Done") {
+                    if item.kind == .message { store.setInboxDone(item.id, true) }
+                    else { store.setPortfolioWait(item.id, done: true) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(store.connection != .connected)
             } else {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     .padding(.top, 5)

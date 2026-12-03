@@ -455,7 +455,13 @@ struct OwnerWaitRow: View {
                         .controlSize(.large)
                         .help("Show the session that added this")
                 }
-                if let wait = waitID {
+                // Done everywhere except a decision (that one is answered): an inbox message is
+                // marked done (its folded wait closes with it), a wait is closed.
+                if item.kind == .message {
+                    Button("Done") { _ = model.setInboxDone(item.id, true) }
+                        .controlSize(.large)
+                        .help("This no longer waits on you")
+                } else if let wait = waitID {
                     Button("Done") { model.setPortfolioWaitDone(wait, true) }
                         .controlSize(.large)
                         .help("This no longer waits on you")
