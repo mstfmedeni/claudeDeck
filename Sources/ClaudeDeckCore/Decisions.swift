@@ -378,6 +378,14 @@ public struct DecisionBook: Codable, Sendable, Equatable {
         self.decisions = decisions
     }
 
+    private enum CodingKeys: String, CodingKey { case decisions }
+
+    /// One unreadable decision is skipped, never the whole book.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        decisions = (try? c.decodeIfPresent([Lossy<OwnerDecision>].self, forKey: .decisions))?.compactMap(\.value) ?? []
+    }
+
     public var pending: [OwnerDecision] { decisions.filter(\.isPending) }
     public var pendingCount: Int { decisions.reduce(0) { $0 + ($1.isPending ? 1 : 0) } }
 

@@ -271,8 +271,13 @@ extension AppModel {
         guard let data = try? Data(contentsOf: decisionsURL) else { return }
         do {
             decisions = try JSONDecoder().decode(DecisionBook.self, from: data)
+            if StoreSafety.count(of: "decisions", in: data) > decisions.decisions.count {
+                StoreSafety.keepCopy(of: decisionsURL, reason: "unreadable")
+                logAgent("ClaudeDeck", inbound: false, "decisions.json: some decisions couldn't be read; a copy was kept", ok: false)
+            }
         } catch {
-            logAgent("ClaudeDeck", inbound: false, "couldn't read decisions.json: \(error.localizedDescription)", ok: false)
+            StoreSafety.keepCopy(of: decisionsURL, reason: "unreadable")
+            logAgent("ClaudeDeck", inbound: false, "couldn't read decisions.json (a copy was kept): \(error.localizedDescription)", ok: false)
         }
     }
 

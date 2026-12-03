@@ -285,13 +285,32 @@ extension AppModel {
     }
 
     func loadInbox() {
-        guard let data = try? Data(contentsOf: inboxURL) else { return }
-        do {
-            inbox = try JSONDecoder().decode(InboxBook.self, from: data)
-            inbox.prune()
-        } catch {
-            logAgent("ClaudeDeck", inbound: false, "couldn't read inbox.json: \(error.localizedDescription)", ok: false)
+        if let data = try? Data(contentsOf: inboxURL) {
+            do {
+                inbox = try JSONDecoder().decode(InboxBook.self, from: data)
+                // Entries it couldn't read are skipped: the file as it was stays beside it.
+                if StoreSafety.count(of: "messages", in: data) > inbox.messages.count {
+                    StoreSafety.keepCopy(of: inboxURL, reason: "unreadable")
+                    logAgent("ClaudeDeck", inbound: false, "inbox.json: some messages couldn't be read; a copy was kept", ok: false)
+                }
+                inbox.prune()
+            } catch {
+                StoreSafety.keepCopy(of: inboxURL, reason: "unreadable")
+                logAgent("ClaudeDeck", inbound: false, "couldn't read inbox.json (a copy was kept): \(error.localizedDescription)", ok: false)
+            }
         }
+        importRecoveredInbox()
+    }
+
+    /// `inbox-recovered.json` beside inbox.json (messages rebuilt after a loss): its messages
+    /// the inbox doesn't have yet are added, by date; then the file is renamed so it runs once.
+    private func importRecoveredInbox() {
+        let url = inboxURL.deletingLastPathComponent().appending(path: "inbox-recovered.json")
+        guard let data = try? Data(contentsOf: url), let recovered = try? JSONDecoder().decode(InboxBook.self, from: data) else { return }
+        let added = inbox.merge(recovered.messages)
+        StoreSafety.retire(url, as: "imported")
+        logAgent("ClaudeDeck", inbound: false, "inbox: \(added) recovered messages added")
+        if added > 0 { saveInbox() }
     }
 
     /// Saved at once (posts are rare and small): one posted just before quitting stays.

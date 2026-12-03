@@ -189,7 +189,7 @@ public struct PortfolioApp: Codable, Sendable, Equatable, Identifiable {
         notesUpdatedAt = try? c.decodeIfPresent(Date.self, forKey: .notesUpdatedAt)
         updatedAt = try? c.decodeIfPresent(Date.self, forKey: .updatedAt)
         updatedBy = try? c.decodeIfPresent(String.self, forKey: .updatedBy)
-        waits = (try? c.decodeIfPresent([PortfolioWait].self, forKey: .waits)) ?? []
+        waits = (try? c.decodeIfPresent([Lossy<PortfolioWait>].self, forKey: .waits))?.compactMap(\.value) ?? []
     }
 }
 
@@ -234,7 +234,7 @@ public struct PortfolioBook: Codable, Sendable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        apps = (try? c.decodeIfPresent([PortfolioApp].self, forKey: .apps)) ?? []
+        apps = (try? c.decodeIfPresent([Lossy<PortfolioApp>].self, forKey: .apps))?.compactMap(\.value) ?? []
         reminders = (try? c.decodeIfPresent(PortfolioReminderSettings.self, forKey: .reminders)) ?? PortfolioReminderSettings()
         lastDigestAt = try? c.decodeIfPresent(Date.self, forKey: .lastDigestAt)
     }
@@ -580,8 +580,8 @@ public struct RemotePortfolio: Codable, Sendable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        apps = (try? c.decodeIfPresent([PortfolioApp].self, forKey: .apps)) ?? []
-        owner = (try? c.decodeIfPresent([OwnerWaitItem].self, forKey: .owner)) ?? []
+        apps = (try? c.decodeIfPresent([Lossy<PortfolioApp>].self, forKey: .apps))?.compactMap(\.value) ?? []
+        owner = (try? c.decodeIfPresent([Lossy<OwnerWaitItem>].self, forKey: .owner))?.compactMap(\.value) ?? []
         overdueDays = (try? c.decodeIfPresent(Int.self, forKey: .overdueDays)) ?? 2
         overdue = (try? c.decodeIfPresent(Int.self, forKey: .overdue)) ?? 0
     }

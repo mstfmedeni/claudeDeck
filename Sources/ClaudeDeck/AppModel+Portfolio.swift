@@ -218,9 +218,13 @@ extension AppModel {
         if let data = try? Data(contentsOf: portfolioURL) {
             do {
                 portfolio = try JSONDecoder().decode(PortfolioBook.self, from: data)
+                if StoreSafety.count(of: "apps", in: data) > portfolio.apps.count {
+                    StoreSafety.keepCopy(of: portfolioURL, reason: "unreadable")
+                }
                 portfolio.prune()
             } catch {
-                logAgent("ClaudeDeck", inbound: false, "couldn't read portfolio.json: \(error.localizedDescription)", ok: false)
+                StoreSafety.keepCopy(of: portfolioURL, reason: "unreadable")
+                logAgent("ClaudeDeck", inbound: false, "couldn't read portfolio.json (a copy was kept): \(error.localizedDescription)", ok: false)
             }
         }
         reconcilePortfolio()

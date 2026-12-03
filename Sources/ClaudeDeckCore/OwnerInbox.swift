@@ -173,7 +173,7 @@ public struct InboxMessage: Codable, Sendable, Equatable, Identifiable {
         doneAt = try? c.decodeIfPresent(Date.self, forKey: .doneAt)
         noteID = try? c.decodeIfPresent(UUID.self, forKey: .noteID)
         delivery = try? c.decodeIfPresent(String.self, forKey: .delivery)
-        replies = (try? c.decodeIfPresent([InboxReply].self, forKey: .replies)) ?? []
+        replies = (try? c.decodeIfPresent([Lossy<InboxReply>].self, forKey: .replies))?.compactMap(\.value) ?? []
     }
 }
 
@@ -445,7 +445,9 @@ public struct InboxBook: Codable, Sendable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        messages = (try? c.decodeIfPresent([InboxMessage].self, forKey: .messages)) ?? []
+        // One unreadable message is skipped, never the whole list (it was: one bad entry
+        // emptied the inbox, and the next save wrote that over the file).
+        messages = (try? c.decodeIfPresent([Lossy<InboxMessage>].self, forKey: .messages))?.compactMap(\.value) ?? []
         mirrored = (try? c.decodeIfPresent(Set<UUID>.self, forKey: .mirrored)) ?? []
         seenUntil = (try? c.decodeIfPresent(Date.self, forKey: .seenUntil)) ?? .distantPast
     }
@@ -456,6 +458,16 @@ public struct InboxBook: Codable, Sendable, Equatable {
 
     private func index(_ id: String) -> Int? {
         messages.firstIndex { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    /// Messages it doesn't have yet (by id), in date order with the rest; how many were added.
+    @discardableResult
+    public mutating func merge(_ more: [InboxMessage]) -> Int {
+        let known = Set(messages.map { $0.id.lowercased() })
+        let new = more.filter { !known.contains($0.id.lowercased()) }
+        guard !new.isEmpty else { return 0 }
+        messages = (messages + new).sorted { $0.createdAt < $1.createdAt }
+        return new.count
     }
 
     public mutating func add(_ message: InboxMessage, now: Date = Date()) {
