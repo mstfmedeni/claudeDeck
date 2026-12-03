@@ -457,3 +457,33 @@ public enum PtydMigrationPlan {
         return .wait
     }
 }
+
+/// What to do when the running helper loses access to protected folders later, not just after
+/// an update. Seen on macOS 27 (2026-12-03): ~90 minutes after an in-place upgrade, tccd answered
+/// the helper's Desktop and Full Disk Access checks with "Failed to create Attribution Chain"
+/// while the grant was still on, and every session got "Operation not permitted" until the grant
+/// was written again. A helper started fresh gets a new identity, so it is restarted (its sessions
+/// resume) at most once an hour; if that doesn't bring the access back the owner is told.
+public enum PtydAccessWatch {
+    public enum Decision: Sendable, Equatable {
+        case wait
+        case restart
+        /// Don't restart (setting off, or a restart in the last hour didn't help): tell the owner.
+        case tellOwner
+    }
+
+    /// How often the helper's access is checked while sessions run in it.
+    public static let interval: TimeInterval = 60
+    /// A restart for lost access at most this often.
+    public static let restartSpacing: TimeInterval = 60 * 60
+
+    /// - Parameters:
+    ///   - lostFor: seconds since the lost access was noticed.
+    ///   - lastRestart: seconds since the last restart for lost access (nil: none yet).
+    public static func decide(autoRestart: Bool, lostFor: TimeInterval, claudeWorking: Bool,
+                              lastRestart: TimeInterval?) -> Decision {
+        guard autoRestart else { return .tellOwner }
+        if let lastRestart, lastRestart < restartSpacing { return .tellOwner }
+        return !claudeWorking || lostFor >= PtydMigrationPlan.accessLostGrace ? .restart : .wait
+    }
+}

@@ -155,6 +155,7 @@ extension AppModel {
     /// Claude session still in the deck; either way it's kept for `decision get`.
     func answerDecision(_ id: String, answer raw: String, from: String) {
         guard let answer = Decisions.cleanAnswer(raw) else { return }
+        let waits = openWaits(on: id)
         switch decisions.answer(id, with: answer, from: from) {
         case .unknown:
             return
@@ -181,6 +182,8 @@ extension AppModel {
             let target = decision.session.isEmpty ? decision.project : decision.session
             logAgent(target, inbound: false, "decision \(decision.id) answered on the \(from == "phone" ? "phone" : "Mac") · "
                 + Self.decisionDeliveryLog(delivery))
+            // Other sessions' waits on it closed with it: they hear it too.
+            tellWaitCreators(waits, settled: decision.id, told: decision.sessionID)
         }
     }
 

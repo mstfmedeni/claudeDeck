@@ -267,6 +267,7 @@ final class PtydController {
         // A new helper process (connect, restart, upgrade): its grants may differ from the last one's.
         helperAccess = nil
         checkAccessIfRelevant()
+        startAccessWatch()
         upgradeOutdatedHelper()
     }
 
@@ -398,6 +399,73 @@ final class PtydController {
             self?.quietRestartTask = nil
             self?.awaitingQuietRestart = false
         }
+    }
+
+    // MARK: Access lost later (PtydAccessWatch)
+
+    @ObservationIgnored private var accessWatch: Task<Void, Never>?
+    @ObservationIgnored private var accessLostSince: Date?
+    @ObservationIgnored private var lastAccessRestart: Date?
+    @ObservationIgnored private var toldOwnerAccessLost = false
+
+    /// Checks the helper's access every minute while sessions run in it: a lost grant (macOS
+    /// can stop honoring it long after an update) is caught and fixed without the owner.
+    func startAccessWatch() {
+        guard accessWatch == nil else { return }
+        accessWatch = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(PtydAccessWatch.interval))
+                guard let self else { return }
+                await self.watchAccessOnce()
+            }
+        }
+    }
+
+    private func watchAccessOnce() async {
+        guard client != nil, !restarting, quietRestartTask == nil,
+              model?.deck.settings.keepSessionsRunning == true,
+              !(model?.terminals.helperSessionIDs.isEmpty ?? true) else { return }
+        await checkAccess()
+        guard helperLacksAccess else {
+            accessLostSince = nil
+            toldOwnerAccessLost = false
+            return
+        }
+        let now = Date()
+        if accessLostSince == nil {
+            accessLostSince = now
+            ptydLog.error("the session helper lost disk access while running")
+            model?.logAgent("ClaudeDeck", inbound: false, "session helper lost disk access (macOS stopped honoring its grant)", ok: false)
+        }
+        let decision = PtydAccessWatch.decide(
+            autoRestart: Self.autoRestartOutdated,
+            lostFor: now.timeIntervalSince(accessLostSince ?? now),
+            claudeWorking: claudeWorkingInHelper,
+            lastRestart: lastAccessRestart.map { now.timeIntervalSince($0) })
+        switch decision {
+        case .wait:
+            break
+        case .restart:
+            let count = (model?.terminals.helperSessionIDs.count ?? 0) + held.count
+            lastAccessRestart = now
+            accessLostSince = nil
+            ptydLog.info("restarting the session helper to get its disk access back")
+            model?.logAgent("ClaudeDeck", inbound: false, "session helper restarted for its lost disk access (\(count) sessions resume)")
+            await restartHelper()
+            Self.notify(id: "ptyd-access-restart", String(localized: "The session helper lost access to your folders; it was restarted (\(count) sessions resume where they left off)."))
+        case .tellOwner:
+            guard !toldOwnerAccessLost else { break }
+            toldOwnerAccessLost = true
+            Self.notify(id: "ptyd-access-lost", String(localized: "Sessions can't open your folders: macOS stopped honoring the session helper's Full Disk Access. In System Settings › Privacy & Security › Full Disk Access, turn claudedeck-ptyd off and on again."))
+        }
+    }
+
+    private static func notify(id: String, _ body: String) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "ClaudeDeck"
+        content.body = body
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     private var claudeWorkingInHelper: Bool {

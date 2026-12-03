@@ -27421,6 +27421,26 @@
           }
         }
       }
+    },
+    "The session helper lost access to your folders; it was restarted (%lld sessions resume where they left off).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum yardımcısı klasörlerine erişimini kaybetti; yeniden başlatıldı (%lld oturum kaldığı yerden devam ediyor)."
+          }
+        }
+      }
+    },
+    "Sessions can't open your folders: macOS stopped honoring the session helper's Full Disk Access. In System Settings › Privacy & Security › Full Disk Access, turn claudedeck-ptyd off and on again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturumlar klasörlerini açamıyor: macOS, oturum yardımcısının Tam Disk Erişimi iznini tanımıyor. Sistem Ayarları › Gizlilik ve Güvenlik › Tam Disk Erişimi’nde claudedeck-ptyd’yi kapatıp yeniden aç."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

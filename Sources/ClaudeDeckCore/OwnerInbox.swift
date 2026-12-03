@@ -271,6 +271,14 @@ public enum OwnerInbox {
             + "The owner handled this portfolio wait. Continue whatever waited on it; no reply is needed."
     }
 
+    /// What the session that added a portfolio wait gets when the owner settles the message or
+    /// decision it refers to (posted by another session), which closes the wait.
+    public static func waitSettledText(id: String, text: String, ref: String) -> String {
+        "[Owner marked \(id) done: \(quotedTitle(text))]\n"
+            + "The owner settled \(ref), which this portfolio wait was about, so it is closed. "
+            + "Continue whatever waited on it (`claudedeck \(ref.hasPrefix("d_") ? "decision" : "inbox") get \(ref)` for details); no reply is needed."
+    }
+
     /// What the target session gets for the owner's new message.
     public static func ownerMessageText(id: String, text: String) -> String {
         "[Owner message \(id)]\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)

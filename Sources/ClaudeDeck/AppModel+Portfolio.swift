@@ -210,6 +210,25 @@ extension AppModel {
 
     // MARK: Waits that close themselves
 
+    /// Open waits on `ref` (a message or decision), taken just before the owner settles it.
+    func openWaits(on ref: String) -> [PortfolioWait] {
+        portfolio.openWaits().map(\.wait).filter { $0.ref?.caseInsensitiveCompare(ref) == .orderedSame }
+    }
+
+    /// The owner settled `ref` and these waits on it closed with it: each session that added
+    /// one hears it, except `told` (the session that posted the message or asked the decision,
+    /// which already got its own notice). One notice per wait; waits of other sessions only.
+    func tellWaitCreators(_ waits: [PortfolioWait], settled ref: String, told: UUID?) {
+        for wait in waits where portfolio.wait(wait.id)?.wait.done == true {
+            guard let session = wait.createdBySession.flatMap({ deck.session($0) })
+                    ?? wait.createdBy.flatMap({ name in deck.sessions.first { $0.name == name } }),
+                  session.kind == .claude, session.id != told else { continue }
+            let delivery = deliverOwnerText(session.id, text: OwnerInbox.waitSettledText(id: wait.id, text: wait.text, ref: ref),
+                                            what: "portfolio wait \(wait.id) closed by \(ref)")
+            logAgent(session.name, inbound: false, "portfolio wait \(wait.id) closed by \(ref) told the session · " + Self.decisionDeliveryLog(delivery))
+        }
+    }
+
     /// Open waits whose decision was answered (or cancelled), or whose inbox message is done,
     /// are closed. Called before the decisions' and the inbox's change callbacks fire, so the
     /// snapshot they publish already shows it.
