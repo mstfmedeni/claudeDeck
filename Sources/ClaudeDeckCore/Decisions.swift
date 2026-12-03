@@ -163,7 +163,7 @@ public enum Decisions {
     /// Waiting at once, all sessions together.
     public static let maxPending = 50
     /// Answered ones kept (the newest).
-    public static let maxAnswered = 200
+    public static let maxAnswered = 1_000
 
     /// `d_` and 10 random lowercase hex digits.
     public static func newID() -> String {
@@ -384,6 +384,17 @@ public struct DecisionBook: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         decisions = (try? c.decodeIfPresent([Lossy<OwnerDecision>].self, forKey: .decisions))?.compactMap(\.value) ?? []
+    }
+
+    /// Decisions it doesn't have yet (by id), in date order with the rest; how many were added.
+    @discardableResult
+    public mutating func merge(_ more: [OwnerDecision]) -> Int {
+        let known = Set(decisions.map { $0.id.lowercased() })
+        let new = more.filter { !known.contains($0.id.lowercased()) }
+        guard !new.isEmpty else { return 0 }
+        decisions = (decisions + new).sorted { $0.createdAt < $1.createdAt }
+        prune()
+        return new.count
     }
 
     public var pending: [OwnerDecision] { decisions.filter(\.isPending) }

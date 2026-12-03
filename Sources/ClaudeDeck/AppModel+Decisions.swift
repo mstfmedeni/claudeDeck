@@ -267,8 +267,22 @@ extension AppModel {
         DeckDataStore.default().url.deletingLastPathComponent().appending(path: "decisions.json")
     }
 
+    /// `decisions-recovered.json` beside decisions.json: decisions it doesn't have are added
+    /// once (the file is renamed after).
+    private func importRecoveredDecisions() {
+        let url = decisionsURL.deletingLastPathComponent().appending(path: "decisions-recovered.json")
+        guard let data = try? Data(contentsOf: url), let recovered = try? JSONDecoder().decode(DecisionBook.self, from: data) else { return }
+        let added = decisions.merge(recovered.decisions)
+        StoreSafety.retire(url, as: "imported")
+        logAgent("ClaudeDeck", inbound: false, "decisions: \(added) recovered decisions added")
+        if added > 0 { decisionsChanged(added: nil) }
+    }
+
     func loadDecisions() {
-        defer { decisionsLoaded = true }
+        defer {
+            decisionsLoaded = true
+            importRecoveredDecisions()
+        }
         guard let data = StoreSafety.read(decisionsURL) else { return }
         do {
             decisions = try JSONDecoder().decode(DecisionBook.self, from: data)
