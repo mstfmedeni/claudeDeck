@@ -202,7 +202,7 @@ extension AppModel {
 
     /// The timeline was at its end while visible: everything up to now is read.
     func inboxSeen(until date: Date = Date()) {
-        guard date > inbox.seenUntil else { return }
+        guard inboxLoaded, date > inbox.seenUntil else { return }
         inbox.markSeen(until: date)
         saveInbox()
         onInboxChanged?(nil)
@@ -299,6 +299,7 @@ extension AppModel {
                 logAgent("ClaudeDeck", inbound: false, "couldn't read inbox.json (a copy was kept): \(error.localizedDescription)", ok: false)
             }
         }
+        inboxLoaded = true
         importRecoveredInbox()
     }
 
@@ -321,6 +322,7 @@ extension AppModel {
     }
 
     private func saveInbox() {
+        guard inboxLoaded else { return }
         do {
             try JSONEncoder().encode(inbox).write(to: inboxURL, options: .atomic)
         } catch {

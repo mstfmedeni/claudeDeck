@@ -268,7 +268,8 @@ extension AppModel {
     }
 
     func loadDecisions() {
-        guard let data = try? Data(contentsOf: decisionsURL) else { return }
+        defer { decisionsLoaded = true }
+        guard let data = StoreSafety.read(decisionsURL) else { return }
         do {
             decisions = try JSONDecoder().decode(DecisionBook.self, from: data)
             if StoreSafety.count(of: "decisions", in: data) > decisions.decisions.count {
@@ -285,6 +286,7 @@ extension AppModel {
     func decisionsChanged(added: OwnerDecision?) {
         reconcilePortfolio() // a wait on an answered decision closes
         onDecisionsChanged?(added)
+        guard decisionsLoaded else { return }
         do {
             try JSONEncoder().encode(decisions).write(to: decisionsURL, options: .atomic)
         } catch {

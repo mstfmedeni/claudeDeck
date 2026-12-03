@@ -215,7 +215,7 @@ extension AppModel {
     }
 
     func loadPortfolio() {
-        if let data = try? Data(contentsOf: portfolioURL) {
+        if let data = StoreSafety.read(portfolioURL) {
             do {
                 portfolio = try JSONDecoder().decode(PortfolioBook.self, from: data)
                 if StoreSafety.count(of: "apps", in: data) > portfolio.apps.count {
@@ -227,6 +227,7 @@ extension AppModel {
                 logAgent("ClaudeDeck", inbound: false, "couldn't read portfolio.json (a copy was kept): \(error.localizedDescription)", ok: false)
             }
         }
+        portfolioLoaded = true
         reconcilePortfolio()
         startPortfolioReminders()
     }
@@ -238,6 +239,7 @@ extension AppModel {
     }
 
     private func savePortfolio() {
+        guard portfolioLoaded else { return }
         do {
             try JSONEncoder().encode(portfolio).write(to: portfolioURL, options: .atomic)
         } catch {

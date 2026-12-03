@@ -114,6 +114,11 @@ final class AppModel {
     @ObservationIgnored var onDecisionsChanged: ((_ added: OwnerDecision?) -> Void)?
     /// The Owner Inbox (`claudedeck inbox`, notify, ask; AppModel+Inbox.swift).
     var inbox = InboxBook()
+    /// Set once each store is read from disk at launch. Before that nothing is saved: the
+    /// inbox's view, shown before `start()`, once wrote its empty book over the real file.
+    @ObservationIgnored var inboxLoaded = false
+    @ObservationIgnored var decisionsLoaded = false
+    @ObservationIgnored var portfolioLoaded = false
     /// A message was added (or anything changed: nil): notifications, the badge.
     @ObservationIgnored var onInboxChanged: ((_ added: InboxMessage?) -> Void)?
     /// The Portfolio: app cards and their waits (`claudedeck app`; AppModel+Portfolio.swift).
