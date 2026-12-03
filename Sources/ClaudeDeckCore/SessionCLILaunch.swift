@@ -13,12 +13,17 @@ public struct ClaudeLaunchOptions: Codable, Sendable, Equatable {
     public var model: String?
     /// `claude --effort` (one of `SessionCLI.efforts`).
     public var effort: String?
+    /// `claude --add-dir`, one directory each (absolute or `~/…`): more folders the session may
+    /// read and upload from (Chrome's file_upload only takes files in the session's folders).
+    public var addDirs: [String]
 
-    public init(permissionMode: String? = nil, allowedTools: [String] = [], model: String? = nil, effort: String? = nil) {
+    public init(permissionMode: String? = nil, allowedTools: [String] = [], model: String? = nil, effort: String? = nil,
+                addDirs: [String] = []) {
         self.permissionMode = permissionMode
         self.allowedTools = allowedTools
         self.model = model
         self.effort = effort
+        self.addDirs = addDirs
     }
 
     public init(from decoder: Decoder) throws {
@@ -27,9 +32,10 @@ public struct ClaudeLaunchOptions: Codable, Sendable, Equatable {
         allowedTools = (try? c.decodeIfPresent([String].self, forKey: .allowedTools)) ?? []
         model = try? c.decodeIfPresent(String.self, forKey: .model)
         effort = try? c.decodeIfPresent(String.self, forKey: .effort)
+        addDirs = (try? c.decodeIfPresent([String].self, forKey: .addDirs)) ?? []
     }
 
-    public var isEmpty: Bool { permissionMode == nil && allowedTools.isEmpty && model == nil && effort == nil }
+    public var isEmpty: Bool { permissionMode == nil && allowedTools.isEmpty && model == nil && effort == nil && addDirs.isEmpty }
 
     /// What the session asks Claude Code to do about permissions (a mode or rules): then
     /// `claudedeck` itself is allowed too, so `send`, `wait` and the rest keep working in a mode
@@ -42,7 +48,8 @@ public struct ClaudeLaunchOptions: Codable, Sendable, Equatable {
         guard let preset else { return self }
         return ClaudeLaunchOptions(permissionMode: permissionMode ?? preset.permissionMode,
                                    allowedTools: allowedTools.isEmpty ? preset.allowedTools : allowedTools,
-                                   model: model ?? preset.model, effort: effort ?? preset.effort)
+                                   model: model ?? preset.model, effort: effort ?? preset.effort,
+                                   addDirs: addDirs.isEmpty ? preset.addDirs : addDirs)
     }
 
     /// As good as skipping permissions: `bypassPermissions`, or a rule that allows every shell
@@ -70,6 +77,11 @@ public struct ClaudeLaunchOptions: Codable, Sendable, Equatable {
         if let permissionMode { args += ["--permission-mode", permissionMode] }
         if let model { args += ["--model", model] }
         if let effort { args += ["--effort", effort] }
+        // One flag per folder, before the variadic --allowedTools; `~` expanded, missing ones left out.
+        for dir in addDirs {
+            let path = (dir as NSString).expandingTildeInPath
+            if FileManager.default.fileExists(atPath: path) { args += ["--add-dir", path] }
+        }
         var tools = allowedTools
         if setsPermissions, let cliCommand {
             for rule in SessionCLI.cliRules(cliCommand) where !tools.contains(rule) { tools.append(rule) }
@@ -85,6 +97,7 @@ public struct ClaudeLaunchOptions: Codable, Sendable, Equatable {
         if let model { parts.append("model \(model)") }
         if let effort { parts.append("effort \(effort)") }
         if !allowedTools.isEmpty { parts.append("allow " + allowedTools.joined(separator: ", ")) }
+        if !addDirs.isEmpty { parts.append("add-dir " + addDirs.joined(separator: ", ")) }
         return parts.isEmpty ? "(nothing)" : parts.joined(separator: " · ")
     }
 }
@@ -230,6 +243,7 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
     public var allow: [String]
     public var model: String?
     public var effort: String?
+    public var addDir: [String]
     public var setBy: String?
     public var updatedAt: Date?
 
@@ -240,11 +254,12 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
         allow = preset?.options.allowedTools ?? []
         model = preset?.options.model
         effort = preset?.options.effort
+        addDir = preset?.options.addDirs ?? []
         setBy = preset?.setBy
         updatedAt = preset?.updatedAt
     }
 
-    private enum CodingKeys: String, CodingKey { case projectId, project, permissionMode, allow, model, effort, setBy, updatedAt }
+    private enum CodingKeys: String, CodingKey { case projectId, project, permissionMode, allow, model, effort, addDir, setBy, updatedAt }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -254,6 +269,7 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
         try c.encode(allow, forKey: .allow)
         try c.encode(model, forKey: .model)
         try c.encode(effort, forKey: .effort)
+        try c.encode(addDir, forKey: .addDir)
         try c.encode(setBy, forKey: .setBy)
         try c.encode(updatedAt, forKey: .updatedAt)
     }
@@ -353,6 +369,7 @@ extension SessionCLI {
         case badAllow = "bad_allow"
         case badModel = "bad_model"
         case badEffort = "bad_effort"
+        case badAddDir = "bad_add_dir"
         case badSkill = "bad_skill"
         case unknownSkill = "unknown_skill"
         /// `bypassPermissions` without Settings › Agents › "Sessions may start sessions that skip permissions".
@@ -427,7 +444,18 @@ extension SessionCLI {
             guard let known = efforts.first(where: { $0 == effort.lowercased() }) else { return .failure(.badEffort) }
             options.effort = known
         }
+        if let dirs = form["add_dir"] {
+            let list = dirs.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard list.count <= 20, list.allSatisfy(isValidAddDir) else { return .failure(.badAddDir) }
+            for dir in list where !options.addDirs.contains(dir) { options.addDirs.append(dir) }
+        }
         return .success(options)
+    }
+
+    /// `--add-dir`: an absolute path or `~/…`, at most 1024 characters, no control characters.
+    public static func isValidAddDir(_ dir: String) -> Bool {
+        guard dir.count <= 1024, dir.hasPrefix("/") || dir == "~" || dir.hasPrefix("~/") else { return false }
+        return !dir.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 
     // MARK: Skills

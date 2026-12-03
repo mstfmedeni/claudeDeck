@@ -161,7 +161,7 @@ extension SessionCLI {
           while no session or terminal of PROJECT runs (409 sessions_running lists them).
       claudedeck new [--project ID|NAME|PATH] [--name NAME] [--prompt TEXT] [--worktree NAME]
                      [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
-                     [--skill NAME] [--account NAME|auto] [--queue] [--json]
+                     [--add-dir DIR]... [--skill NAME] [--account NAME|auto] [--queue] [--json]
           Starts a Claude session (in this session's project by default) and types TEXT once
           Claude is up. Prints the session id; wait, capture and send work on it.
           MODE: default, acceptEdits, plan, auto, dontAsk, manual, bypassPermissions (needs its
@@ -173,8 +173,12 @@ extension SessionCLI {
           project's pinned account, else the one new sessions use.
       claudedeck preset show [PROJECT] [--json]
       claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
+                     [--add-dir DIR]...
       claudedeck preset clear PROJECT
           Options new uses in PROJECT when it isn't given them (a flag replaces that field).
+          --add-dir: a folder passed as claude --add-dir (read and upload from it, e.g. Chrome
+          file_upload of a key under ~/Desktop/ProjectDetail/...). A preset's folders apply to
+          every start and resume of the project's sessions, also ones started before.
       claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
           Queued starts; show prints the session id once it started.
       claudedeck resume ID [--prompt TEXT|-] [--queue] [--json]
@@ -327,6 +331,7 @@ extension SessionCLI {
               bad_permission_mode) hint=" (default, acceptEdits, plan, auto, dontAsk, manual or bypassPermissions)" ;;
               bad_effort) hint=" (low, medium, high, xhigh or max)" ;;
               bad_allow) hint=" (a tool rule like Edit or \"Bash(git *)\")" ;;
+              bad_add_dir) hint=" (an absolute folder or ~/..., at most 20)" ;;
               unknown_skill) hint=" (no such skill in ~/.claude/skills, the project's .claude/skills or a plugin)" ;;
               unknown_queue_id) hint=" (see claudedeck queue list)" ;;
               queued) hint=" (still queued; claudedeck wait QID)" ;;
@@ -1236,6 +1241,8 @@ extension SessionCLI {
         --model=*) model=${1#*=} ;;
         --effort) [ $# -ge 2 ] || die "$cmd: --effort needs low, medium, high, xhigh or max"; effort=$2; taken=2 ;;
         --effort=*) effort=${1#*=} ;;
+        --add-dir) [ $# -ge 2 ] || die "$cmd: --add-dir needs a folder"; add_add_dir "$2"; taken=2 ;;
+        --add-dir=*) add_add_dir "${1#*=}" ;;
         *) return 1 ;;
       esac
       return 0
@@ -1247,6 +1254,13 @@ extension SessionCLI {
       [ -n "$1" ] || die "$cmd: --allow needs a tool rule"
       allow="$allow${allow:+
     }$1"
+    }
+
+    add_add_dir() {
+      [ -n "$1" ] || die "$cmd: --add-dir needs a folder"
+      case "$1" in /*|"~"|"~/"*) d=$1 ;; *) d=$(cd "$1" 2>/dev/null && pwd -P) || die "$cmd: --add-dir: no such folder: $1" ;; esac
+      add_dir="$add_dir${add_dir:+
+    }$d"
     }
 
     check_launch_options() {
@@ -1265,7 +1279,7 @@ extension SessionCLI {
     }
 
     cmd_new() {
-      cmd=new; project=self; name=""; prompt=""; worktree=""; mode=""; allow=""; model=""; effort=""; skill=""; queue=0; account=""
+      cmd=new; project=self; name=""; prompt=""; worktree=""; mode=""; allow=""; model=""; effort=""; add_dir=""; skill=""; queue=0; account=""
       while [ $# -gt 0 ]; do
         if launch_option "$@"; then shift "$taken"; continue; fi
         case "$1" in
@@ -1297,6 +1311,7 @@ extension SessionCLI {
       need_session
       call "/projects/$ref/sessions" --data-urlencode "name=$name" --data-urlencode "prompt=$prompt" \
         --data-urlencode "worktree=$worktree" --data-urlencode "permission_mode=$mode" --data-urlencode "allow=$allow" \
+        --data-urlencode "add_dir=$add_dir" \
         --data-urlencode "model=$model" --data-urlencode "effort=$effort" --data-urlencode "skill=$skill" \
         --data-urlencode "queue=$queue" --data-urlencode "account=$account" --data-urlencode "format=$(fmt)"
       finish
@@ -1306,7 +1321,7 @@ extension SessionCLI {
       cmd=preset; action=${1:-show}
       [ $# -gt 0 ] && shift
       case "$action" in show|set|clear) ;; *) die "preset: try claudedeck preset show|set|clear PROJECT" ;; esac
-      cmd="preset $action"; project=""; mode=""; allow=""; model=""; effort=""
+      cmd="preset $action"; project=""; mode=""; allow=""; model=""; effort=""; add_dir=""
       while [ $# -gt 0 ]; do
         if [ "$action" = set ] && launch_option "$@"; then shift "$taken"; continue; fi
         case "$1" in
@@ -1327,8 +1342,8 @@ extension SessionCLI {
       case "$action" in
         show) call "/projects/$ref/preset" -G --data-urlencode "format=$(fmt)" ;;
         set)
-          [ -n "$mode$allow$model$effort" ] || die "preset set: give --permission-mode, --allow, --model or --effort (preset clear removes it)"
-          call "/projects/$ref/preset" --data-urlencode "permission_mode=$mode" --data-urlencode "allow=$allow" \
+          [ -n "$mode$allow$model$effort$add_dir" ] || die "preset set: give --permission-mode, --allow, --model, --effort or --add-dir (preset clear removes it)"
+          call "/projects/$ref/preset" --data-urlencode "permission_mode=$mode" --data-urlencode "allow=$allow" --data-urlencode "add_dir=$add_dir" \
             --data-urlencode "model=$model" --data-urlencode "effort=$effort" --data-urlencode "format=$(fmt)" ;;
         clear) call "/projects/$ref/preset" --data-urlencode "clear=1" --data-urlencode "format=$(fmt)" ;;
       esac

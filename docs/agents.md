@@ -1247,7 +1247,7 @@ claudedeck new [--project ID|NAME|PATH] [--name NAME] [--prompt TEXT] [--worktre
                [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
                [--skill NAME] [--queue] [--json]
 claudedeck preset show [PROJECT] [--json]
-claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--json]
+claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--json]
 claudedeck preset clear PROJECT
 claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
 ```
@@ -1318,6 +1318,13 @@ Command-line tool; off by default, exit 4 `setting_off`). When it's on there's n
     a `SKILL.md` whose `name:` is NAME) or a command (`commands/NAME.md`) in `~/.claude` (and
     `$CLAUDE_CONFIG_DIR`), in the project's `.claude`, or in an installed plugin (`plugin:NAME`,
     or a plain NAME any plugin has). Not found: `404 unknown_skill`, exit 5, nothing starts.
+- **`--add-dir DIR`** (`new` and `preset set`, repeatable, at most 20; absolute, `~/…`, or a
+  relative folder the script resolves): passed as `claude --add-dir DIR`, so the session may read
+  and upload from it. Chrome's `file_upload` only takes files in the session's folders; an
+  `--allow Read(...)` rule doesn't add a folder. A **preset's** folders apply to every start
+  and resume of the project's Claude sessions, including the owner's and ones started before the
+  preset had them (a running session gets them at its next resume or restart; `/add-dir DIR`
+  adds one to a running session now). Missing folders are skipped. `400 bad_add_dir`.
 - **Presets:** `preset set PROJECT …` keeps options for the sessions `new` starts in PROJECT
   (`self`, an id, a name or a path, as for `new`). `new` uses the preset for every option it
   isn't given: a flag replaces that one field (`--allow` the whole list), and

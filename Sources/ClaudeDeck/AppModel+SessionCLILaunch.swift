@@ -10,7 +10,14 @@ extension AppModel {
     /// The arguments a session `claudedeck new` started passes to `claude` on every start.
     /// `bypassPermissions` only while the owner still allows it.
     func cliLaunchArguments(for session: DeckSession) -> [String] {
-        guard session.kind == .claude, let options = session.launchOptions, !options.isEmpty else { return [] }
+        guard session.kind == .claude else { return [] }
+        // The project preset's folders apply to every start and resume of its sessions (one
+        // started before the preset got them too); the session's own come first.
+        var options = session.launchOptions ?? ClaudeLaunchOptions()
+        for dir in cliPreset(for: session.projectID)?.options.addDirs ?? [] where !options.addDirs.contains(dir) {
+            options.addDirs.append(dir)
+        }
+        guard !options.isEmpty else { return [] }
         let effective = options.effective(bypassAllowed: deck.settings.sessionsMayBypassPermissions)
         if effective != options {
             logAgent(session.name, inbound: false, "bypassPermissions is off in Settings: \(session.name) starts without it (default mode, no blanket Bash rule)", ok: false)
@@ -47,7 +54,8 @@ extension AppModel {
 
     private func presetText(_ info: SessionCLIPresetInfo) -> String {
         guard info.setBy != nil else { return "\(info.project): no preset" }
-        let options = ClaudeLaunchOptions(permissionMode: info.permissionMode, allowedTools: info.allow, model: info.model, effort: info.effort)
+        let options = ClaudeLaunchOptions(permissionMode: info.permissionMode, allowedTools: info.allow, model: info.model, effort: info.effort,
+                                          addDirs: info.addDir)
         return "\(info.project): \(options.summary)"
     }
 
