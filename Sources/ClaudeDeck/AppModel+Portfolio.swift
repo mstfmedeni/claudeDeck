@@ -67,6 +67,7 @@ extension AppModel {
                 return SessionCLI.portfolioRefusal(refusal)
             case .success(let value): wait = value
             }
+            wait.createdBySession = caller
             while portfolio.wait(wait.id) != nil { wait.id = Portfolio.newWaitID() }
             portfolio.addWait(wait, to: project.id, name: project.name)
             // A ref answered already closes it at once.
@@ -177,9 +178,20 @@ extension AppModel {
 
     @discardableResult
     func setPortfolioWaitDone(_ id: String, _ done: Bool, by who: String = "owner") -> Bool {
+        let before = portfolio.wait(id)?.wait
         guard portfolio.setWaitDone(id, done, by: who) != nil else { return false }
         portfolioChanged()
         logAgent("ClaudeDeck", inbound: false, "portfolio wait \(id) \(done ? "done" : "open again") by the \(who)")
+        // The owner closed it: the session that added it hears it (the session itself, if still
+        // there; older waits only know its name).
+        if done, let wait = before, !wait.done, who == "owner" || who == "phone",
+           let session = wait.createdBySession.flatMap({ deck.session($0) })
+               ?? wait.createdBy.flatMap({ name in deck.sessions.first { $0.name == name } }),
+           session.kind == .claude {
+            let delivery = deliverOwnerText(session.id, text: OwnerInbox.waitDoneText(id: wait.id, text: wait.text),
+                                            what: "portfolio wait \(wait.id) done")
+            logAgent(session.name, inbound: false, "portfolio wait \(wait.id) done told the session · " + Self.decisionDeliveryLog(delivery))
+        }
         return true
     }
 

@@ -53,6 +53,8 @@ public struct PortfolioWait: Codable, Sendable, Equatable, Identifiable {
     public var doneAt: Date?
     /// Who closed it: a session's name, `owner`, or the ref that closed it (`d_… answered`).
     public var doneBy: String?
+    /// The session that added it (told when the owner marks it done).
+    public var createdBySession: UUID?
 
     public init(id: String = Portfolio.newWaitID(), on: WaitParty, text: String, ref: String? = nil, since: Date,
                 createdAt: Date = Date(), createdBy: String? = nil) {
@@ -68,7 +70,7 @@ public struct PortfolioWait: Codable, Sendable, Equatable, Identifiable {
 
     public var isOpen: Bool { !done }
 
-    private enum CodingKeys: String, CodingKey { case id, on, text, ref, since, createdAt, createdBy, done, doneAt, doneBy }
+    private enum CodingKeys: String, CodingKey { case id, on, text, ref, since, createdAt, createdBy, done, doneAt, doneBy, createdBySession }
 
     /// Every key is always there (null when unset), like the command's other JSON.
     public func encode(to encoder: Encoder) throws {
@@ -83,6 +85,7 @@ public struct PortfolioWait: Codable, Sendable, Equatable, Identifiable {
         try c.encode(done, forKey: .done)
         try c.encode(doneAt, forKey: .doneAt)
         try c.encode(doneBy, forKey: .doneBy)
+        try c.encode(createdBySession, forKey: .createdBySession)
     }
 
     /// Tolerant: an unknown party reads as `agent`, missing keys as empty.
@@ -98,6 +101,7 @@ public struct PortfolioWait: Codable, Sendable, Equatable, Identifiable {
         done = (try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? false
         doneAt = try? c.decodeIfPresent(Date.self, forKey: .doneAt)
         doneBy = try? c.decodeIfPresent(String.self, forKey: .doneBy)
+        createdBySession = try? c.decodeIfPresent(UUID.self, forKey: .createdBySession)
     }
 }
 

@@ -1143,7 +1143,9 @@ command doesn't check.
   ```
 
   Treat it as "done": go on with the work that waited, close the matching portfolio wait. A
-  session's own `inbox done` sends nothing.
+  session's own `inbox done` sends nothing. Likewise, when the owner marks a portfolio wait done
+  (Done in Portföy, Mac or phone), the session that added it gets
+  `[Owner marked w_0123456789 done: <wait text>]` (resumed if stopped).
 - **Answers:** when a session's turn that started with such a reply (or message) ends, its last
   text in that turn is read from the transcript and added to the message's thread (`from:
   session`). Answer the owner's reply directly; that text is what he sees.

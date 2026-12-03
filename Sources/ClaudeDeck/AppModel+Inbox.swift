@@ -176,7 +176,7 @@ extension AppModel {
 
     /// The text into a session as a user turn, the way a decision's answer goes: a stopped (or
     /// removed) session resumes with it, a Claude session gets it through its queue.
-    private func deliverOwnerText(_ sessionID: UUID, text: String, what: String) -> String {
+    func deliverOwnerText(_ sessionID: UUID, text: String, what: String) -> String {
         rememberOwnerPrompt(text, in: sessionID)
         if let resumed = deliverDecisionByResume(sessionID, text: text, decision: what) { return resumed }
         guard let session = deck.session(sessionID) else { return "no_session" }

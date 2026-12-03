@@ -265,6 +265,12 @@ public enum OwnerInbox {
             + "The owner handled it. Continue whatever waited on it (close the matching portfolio wait if any); no reply is needed."
     }
 
+    /// What the session that added a portfolio wait gets when the owner marks it done.
+    public static func waitDoneText(id: String, text: String) -> String {
+        "[Owner marked \(id) done: \(quotedTitle(text))]\n"
+            + "The owner handled this portfolio wait. Continue whatever waited on it; no reply is needed."
+    }
+
     /// What the target session gets for the owner's new message.
     public static func ownerMessageText(id: String, text: String) -> String {
         "[Owner message \(id)]\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)
