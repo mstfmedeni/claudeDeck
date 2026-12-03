@@ -17,7 +17,21 @@ rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
 ditto "$APP" "$STAGE/ClaudeDeck.app"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname ClaudeDeck -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" -quiet
+if ! hdiutil create -volname ClaudeDeck -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" -quiet; then
+  # -srcfolder can fail with "Resource busy" (seen while Time Machine starts a backup): build it
+  # by hand instead (blank image, attach, copy, detach, compress).
+  echo "hdiutil -srcfolder failed; building the DMG by hand" >&2
+  RW=build/ClaudeDeck-rw.dmg
+  rm -f "$RW"
+  SIZE=$(( $(du -sm "$STAGE" | cut -f1) + 40 ))
+  hdiutil create -size "${SIZE}m" -fs HFS+ -volname ClaudeDeck -ov "$RW" -quiet
+  MOUNT=$(hdiutil attach "$RW" -nobrowse -noverify -noautoopen | awk -F'\t' '/Apple_HFS/ {print $NF}')
+  [ -n "$MOUNT" ] || { echo "❌ couldn't attach $RW" >&2; exit 1; }
+  ditto "$STAGE" "$MOUNT"
+  hdiutil detach "$MOUNT" -quiet
+  hdiutil convert "$RW" -format UDZO -ov -o "$DMG" -quiet
+  rm -f "$RW"
+fi
 rm -rf "$STAGE"
 
 if [ -n "${1:-}" ]; then
