@@ -203,7 +203,8 @@ struct PaneView: View {
             let focused = model.selectedSessionID == sessionID
             let onScreen = model.tabs.isSessionsSelected
             VStack(spacing: 0) {
-                if split { PaneHeader(session: session, focused: focused) }
+                // Always named: a single pane too (Both mode shows no tabs beside it).
+                PaneHeader(session: session, focused: split && focused, closable: split)
                 if model.terminals.view(for: sessionID) != nil {
                     TerminalHost(sessionID: sessionID, registry: model.terminals, generation: running,
                                  isFocused: focused && onScreen, isHidden: !onScreen)
@@ -252,14 +253,19 @@ struct PaneHeader: View {
     @AppStorage("inspectorTab", store: .windowState) private var inspectorTab = InspectorTab.files
     let session: DeckSession
     let focused: Bool
+    /// Split panes close one by one; a single pane has nothing to close.
+    var closable = true
 
     var body: some View {
         let status = model.status(of: session.id)
+        let project = model.deck.project(session.projectID)?.name ?? ""
         HStack(spacing: 8) {
             StatusDot(display: status.display, unseen: model.isUnseenIdle(session.id))
+            // The project first, as a colored tag, so the pane says whose session it is.
+            if !project.isEmpty, project != session.name { InboxProjectTag(project: project, size: 12).layoutPriority(1) }
             // The name wins the width: in a narrow pane (Both mode) the badges and the detail
             // give way before it truncates.
-            Text(session.name).font(.callout.weight(focused ? .semibold : .regular)).lineLimit(1)
+            Text(session.name).font(.callout.weight(.semibold)).lineLimit(1)
                 .layoutPriority(2)
                 .help(model.deck.project(session.projectID).map { "\($0.name) · \(session.name)" } ?? session.name)
             // Badges drop before the name truncates: all, then the status alone, then none.
@@ -292,13 +298,15 @@ struct PaneHeader: View {
                 .foregroundStyle(shown ? Color.accentColor : Color.secondary)
                 .help("Claude’s Edits in This Session (⌘⇧D)")
             }
-            Button {
-                model.closePane(session.id)
-            } label: {
-                Image(systemName: "xmark")
+            if closable {
+                Button {
+                    model.closePane(session.id)
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .help("Close Pane (the session keeps running)")
             }
-            .buttonStyle(.borderless)
-            .help("Close Pane (the session keeps running)")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)

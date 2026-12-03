@@ -463,8 +463,12 @@ public struct OwnerWaitItem: Codable, Sendable, Equatable, Identifiable {
     public var since: Date
     /// The wait folded into a decision or message item (its text is `title`).
     public var waitID: String?
+    /// A plain wait's own ref (`d_…`/`m_…`) when that item isn't open on its own (a message
+    /// that doesn't need action, or one another wait already folded into).
+    public var waitRef: String?
 
-    public init(kind: Kind, id: String, title: String, projectID: UUID?, project: String, since: Date, waitID: String? = nil) {
+    public init(kind: Kind, id: String, title: String, projectID: UUID?, project: String, since: Date, waitID: String? = nil,
+                waitRef: String? = nil) {
         self.kind = kind
         self.id = id
         self.title = title
@@ -472,10 +476,11 @@ public struct OwnerWaitItem: Codable, Sendable, Equatable, Identifiable {
         self.project = project
         self.since = since
         self.waitID = waitID
+        self.waitRef = waitRef
     }
 
     /// The decision or message it links to.
-    public var ref: String? { kind == .wait ? nil : id }
+    public var ref: String? { kind == .wait ? waitRef : id }
 }
 
 public enum OwnerWaiting {
@@ -507,7 +512,7 @@ public enum OwnerWaiting {
                     continue
                 }
                 out.append(OwnerWaitItem(kind: .wait, id: wait.id, title: wait.text, projectID: app.projectID, project: app.project,
-                                         since: wait.since))
+                                         since: wait.since, waitRef: wait.ref))
             }
         }
         // Oldest first; equal dates by id so the order is stable.

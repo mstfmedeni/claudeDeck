@@ -165,6 +165,19 @@ import Testing
         #expect(counts.map(\.project) == ["Flore", "Chartu"] && counts.map(\.count) == [2, 1])
     }
 
+    /// A wait whose ref isn't an open item of its own (a message that doesn't need action, or a
+    /// second wait on a message another one already folded into) keeps its ref, so it can be opened.
+    @Test func ownerWaitKeepsItsRefWhenNotFolded() {
+        var app = PortfolioApp(projectID: UUID(), project: "Quietext")
+        app.waits.append(PortfolioWait(id: "w_1", on: .owner, text: "Search Ads girişi", ref: "m_1", since: day("2026-12-01")))
+        app.waits.append(PortfolioWait(id: "w_2", on: .owner, text: "Search Ads (Wakeroo)", ref: "m_1", since: day("2026-12-02")))
+        app.waits.append(PortfolioWait(id: "w_3", on: .owner, text: "Test kredisi", ref: "m_2", since: day("2026-12-02")))
+        let messages = [message("m_1", at: day("2026-12-01")), message("m_2", needsAction: false, at: day("2026-12-01"))]
+        let items = OwnerWaiting.items(apps: [app], decisions: [], messages: messages)
+        #expect(items.map(\.id) == ["m_1", "w_2", "w_3"])
+        #expect(items[0].waitID == "w_1" && items[1].ref == "m_1" && items[2].ref == "m_2")
+    }
+
     // MARK: The digest
 
     @Test func digestIsDueOncePerDayAfterItsTime() {

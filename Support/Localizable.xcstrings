@@ -27361,6 +27361,36 @@
           }
         }
       }
+    },
+    "%lld overdue": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gecikmiş"
+          }
+        }
+      }
+    },
+    "%lld items wait on you (⌘⇧P)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni bekleyen %lld iş (⌘⇧P)"
+          }
+        }
+      }
+    },
+    "The linked item (%@) is no longer in the inbox.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlı kayıt (%@) artık gelen kutusunda yok."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

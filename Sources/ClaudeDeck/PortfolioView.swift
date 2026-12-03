@@ -41,6 +41,7 @@ struct PortfolioView: View {
                     } else if ui.filter == .owner {
                         ownerList(owner, cards: cards, now: now)
                     } else {
+                        if ui.stage == nil, !owner.isEmpty { waitingSummary(owner, cards: cards, now: now) }
                         stagePills(cards)
                         appList(cards.filter { ui.stage == nil || $0.stage == ui.stage }, now: now)
                     }
@@ -157,6 +158,39 @@ struct PortfolioView: View {
     }
 
     // MARK: Waiting on you
+
+    /// Above the apps: what waits on the owner, oldest first, with each row's own action
+    /// (Open / Reply / Done); the rest are one click away.
+    private func waitingSummary(_ items: [OwnerWaitItem], cards: [PortfolioApp], now: Date) -> some View {
+        let shown = 4
+        let cardIDs = Set(cards.map(\.projectID))
+        let overdue = model.portfolioOverdueCount
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "bell.badge").foregroundStyle(.orange)
+                Text("Waiting on you (\(items.count))").font(.system(size: size * 1.05, weight: .semibold))
+                if overdue > 0 {
+                    Text("\(overdue) overdue").font(.system(size: size * 0.85, weight: .medium)).foregroundStyle(.orange)
+                }
+                Spacer()
+                if items.count > shown {
+                    Button("Show All") { model.portfolioUI.filter = .owner }
+                        .buttonStyle(.link)
+                        .font(.system(size: size * 0.85))
+                }
+            }
+            .padding(.bottom, size * 0.4)
+            ForEach(Array(items.prefix(shown).enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider().padding(.leading, size * 2.4) }
+                OwnerWaitRow(item: item, size: size, now: now, overdueDays: model.portfolio.reminders.days,
+                             hasCard: item.projectID.map(cardIDs.contains) ?? false)
+            }
+        }
+        .padding(.horizontal, size)
+        .padding(.vertical, size * 0.8)
+        .background(Color.orange.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.bottom, size * 1.1)
+    }
 
     @ViewBuilder
     private func ownerList(_ items: [OwnerWaitItem], cards: [PortfolioApp], now: Date) -> some View {
@@ -351,7 +385,9 @@ struct PortfolioRefLink: View {
     }
 }
 
-/// One thing waiting on the owner: what, which app, how long; a click opens it.
+/// One thing waiting on the owner: what, which app, how long. A click on it shows the details
+/// (the linked message or decision, who added it); Open / Respond goes to the linked item, Done
+/// closes a wait.
 struct OwnerWaitRow: View {
     @Environment(AppModel.self) private var model
     let item: OwnerWaitItem
@@ -359,6 +395,7 @@ struct OwnerWaitRow: View {
     let now: Date
     let overdueDays: Int
     let hasCard: Bool
+    @State private var expanded = false
 
     var body: some View {
         let days = Portfolio.ageDays(since: item.since, now: now)
@@ -369,7 +406,20 @@ struct OwnerWaitRow: View {
                 .foregroundStyle(late ? Color.orange : Color.secondary)
                 .frame(width: size * 1.6)
             VStack(alignment: .leading, spacing: size * 0.3) {
-                Text(item.title).font(.system(size: size * 1.05, weight: .medium)).lineLimit(3)
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { expanded.toggle() }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(item.title).font(.system(size: size * 1.05, weight: .medium))
+                            .lineLimit(expanded ? nil : 2)
+                            .multilineTextAlignment(.leading)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: size * 0.65, weight: .semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(expanded ? String(localized: "Collapse") : String(localized: "Show details"))
                 HStack(spacing: 6) {
                     if !item.project.isEmpty {
                         if hasCard, let id = item.projectID {
@@ -389,20 +439,68 @@ struct OwnerWaitRow: View {
                         .fontWeight(late ? .semibold : .regular)
                 }
                 .font(.system(size: size * 0.85))
+                if expanded { details }
             }
             Spacer(minLength: 8)
-            if let ref = item.ref {
-                Button(ref.hasPrefix("d_") ? String(localized: "Respond") : String(localized: "Open")) {
-                    PortfolioRefLink.open(ref, model: model)
-                }
-                .controlSize(.large)
-            } else {
-                Button("Done") { model.setPortfolioWaitDone(item.id, true) }
+            HStack(spacing: 6) {
+                if let ref = item.ref {
+                    Button(ref.hasPrefix("d_") ? String(localized: "Respond") : String(localized: "Open")) {
+                        PortfolioRefLink.open(ref, model: model)
+                    }
                     .controlSize(.large)
-                    .help("This no longer waits on you")
+                }
+                if let wait = waitID {
+                    Button("Done") { model.setPortfolioWaitDone(wait, true) }
+                        .controlSize(.large)
+                        .help("This no longer waits on you")
+                }
             }
         }
         .padding(.vertical, size * 0.75)
+    }
+
+    /// The wait behind the item: its own id, or the one folded into a decision or message.
+    private var waitID: String? { item.kind == .wait ? item.id : item.waitID }
+
+    private var wait: PortfolioWait? {
+        guard let id = waitID else { return nil }
+        return model.portfolioCards.lazy.flatMap(\.waits).first { $0.id == id }
+    }
+
+    /// The linked message's or decision's text, and who added the wait when.
+    @ViewBuilder
+    private var details: some View {
+        VStack(alignment: .leading, spacing: size * 0.45) {
+            if let ref = item.ref, ref.hasPrefix("d_"), let decision = model.decisions.decision(ref) {
+                if decision.question != item.title {
+                    Text(decision.question).font(.system(size: size * 0.95, weight: .semibold))
+                }
+                if let context = decision.context, !context.isEmpty {
+                    InboxMarkdownView(markdown: context, size: size * 0.92, collapsible: true)
+                }
+                if !decision.options.isEmpty {
+                    Text(decision.options.joined(separator: " · ")).font(.system(size: size * 0.88)).foregroundStyle(.secondary)
+                }
+            } else if let ref = item.ref, let message = model.inbox.message(ref) {
+                if message.title != item.title {
+                    Text(message.title).font(.system(size: size * 0.95, weight: .semibold))
+                }
+                if !message.body.isEmpty {
+                    InboxMarkdownView(markdown: message.body, size: size * 0.92, collapsible: true)
+                }
+            } else if let ref = item.ref {
+                Text("The linked item (\(ref)) is no longer in the inbox.").font(.system(size: size * 0.88)).foregroundStyle(.secondary)
+            }
+            if let wait {
+                let by = wait.createdBy.map { " · \($0)" } ?? ""
+                Text(verbatim: wait.since.formatted(date: .abbreviated, time: .omitted) + by + " · " + wait.id)
+                    .font(.system(size: size * 0.8)).foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.top, size * 0.3)
+        .padding(.leading, size * 0.7)
+        .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 2) }
     }
 
     static func symbol(_ kind: OwnerWaitItem.Kind) -> String {
@@ -580,18 +678,20 @@ struct PortfolioTray: View {
 
     var body: some View {
         let overdue = model.portfolioOverdueCount
+        let waiting = model.ownerWaitItems.count
         VStack(spacing: 0) {
             Divider()
-            Button { model.showPortfolio(waitingOnYou: overdue > 0) } label: {
+            Button { model.showPortfolio(waitingOnYou: waiting > 0) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.grid.2x2").foregroundStyle(overdue > 0 ? Color.orange : Color.secondary)
                     Text("Portfolio").sidebarFont(.callout, weight: .semibold)
                     Spacer()
-                    if overdue > 0 {
-                        Text("\(overdue)").sidebarFont(.caption, weight: .bold).monospacedDigit()
+                    // Everything waiting on the owner; orange once something is overdue.
+                    if waiting > 0 {
+                        Text("\(waiting)").sidebarFont(.caption, weight: .bold).monospacedDigit()
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7).padding(.vertical, 1)
-                            .background(Color.orange, in: Capsule())
+                            .background(overdue > 0 ? Color.orange : Color.secondary, in: Capsule())
                     }
                 }
                 .contentShape(Rectangle())
@@ -600,7 +700,8 @@ struct PortfolioTray: View {
             .padding(.horizontal, 14)
             .sidebarRowPadding(7)
             .help(overdue > 0 ? String(localized: "\(overdue) items have waited on you \(model.portfolio.reminders.days) days or more (⌘⇧P)")
-                              : String(localized: "Your apps and what waits on you (⌘⇧P)"))
+                  : waiting > 0 ? String(localized: "\(waiting) items wait on you (⌘⇧P)")
+                  : String(localized: "Your apps and what waits on you (⌘⇧P)"))
         }
         .background(.bar)
     }
