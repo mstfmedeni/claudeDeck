@@ -408,11 +408,13 @@ struct InboxRowView: View {
         }
         .frame(maxWidth: column, alignment: .leading)
         .opacity(reply == nil && message.done ? 0.55 : 1)
+        // The actions sit inside the row and the hover is tracked after them: moving onto them
+        // keeps them (an overlay outside the tracked area hid them as the pointer reached them).
+        .overlay(alignment: .topTrailing) {
+            if hovering { hoverActions(message, reply: reply).padding(.top, header ? size * 1.6 : size * 0.3).padding(.trailing, 6) }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .overlay(alignment: .topTrailing) {
-            if hovering { hoverActions(message, reply: reply).offset(y: header ? 0 : -size * 0.4) }
-        }
         .contextMenu { menu(message, text: reply?.text) }
         .confirmationDialog("Mark its follow-ups done too?", isPresented: Binding(
             get: { doneWithFollowUps == message.id && reply == nil }, set: { if !$0 { doneWithFollowUps = nil } }
@@ -479,7 +481,7 @@ struct InboxRowView: View {
     @ViewBuilder
     private func footer(_ message: InboxMessage) -> some View {
         let answered = message.isAnswered
-        let blocked = message.sessionID != nil && model.deck.session(message.sessionID!) == nil
+        let blocked = message.sessionID != nil && model.inboxReplyBlocker(message) != nil
         let followUps = InboxQuery.followUps(of: message.id, in: model.inbox.messages)
         if message.isOpen || answered || message.done || message.kind == .ask || blocked || !followUps.isEmpty {
             HStack(spacing: 10) {
@@ -492,6 +494,13 @@ struct InboxRowView: View {
                     .help("Mark Done")
                 } else if message.done {
                     Label("Marked done", systemImage: "checkmark").font(.system(size: size * 0.8)).foregroundStyle(.secondary)
+                }
+                if message.sessionID != nil, model.inboxReplyBlocker(message) == nil {
+                    Button { startReply(message) } label: {
+                        Label("Reply", systemImage: "arrowshape.turn.up.left").font(.system(size: size * 0.82, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
                 if answered { Text("The session answered").font(.system(size: size * 0.8)).foregroundStyle(.secondary) }
                 if message.kind == .ask, !message.done { Text("Question").font(.system(size: size * 0.8)).foregroundStyle(.secondary) }
@@ -763,7 +772,6 @@ struct InboxCodeBlock: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .onHover { hovering = $0 }
         .overlay(alignment: .topTrailing) {
             if hovering || copied {
                 HStack(spacing: 6) {
@@ -796,6 +804,8 @@ struct InboxCodeBlock: View {
                 .padding(5)
             }
         }
+        // Tracked after the overlay, so pointing at Copy or Run doesn't hide them.
+        .onHover { hovering = $0 }
         .alert(run.map { String(localized: "Run in \($0.target.name)?") } ?? "", isPresented: $confirming) {
             if let run {
                 Button("Run It") {

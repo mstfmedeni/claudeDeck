@@ -1148,6 +1148,9 @@ command doesn't check.
   `[Owner marked w_0123456789 done: <wait text>]` (resumed if stopped). A wait whose `--ref`
   points at another session's message or decision closes when the owner marks that message done
   or answers that decision; its session gets the same line, saying which ref was settled.
+  The owner's reply to an open needs-action message settles it too: the message is marked done
+  and the reply ends with a line saying so. A removed session that ClaudeDeck still remembers is
+  resumed with the reply or the done notice.
 - **Answers:** when a session's turn that started with such a reply (or message) ends, its last
   text in that turn is read from the transcript and added to the message's thread (`from:
   session`). Answer the owner's reply directly; that text is what he sees.

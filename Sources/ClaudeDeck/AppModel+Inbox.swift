@@ -109,8 +109,13 @@ extension AppModel {
 
     /// Why a reply to `message` can't go (nil: it can): the session was removed, or isn't Claude.
     func inboxReplyBlocker(_ message: InboxMessage) -> String? {
-        guard let id = message.sessionID, let session = deck.session(id) else {
+        guard let id = message.sessionID else {
             return String(localized: "The session that posted this was removed; a reply can't reach it.")
+        }
+        guard let session = deck.session(id) else {
+            // Removed but remembered: the reply resumes it with its conversation.
+            return deck.tombstone(id) != nil ? nil
+                : String(localized: "The session that posted this was removed; a reply can't reach it.")
         }
         guard session.kind == .claude else { return String(localized: "This came from a plain terminal; a reply can't be typed there.") }
         return nil
@@ -123,18 +128,26 @@ extension AppModel {
         guard let text = OwnerInbox.cleanReply(raw), let message = inbox.message(id), inboxReplyBlocker(message) == nil,
               let sessionID = message.sessionID else { return false }
         let reply = InboxReply(from: .owner, text: text)
+        // Answering a needs-action message settles it: it is marked done with the reply (the
+        // session reads that in the reply), and other sessions' waits on it hear it.
+        let settles = message.isOpen
+        let waits = settles ? openWaits(on: message.id) : []
         inbox.addReply(message.id, reply)
         inbox.setRead(message.id, true)
+        if settles { inbox.setDone(message.id, true) }
         // "queued" first: an idle session takes it at once, and that marks it delivered.
         inbox.setDelivery(message.id, reply: reply.id, "queued")
-        let delivery = deliverOwnerText(sessionID, text: OwnerInbox.replyText(id: message.id, title: message.title, text: text), what: "inbox \(message.id)")
+        var replyText = OwnerInbox.replyText(id: message.id, title: message.title, text: text)
+        if settles { replyText += "\n\n" + OwnerInbox.replySettlesNote(id: message.id) }
+        let delivery = deliverOwnerText(sessionID, text: replyText, what: "inbox \(message.id)")
         if delivery != "queued" { inbox.setDelivery(message.id, reply: reply.id, delivery) }
         if ["resumed", "resume_queued"].contains(delivery) { inboxAwaiting[sessionID] = message.id }
         // `claudedeck ask`: the answer is this reply; the note beside the session goes.
         if message.kind == .ask, let note = message.noteID { agentNoteAction(note, in: sessionID, action: .dismiss) }
         inboxChanged(added: nil)
+        tellWaitCreators(waits, settled: message.id, told: sessionID)
         logAgent(message.session.isEmpty ? message.project : message.session, inbound: false,
-                 "inbox \(message.id) replied \(place) · " + Self.decisionDeliveryLog(delivery))
+                 "inbox \(message.id) replied \(place)\(settles ? " (marked done)" : "") · " + Self.decisionDeliveryLog(delivery))
         return true
     }
 
@@ -205,7 +218,7 @@ extension AppModel {
         var told: UUID?
         if done, !wasDone, byOwner, message.needsAction,
            [.post, .ask].contains(message.kind), let sessionID = message.sessionID,
-           deck.session(sessionID)?.kind == .claude {
+           deck.session(sessionID).map({ $0.kind == .claude }) ?? (deck.tombstone(sessionID) != nil) {
             let delivery = deliverOwnerText(sessionID, text: OwnerInbox.doneText(id: message.id, title: message.title),
                                             what: "inbox \(message.id) done")
             told = sessionID
@@ -318,6 +331,21 @@ extension AppModel {
         }
         inboxLoaded = true
         importRecoveredInbox()
+        settleRepliedOnce()
+    }
+
+    /// 0.6.56: a reply now settles an open needs-action message. Those the owner had already
+    /// replied to before are marked done once (their sessions already have the reply).
+    private func settleRepliedOnce() {
+        let key = "inbox.repliedSettled.v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        let ids = inbox.messages.filter { $0.isOpen && $0.replies.contains { $0.from == .owner } }.map(\.id)
+        guard !ids.isEmpty else { return }
+        for id in ids { inbox.setDone(id, true) }
+        reconcilePortfolio()
+        saveInbox()
+        logAgent("ClaudeDeck", inbound: false, "inbox: \(ids.count) messages the owner had replied to marked done")
     }
 
     /// `inbox-recovered.json` beside inbox.json (messages rebuilt after a loss): its messages

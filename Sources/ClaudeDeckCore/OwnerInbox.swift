@@ -265,6 +265,11 @@ public enum OwnerInbox {
             + "The owner handled it. Continue whatever waited on it (close the matching portfolio wait if any); no reply is needed."
     }
 
+    /// Added to the owner's reply when it settles an open needs-action message.
+    public static func replySettlesNote(id: String) -> String {
+        "(The owner's reply settles \(id); it is marked done. Close the matching portfolio wait if any; answer only if his reply asks something.)"
+    }
+
     /// What the session that added a portfolio wait gets when the owner marks it done.
     public static func waitDoneText(id: String, text: String) -> String {
         "[Owner marked \(id) done: \(quotedTitle(text))]\n"

@@ -35,3 +35,11 @@ struct WaitSettledTextTests {
         #expect(text.contains("claudedeck decision get d_abcdef0123"))
     }
 }
+
+struct ReplySettlesNoteTests {
+    @Test func saysTheMessageIsDone() {
+        let note = OwnerInbox.replySettlesNote(id: "m_0123456789")
+        #expect(note.contains("settles m_0123456789"))
+        #expect(note.contains("marked done"))
+    }
+}

@@ -184,10 +184,7 @@ extension AppModel {
         logAgent("ClaudeDeck", inbound: false, "portfolio wait \(id) \(done ? "done" : "open again") by the \(who)")
         // The owner closed it: the session that added it hears it (the session itself, if still
         // there; older waits only know its name).
-        if done, let wait = before, !wait.done, who == "owner" || who == "phone",
-           let session = wait.createdBySession.flatMap({ deck.session($0) })
-               ?? wait.createdBy.flatMap({ name in deck.sessions.first { $0.name == name } }),
-           session.kind == .claude {
+        if done, let wait = before, !wait.done, who == "owner" || who == "phone", let session = waitCreator(wait) {
             let delivery = deliverOwnerText(session.id, text: OwnerInbox.waitDoneText(id: wait.id, text: wait.text),
                                             what: "portfolio wait \(wait.id) done")
             logAgent(session.name, inbound: false, "portfolio wait \(wait.id) done told the session · " + Self.decisionDeliveryLog(delivery))
@@ -220,13 +217,23 @@ extension AppModel {
     /// which already got its own notice). One notice per wait; waits of other sessions only.
     func tellWaitCreators(_ waits: [PortfolioWait], settled ref: String, told: UUID?) {
         for wait in waits where portfolio.wait(wait.id)?.wait.done == true {
-            guard let session = wait.createdBySession.flatMap({ deck.session($0) })
-                    ?? wait.createdBy.flatMap({ name in deck.sessions.first { $0.name == name } }),
-                  session.kind == .claude, session.id != told else { continue }
-            let delivery = deliverOwnerText(session.id, text: OwnerInbox.waitSettledText(id: wait.id, text: wait.text, ref: ref),
+            guard let target = waitCreator(wait), target.id != told else { continue }
+            let delivery = deliverOwnerText(target.id, text: OwnerInbox.waitSettledText(id: wait.id, text: wait.text, ref: ref),
                                             what: "portfolio wait \(wait.id) closed by \(ref)")
-            logAgent(session.name, inbound: false, "portfolio wait \(wait.id) closed by \(ref) told the session · " + Self.decisionDeliveryLog(delivery))
+            logAgent(target.name, inbound: false, "portfolio wait \(wait.id) closed by \(ref) told the session · " + Self.decisionDeliveryLog(delivery))
         }
+    }
+
+    /// The Claude session that added a wait: still in the deck, removed but resumable (it comes
+    /// back with the notice), or for older waits the session with its name.
+    func waitCreator(_ wait: PortfolioWait) -> (id: UUID, name: String)? {
+        if let id = wait.createdBySession {
+            if let session = deck.session(id) { return session.kind == .claude ? (id, session.name) : nil }
+            if let tombstone = deck.tombstone(id) { return (id, tombstone.name) }
+        }
+        guard let name = wait.createdBy, let session = deck.sessions.first(where: { $0.name == name }),
+              session.kind == .claude else { return nil }
+        return (session.id, session.name)
     }
 
     /// Open waits whose decision was answered (or cancelled), or whose inbox message is done,
