@@ -12,6 +12,28 @@ extension AppModel {
         drainQueues()
     }
 
+    /// The owner's words (an inbox reply or message, a decision's answer, a done mark) go in at
+    /// once, also while Claude is working: Claude Code takes text typed during a turn into that
+    /// turn at its next step, so the agent reads it within moments instead of after its whole
+    /// task. Only a prompt or question on screen, a stopped or just-started process, or an
+    /// account move keep it in the queue. "delivered" or "queued".
+    func deliverOwnerNow(_ id: UUID, text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, deck.session(id)?.kind == .claude else { return "queued" }
+        let starting = launchedAt[id].map { (hookStatuses[id]?.updatedAt ?? .distantPast) < $0 } ?? false
+        guard terminals.isRunning(id), !starting, !status(of: id).display.isBlocked,
+              !holdForAccountMove(id) else {
+            enqueue(id, text: trimmed)
+            return "queued"
+        }
+        // Holds the queue's next message until Claude has taken this one (drainQueues).
+        queueAwaiting[id] = Date()
+        terminals.type(trimmed + "\r", into: id)
+        markSeen(id)
+        queuedMessageTyped(trimmed, into: id)
+        return "delivered"
+    }
+
     func queueAction(_ id: UUID, prompt: UUID, action: QueueAction) {
         guard let session = deck.session(id) else { return }
         // Not into a permission prompt or a question: it stays queued.

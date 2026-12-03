@@ -122,7 +122,7 @@ extension AppModel {
     }
 
     /// The owner replies to a message: kept in its thread and delivered to the session as
-    /// `[Owner reply to m_… "Title"]` (queued when busy, resuming it when stopped).
+    /// `[Owner reply to m_… "Title"]` (typed in at once, also mid-turn; resuming it when stopped).
     @discardableResult
     func replyToInbox(_ id: String, text raw: String, from place: String = "on the Mac") -> Bool {
         guard let text = OwnerInbox.cleanReply(raw), let message = inbox.message(id), inboxReplyBlocker(message) == nil,
@@ -188,14 +188,13 @@ extension AppModel {
     }
 
     /// The text into a session as a user turn, the way a decision's answer goes: a stopped (or
-    /// removed) session resumes with it, a Claude session gets it through its queue.
+    /// removed) session resumes with it, a running Claude session gets it at once (deliverOwnerNow).
     func deliverOwnerText(_ sessionID: UUID, text: String, what: String) -> String {
         rememberOwnerPrompt(text, in: sessionID)
         if let resumed = deliverDecisionByResume(sessionID, text: text, decision: what) { return resumed }
         guard let session = deck.session(sessionID) else { return "no_session" }
         guard session.kind == .claude else { return "terminal" }
-        enqueue(sessionID, text: text)
-        return "queued"
+        return deliverOwnerNow(sessionID, text: text)
     }
 
     /// Inbox texts aren't the agents' (the mirror's owner-turn check).

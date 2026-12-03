@@ -1034,11 +1034,13 @@ can't ask.
   the **Send** button (Return doesn't send). The phone shows the same list (remote feature
   `decisions`): a tap selects an option and a **Send "…"** button under the options confirms it. A new decision is a notification on the Mac (unless notifications are off; clicking
   opens the list) and a push to paired phones that aren't connected.
-- **The answer** goes to the asking Claude session as a message through its prompt queue: typed
-  at its next "your turn" (at once when it's idle), never into a permission prompt or a question,
-  and kept in the queue if the session isn't running until it is. It's one line:
+- **The answer** goes to the asking Claude session at once (since 0.6.57), also while it works:
+  it is typed in and Claude Code takes it into the running turn at its next step. Only a
+  permission prompt or a question on screen, a session still starting, or an account move keep
+  it in the prompt queue (typed at its next "your turn"); a session that isn't running keeps it
+  queued until it is. It's one line:
   `[ClaudeDeck decision d_…] The owner answered your question "…": ANSWER`. `decision get` shows
-  it too (`delivery`: `queued` while it waits for the session's turn, `delivered` once typed
+  it too (`delivery`: `queued` while it waits in the queue, `delivered` once typed
   into it (since 0.6.31); `terminal` when a plain terminal asked, where nothing is typed;
   `no_session` when the session is gone). A stopped (or removed) session a session closed is
   resumed for it when **Resume a stopped session when a message or a decision answer arrives for
@@ -1122,7 +1124,8 @@ command doesn't check.
 - **Scope:** `decide` (Claude sessions and the owner's own terminals; a terminal a session
   opened can't post).
 - **The owner's reply** goes to the posting session as a user turn, through the same path as a
-  decision's answer (queued while it works, typed at its turn, a stopped session resumed for it):
+  decision's answer (typed in at once, also mid-turn; queued only behind a prompt on screen; a
+  stopped session resumed for it):
 
   ```
   [Owner reply to m_0123456789 "Title"]
@@ -1132,8 +1135,8 @@ command doesn't check.
   The title is on one line with `"` written as `'` (at most 120 characters). A **new message**
   the owner writes to a session (the composer's target) starts with `[Owner message m_…]` and
   the text on the next lines. Each reply's `delivery` is in `inbox get`: `queued`, `delivered`
-  (typed in), `resumed`, `resume_queued`, `terminal` or `no_session`. A message whose session was
-  removed can't be replied to.
+  (typed in), `resumed`, `resume_queued`, `terminal` or `no_session`. A message whose removed session
+  is still resumable resumes it with the reply.
 - **Marked done by the owner:** when the owner marks a `--needs-action` post (or an ask) done
   on the Mac or the phone, the posting session gets, the same way:
 

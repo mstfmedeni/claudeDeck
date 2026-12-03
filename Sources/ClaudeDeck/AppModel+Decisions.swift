@@ -171,8 +171,7 @@ extension AppModel {
                 delivery = resumed
             } else if let sessionID = decision.sessionID, let session = deck.session(sessionID) {
                 if session.kind == .claude {
-                    enqueue(sessionID, text: Decisions.message(for: decision))
-                    delivery = "queued"
+                    delivery = deliverOwnerNow(sessionID, text: Decisions.message(for: decision))
                 } else {
                     delivery = "terminal"
                 }
@@ -206,8 +205,7 @@ extension AppModel {
                 delivery = resumed
             } else if let sessionID = decision.sessionID, let session = deck.session(sessionID) {
                 if session.kind == .claude {
-                    enqueue(sessionID, text: Decisions.changedMessage(for: decision, was: old))
-                    delivery = "queued"
+                    delivery = deliverOwnerNow(sessionID, text: Decisions.changedMessage(for: decision, was: old))
                 } else {
                     delivery = "terminal"
                 }
@@ -222,7 +220,7 @@ extension AppModel {
 
     /// The owner removes a pending decision without answering, on the Mac (`mac`) or a phone
     /// (`phone`): cancelled with "owner dismissed", and the asking Claude session gets a one-line
-    /// note through its queue, as answers go.
+    /// note at once, as answers go (deliverOwnerNow).
     func dismissDecision(_ id: String, from: String) {
         let device = from == "phone" ? "phone" : "Mac"
         switch decisions.cancel(id, reason: Decisions.ownerDismissed) {
@@ -239,8 +237,7 @@ extension AppModel {
             // "the owner removed it"): the note waits in its queue for when it runs again.
             if let sessionID = decision.sessionID, let session = deck.session(sessionID) {
                 if session.kind == .claude {
-                    enqueue(sessionID, text: Decisions.dismissedMessage(for: decision))
-                    delivery = "queued"
+                    delivery = deliverOwnerNow(sessionID, text: Decisions.dismissedMessage(for: decision))
                 } else {
                     delivery = "terminal"
                 }
