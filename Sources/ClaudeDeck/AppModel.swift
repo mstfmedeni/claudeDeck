@@ -168,6 +168,8 @@ final class AppModel {
     var claudePath: String?
     /// Sessions being restarted (AppModel+Restart.swift): their brief exit isn't shown as "ended".
     var restartingSessions: Set<UUID> = []
+    /// Sessions the owner just stopped (Stop): their exit keeps `stoppedBy = .owner`.
+    @ObservationIgnored var ownerStops: Set<UUID> = []
 
     @ObservationIgnored let terminals = TerminalRegistry()
     /// The session helper (Settings › Sessions › "Keep sessions running when ClaudeDeck quits").
@@ -923,7 +925,10 @@ final class AppModel {
     func stop(_ id: UUID) {
         noteUserLayoutAction()
         // The owner's stop: never resumed automatically (AppModel+SessionCLIResume.swift).
-        if terminals.isRunning(id) { deck.updateSession(id) { $0.stoppedBy = .owner } }
+        if terminals.isRunning(id) {
+            deck.updateSession(id) { $0.stoppedBy = .owner }
+            ownerStops.insert(id)
+        }
         terminals.terminate(id)
     }
 
@@ -945,12 +950,14 @@ final class AppModel {
             stallTrackers[id] = nil
         }
         deck.updateSession(id) { $0.isOpen = false; $0.busyAtQuit = false; $0.helperHost = nil }
-        // Ended without a session's `close` (End Session, /exit typed in the pane, a crash): the
-        // owner's, so a message for it doesn't resume it. A restart or an account move starts it
-        // again right away (and `launch` clears this).
-        if deck.session(id)?.kind == .claude, deck.session(id)?.stoppedBy == nil,
+        // Ended without a session's `close` and not by the owner's Stop (/exit typed in the pane,
+        // a crash): `exited`, which a message resumes only for a shared project's session. A
+        // stale value from an earlier stop (a session reattached at launch keeps it) is replaced.
+        // A restart or an account move starts it again right away (and `launch` clears this).
+        let ownerStop = ownerStops.remove(id) != nil
+        if deck.session(id)?.kind == .claude, !ownerStop, deck.session(id)?.stoppedBy != .agent,
            !restartingSessions.contains(id), !switchingAccounts.contains(id) {
-            deck.updateSession(id) { $0.stoppedBy = .owner }
+            deck.updateSession(id) { $0.stoppedBy = .exited }
         }
         scheduleSave()
         onCountsChanged?()

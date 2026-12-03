@@ -57,6 +57,10 @@ import Testing
         // The automatic resume still leaves owner-stopped sessions alone.
         #expect(SessionCLI.autoResume(enabled: true, kind: .claude, running: false, stoppedBy: .owner, resumable: true) == .notAgentClosed)
         #expect(SessionCLI.autoResume(enabled: true, kind: .claude, running: false, stoppedBy: .agent, resumable: true) == .resume)
+        // Ended by itself (crash, /exit): only a shared project's session resumes; the owner's Stop never.
+        #expect(SessionCLI.autoResume(enabled: true, kind: .claude, running: false, stoppedBy: .exited, resumable: true) == .notAgentClosed)
+        #expect(SessionCLI.autoResume(enabled: true, kind: .claude, running: false, stoppedBy: .exited, resumable: true, shared: true) == .resume)
+        #expect(SessionCLI.autoResume(enabled: true, kind: .claude, running: false, stoppedBy: .owner, resumable: true, shared: true) == .notAgentClosed)
     }
 
     // MARK: resume

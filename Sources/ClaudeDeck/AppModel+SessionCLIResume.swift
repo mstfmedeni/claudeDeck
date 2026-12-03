@@ -202,7 +202,8 @@ extension AppModel {
         let enabled = deck.settings.autoResumeOnDelivery
         if let session = deck.session(id) {
             return SessionCLI.autoResume(enabled: enabled, kind: session.kind, running: isRunningForResume(id),
-                                         stoppedBy: session.stoppedBy, resumable: deck.resumableID(for: id) != nil)
+                                         stoppedBy: session.stoppedBy, resumable: deck.resumableID(for: id) != nil,
+                                         shared: isSharedTarget(id))
         }
         guard let tombstone = deck.tombstone(id) else { return .notResumable }
         return SessionCLI.autoResume(enabled: enabled, kind: .claude, running: false, stoppedBy: tombstone.stoppedBy,

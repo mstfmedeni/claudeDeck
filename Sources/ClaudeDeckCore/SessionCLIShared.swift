@@ -94,6 +94,7 @@ extension SessionCLI {
       (e.g. `close self --keep`), `send` resumes it with your text as its first message
       (`resumed`, or `resume_queued`), whoever started it. Needs "Sessions may add projects and
       start Claude sessions". `resume ID` works too, for any session.
+    - One that ended by itself (a crash, `/exit`) is resumed by `send` too.
     - One the user stopped stays stopped: `send` gives exit 1 `not_running`, `resume` exit 4
       `owner_stopped` (only the owner resumes it). Tell the user instead of retrying.
     - Closing, removing, restarting and compacting a shared session follow the usual rules

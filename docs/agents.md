@@ -1384,7 +1384,9 @@ claudedeck project set PROJECT --shared|--no-shared [--json]
   (`resumed` / `resume_queued`), whoever started it, also when it was removed from the list (by its
   id, from its record). It still needs **Sessions may add projects and start Claude sessions**, the
   caller's `start` scope and the automatic resume setting, and only a session a session stopped
-  (`stoppedBy: agent`) resumes this way: one the owner stopped stays stopped and `send` answers
+  (`stoppedBy: agent`) or one that ended by itself (`stoppedBy: exited`: a crash, `/exit`; from
+  0.6.53, before which such an end was recorded as the owner's) resumes this way: one the owner
+  stopped (Stop) stays stopped and `send` answers
   `409 not_running` (exit 1), so the sender learns the request didn't land.
 - **`resume ID`** works for any session (setting on, Claude, stopped, resumable), except one the
   owner stopped: `403 owner_stopped`.

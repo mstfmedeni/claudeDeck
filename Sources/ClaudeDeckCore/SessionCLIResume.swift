@@ -4,8 +4,13 @@ import Foundation
 /// owner (End Session, `/exit` typed in the pane, the process ending by itself). Cleared on every
 /// start. Only `agent` stops are resumed automatically when a message or an answer arrives.
 public enum SessionStopper: String, Codable, Sendable, Equatable {
+    /// A session's `close` (e.g. `close self --keep`).
     case agent
+    /// The owner's Stop.
     case owner
+    /// It ended by itself or without saying who (a crash, `/exit`, the process gone): stays
+    /// stopped like the owner's, except a shared project's session, which a message resumes.
+    case exited
 }
 
 /// What's left of a Claude session a session removed from the deck (`close --remove`, `remove`,
@@ -199,11 +204,12 @@ extension SessionCLI {
     /// only with the setting on, when it's a Claude session a session closed (never one the
     /// owner stopped), and its conversation can be resumed.
     public static func autoResume(enabled: Bool, kind: SessionKind, running: Bool, stoppedBy: SessionStopper?,
-                                  resumable: Bool) -> AutoResumeCheck {
+                                  resumable: Bool, shared: Bool = false) -> AutoResumeCheck {
         guard enabled else { return .off }
         guard kind == .claude else { return .notClaude }
         guard !running else { return .running }
-        guard stoppedBy == .agent else { return .notAgentClosed }
+        // A shared project's standing agent that just ended (not the owner's Stop) is resumed too.
+        guard stoppedBy == .agent || (shared && stoppedBy == .exited) else { return .notAgentClosed }
         return resumable ? .resume : .notResumable
     }
 
