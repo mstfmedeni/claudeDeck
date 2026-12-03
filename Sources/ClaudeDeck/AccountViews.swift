@@ -133,6 +133,13 @@ struct AccountsSettingsSection: View {
                 }
                 .font(.caption)
                 .lineLimit(1)
+                if let twin = model.sameClaudeAccount(id).first {
+                    Label("Same Claude account as \(model.accountLabel(twin)): one plan, shared limits. Switching to it doesn't help; log in with another Claude account.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer()
             if !isDefault {

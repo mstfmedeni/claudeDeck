@@ -226,6 +226,40 @@ extension AppModel {
 
     /// The Claude session that added a wait: still in the deck, removed but resumable (it comes
     /// back with the notice), or for older waits the session with its name.
+    /// The session the Portfolio writes to for a project: the one named after it (its lead),
+    /// else the running one active last, else any active last. Nil: no Claude session.
+    func portfolioTarget(_ projectID: UUID) -> DeckSession? {
+        let claude = deck.sessions.filter { $0.projectID == projectID && $0.kind == .claude }
+        let name = deck.project(projectID)?.name
+        let latest: (DeckSession, DeckSession) -> Bool = { ($0.lastActivityAt ?? $0.createdAt) < ($1.lastActivityAt ?? $1.createdAt) }
+        return claude.first { $0.name == name }
+            ?? claude.filter { terminals.isRunning($0.id) }.max(by: latest)
+            ?? claude.max(by: latest)
+    }
+
+    /// The owner writes to a project from its Portfolio card: an Owner Inbox message to its
+    /// session (portfolioTarget), typed in at once or resuming it. Nil when it went.
+    func writeFromPortfolio(project projectID: UUID, text: String) -> String? {
+        guard let target = portfolioTarget(projectID) else { return String(localized: "This project has no Claude session to write to.") }
+        return composeInbox(to: target.id, text: text, from: "from the Portfolio") == nil
+            ? String(localized: "The message couldn't be sent.") : nil
+    }
+
+    /// The owner answers a wait: a message to the session that added it (else the project's),
+    /// naming the wait. Nil when it went.
+    func replyToWait(_ id: String, text raw: String) -> String? {
+        guard let (projectID, wait) = portfolio.wait(id) else { return String(localized: "This wait is gone.") }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let creator = waitCreator(wait).flatMap { deck.session($0.id) }
+        guard let target = creator ?? portfolioTarget(projectID) else {
+            return String(localized: "This project has no Claude session to write to.")
+        }
+        let body = "Re \(wait.id) (\"\(wait.text.replacingOccurrences(of: "\n", with: " "))\"):\n\(text)"
+        return composeInbox(to: target.id, text: body, from: "about \(wait.id) in the Portfolio") == nil
+            ? String(localized: "The message couldn't be sent.") : nil
+    }
+
     func waitCreator(_ wait: PortfolioWait) -> (id: UUID, name: String)? {
         if let id = wait.createdBySession {
             if let session = deck.session(id) { return session.kind == .claude ? (id, session.name) : nil }

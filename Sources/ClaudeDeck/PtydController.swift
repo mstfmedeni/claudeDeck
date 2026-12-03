@@ -44,6 +44,9 @@ final class PtydController {
     var held: [UUID: PtydGate.HoldReason] = [:]
     /// Alive in the helper, but not a session of this deck.
     private(set) var orphans: [PtydSessionInfo] = []
+    /// Deck sessions alive in the helper that the app doesn't run (it lost track of them), since
+    /// when (AppModel.adoptLostHelperSessions).
+    var lostSessions: [UUID: Date] = [:]
     /// Set once the launch-time check is done; until then nothing that might be in the helper starts.
     private(set) var prepared = false
     /// A restart of the helper is under way.
@@ -416,6 +419,7 @@ final class PtydController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(PtydAccessWatch.interval))
                 guard let self else { return }
+                self.model?.adoptLostHelperSessions()
                 await self.watchAccessOnce()
             }
         }

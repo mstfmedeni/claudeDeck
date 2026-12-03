@@ -43,3 +43,15 @@ struct ReplySettlesNoteTests {
         #expect(note.contains("marked done"))
     }
 }
+
+struct LoggedInAccountIDTests {
+    @Test func readsTheAccountUuid() {
+        let config: [String: Any] = ["oauthAccount": ["accountUuid": "c355f45b-1", "emailAddress": "a@b.c"]]
+        #expect(ClaudeAccounts.loggedInAccountID(config) == "c355f45b-1")
+    }
+
+    @Test func nilWhenNobodyIsLoggedIn() {
+        #expect(ClaudeAccounts.loggedInAccountID(nil) == nil)
+        #expect(ClaudeAccounts.loggedInAccountID(["oauthAccount": ["accountUuid": " "]]) == nil)
+    }
+}

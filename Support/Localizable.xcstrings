@@ -27461,6 +27461,96 @@
           }
         }
       }
+    },
+    "Same Claude account as %@: one plan, shared limits. Switching to it doesn't help; log in with another Claude account.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile aynı Claude hesabı: tek plan, ortak limit. Buna geçmek işe yaramaz; başka bir Claude hesabıyla giriş yap."
+          }
+        }
+      }
+    },
+    "This project has no Claude session to write to.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu projede yazılacak bir Claude oturumu yok."
+          }
+        }
+      }
+    },
+    "The message couldn't be sent.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj gönderilemedi."
+          }
+        }
+      }
+    },
+    "This wait is gone.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu bekleme artık yok."
+          }
+        }
+      }
+    },
+    "Your reply… (Return sends, Shift-Return for a new line)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtın… (Return gönderir, Shift-Return yeni satır)"
+          }
+        }
+      }
+    },
+    "Reply to the session that posted this; it is marked done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunu gönderen oturuma yanıt ver; yapıldı olarak işaretlenir"
+          }
+        }
+      }
+    },
+    "Write to the session that added this wait": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu beklemeyi ekleyen oturuma yaz"
+          }
+        }
+      }
+    },
+    "To %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kime: %@"
+          }
+        }
+      }
+    },
+    "Write to the project… (Return sends, Shift-Return for a new line)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projeye yaz… (Return gönderir, Shift-Return yeni satır)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -396,6 +396,7 @@ struct OwnerWaitRow: View {
     let overdueDays: Int
     let hasCard: Bool
     @State private var expanded = false
+    @State private var replying = false
 
     var body: some View {
         let days = Portfolio.ageDays(since: item.since, now: now)
@@ -440,9 +441,26 @@ struct OwnerWaitRow: View {
                 }
                 .font(.system(size: size * 0.85))
                 if expanded { details }
+                if replying {
+                    PortfolioWriteField(size: size, placeholder: String(localized: "Your reply… (Return sends, Shift-Return for a new line)"),
+                                        focusOnAppear: true) { text in
+                        let error = sendReply(text)
+                        if error == nil { replying = false }
+                        return error
+                    }
+                    .padding(.top, size * 0.3)
+                }
             }
             Spacer(minLength: 8)
             HStack(spacing: 6) {
+                if canReply {
+                    Button(replying ? String(localized: "Cancel") : String(localized: "Reply")) {
+                        withAnimation(.snappy(duration: 0.2)) { replying.toggle() }
+                    }
+                    .controlSize(.large)
+                    .help(item.kind == .message ? String(localized: "Reply to the session that posted this; it is marked done")
+                          : String(localized: "Write to the session that added this wait"))
+                }
                 if let ref = item.ref {
                     Button(ref.hasPrefix("d_") ? String(localized: "Respond") : String(localized: "Open")) {
                         PortfolioRefLink.open(ref, model: model)
@@ -469,6 +487,26 @@ struct OwnerWaitRow: View {
             }
         }
         .padding(.vertical, size * 0.75)
+    }
+
+    /// A message whose session can still be reached, or a wait (to its creator or its project).
+    private var canReply: Bool {
+        switch item.kind {
+        case .message: model.inbox.message(item.id).map { model.inboxReplyBlocker($0) == nil } ?? false
+        case .wait: true
+        case .decision: false
+        }
+    }
+
+    private func sendReply(_ text: String) -> String? {
+        switch item.kind {
+        case .message:
+            model.replyToInbox(item.id, text: text, from: "in the Portfolio") ? nil : String(localized: "The reply couldn't be sent.")
+        case .wait:
+            model.replyToWait(item.id, text: text)
+        case .decision:
+            nil
+        }
     }
 
     /// The wait behind the item: its own id, or the one folded into a decision or message.
@@ -575,6 +613,16 @@ struct PortfolioDetail: View {
                 }
             }
             facts
+            section(String(localized: "Message")) {
+                if let target = model.portfolioTarget(app.projectID) {
+                    Text("To \(target.name)").font(.system(size: size * 0.85)).foregroundStyle(.secondary)
+                    PortfolioWriteField(size: size, placeholder: String(localized: "Write to the project… (Return sends, Shift-Return for a new line)")) { text in
+                        model.writeFromPortfolio(project: app.projectID, text: text)
+                    }
+                } else {
+                    Text("This project has no Claude session to write to.").font(.system(size: size * 0.95)).foregroundStyle(.secondary)
+                }
+            }
             section(String(localized: "Waiting on")) {
                 let open = app.openWaits
                 if open.isEmpty {
@@ -670,6 +718,62 @@ struct PortfolioDetail: View {
             Text(title).font(.system(size: size * 0.8, weight: .semibold)).foregroundStyle(.secondary).textCase(.uppercase)
             content()
         }
+    }
+}
+
+/// A text field that sends on Return (Shift- or Option-Return: a new line). `send` returns why it
+/// didn't go, shown under it; the text clears once it went.
+struct PortfolioWriteField: View {
+    let size: Double
+    let placeholder: String
+    var focusOnAppear = false
+    let send: (String) -> String?
+    @State private var text = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextEditor(text: $text)
+                    .font(.system(size: max(12, size * 0.9)))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 36, maxHeight: 160)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(6)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.3)))
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text(placeholder).font(.system(size: max(12, size * 0.9)))
+                                .foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
+                        }
+                    }
+                    .focused($focused)
+                    .onKeyPress(.return, phases: .down) { press in
+                        if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { return .ignored }
+                        submit()
+                        return .handled
+                    }
+                Button(action: submit) {
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 24))
+                }
+                .buttonStyle(.borderless)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help("Send (Return)")
+            }
+            if let error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+        .onAppear { if focusOnAppear { focused = true } }
+    }
+
+    private func submit() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        error = send(trimmed)
+        if error == nil { text = "" }
     }
 }
 

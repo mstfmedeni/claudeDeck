@@ -311,7 +311,9 @@ processes, so quitting, a crash or an update of ClaudeDeck no longer ends them.
 - **At launch** ClaudeDeck asks the helper which sessions are still alive and reattaches to them: the
   last 4 MB of each terminal's output is replayed, then it streams live. A session that is still alive
   is never resumed with `claude --resume`; only sessions the helper no longer has go through the usual
-  resume path.
+  resume path. While it runs, a session ClaudeDeck shows as stopped although its process is still
+  alive in the helper (it lost track of it) is attached again within two minutes (Activity Log), so
+  its status, `resume` and simulator holds follow the real process.
 - **Turning it on** affects sessions started afterwards; open ones stay where they are. **Turning it off**
   asks whether to keep the helper's sessions until they end or end them now.
 - **Quitting** disconnects from the helper; the quit question says so.

@@ -1506,6 +1506,12 @@ does what, where it stands and what waits on whom without asking: what the app d
 the store's state and version, the last 28 days' downloads and revenue, free-text notes, the
 project's status line (above), and its **waits**. **Sessions keep their app's card true.**
 
+The owner can write from it too (since 0.6.59): a card's **Message** field sends an
+`[Owner message m_…]` to the project's session (the one named after the project, else the running
+one active last); **Reply** on a "Waiting on you" row answers an inbox post (`[Owner reply to m_…]`,
+which settles it) or, for a wait, sends `[Owner message m_…]` starting `Re w_… ("wait text"):` to
+the session that added it (else the project's). Read it as the owner's answer to that wait.
+
 ```sh
 claudedeck app set PROJECT [--description TEXT] [--stage dev|review|live|paused|stopped] [--store TEXT] \
                    [--version TEXT] [--downloads N] [--revenue TEXT] [--metrics-period TEXT] [--json]

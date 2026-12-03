@@ -116,8 +116,18 @@ extension AppModel {
     /// and ClaudeDeck's own record of it being used up.
     func accountStanding(_ id: String) -> AccountStanding {
         let monitor = usageMonitor(forAccount: id)
+        // A limit hit on any login of the same Claude account holds for this one too: moving
+        // there would only hit it again.
+        let limitedUntil = ([id] + sameClaudeAccount(id)).compactMap { accountLimits[$0]?.until }.max()
         return AccountStanding(id: id, loggedIn: id == ClaudeAccounts.defaultID || accountLogins[id] != nil,
-                               usage: monitor?.state.usage ?? monitor?.lastKnownUsage, limitedUntil: accountLimits[id]?.until)
+                               usage: monitor?.state.usage ?? monitor?.lastKnownUsage, limitedUntil: limitedUntil)
+    }
+
+    /// The other logins (by priority) on the same Claude account as `id`: they share its plan
+    /// and limits.
+    func sameClaudeAccount(_ id: String) -> [String] {
+        guard let identity = accountIdentities[id] else { return [] }
+        return deck.settings.accountPriority.filter { $0 != id && accountIdentities[$0] == identity }
     }
 
     var accountStandings: [String: AccountStanding] {
@@ -233,15 +243,23 @@ extension AppModel {
     /// address there at login; no secret is read). The demo counts every account as logged in.
     func refreshAccountLogins() {
         var logins: [String: String] = [:]
+        var identities: [String: String] = [:]
         for account in deck.settings.accounts {
             if Self.isDemo {
                 logins[account.id] = "\(account.id)@example.com"
                 continue
             }
             let file = ClaudeAccounts.globalConfigFile(configDir: account.configDir, home: NSHomeDirectory())
-            if let email = ClaudeAccounts.loggedInEmail(ClaudeAccounts.readConfig(file)) { logins[account.id] = email }
+            let config = ClaudeAccounts.readConfig(file)
+            if let email = ClaudeAccounts.loggedInEmail(config) { logins[account.id] = email }
+            if let identity = ClaudeAccounts.loggedInAccountID(config) { identities[account.id] = identity }
+        }
+        if !Self.isDemo, let file = defaultClaudeConfigFile,
+           let identity = ClaudeAccounts.loggedInAccountID(ClaudeAccounts.readConfig(file)) {
+            identities[ClaudeAccounts.defaultID] = identity
         }
         if logins != accountLogins { accountLogins = logins }
+        if identities != accountIdentities { accountIdentities = identities }
     }
 
     /// The default account's address, for Settings (nil when not known).

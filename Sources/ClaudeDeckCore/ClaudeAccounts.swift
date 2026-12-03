@@ -279,6 +279,15 @@ public enum ClaudeAccounts {
 
     /// Who is logged in, from the config Claude Code writes at login (no secret in it): the
     /// e-mail address, or nil when nobody is.
+    /// The Claude account behind a login (`oauthAccount.accountUuid`): two logins with the same
+    /// one share a single plan and its limits (an Apple login on the address of an existing
+    /// account lands in that account).
+    public static func loggedInAccountID(_ config: [String: Any]?) -> String? {
+        guard let account = config?["oauthAccount"] as? [String: Any],
+              let id = (account["accountUuid"] as? String)?.trimmingCharacters(in: .whitespaces), !id.isEmpty else { return nil }
+        return id
+    }
+
     public static func loggedInEmail(_ config: [String: Any]?) -> String? {
         guard let account = config?["oauthAccount"] as? [String: Any] else { return nil }
         let email = (account["emailAddress"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

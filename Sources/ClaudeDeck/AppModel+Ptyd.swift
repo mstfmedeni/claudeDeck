@@ -33,6 +33,37 @@ extension AppModel {
         if changed { saveNow() }
     }
 
+    /// Every minute: a deck session the app shows as stopped while its process is alive in the
+    /// helper (the app lost track of it) is attached again, so its pane, status, `resume` and
+    /// simulator holds follow the real process (its holds are released only when it really
+    /// ends). Only after it was seen that way twice, a minute apart: a session being stopped or
+    /// restarted right now is alive in the helper for a moment.
+    func adoptLostHelperSessions() {
+        guard ptyd.client != nil else { ptyd.lostSessions = [:]; return }
+        var lost: [UUID: Date] = [:]
+        let now = Date()
+        for session in deck.sessions where !terminals.isRunning(session.id) && ptyd.held[session.id] == nil
+            && !restartingSessions.contains(session.id) && !switchingAccounts.contains(session.id)
+            && !pendingAccountMoves.contains(session.id) {
+            let info: PtydSessionInfo, readOnly: Bool
+            switch ptyd.gate(for: session) {
+            case .attach(let found): (info, readOnly) = (found, false)
+            case .attachReadOnly(let found): (info, readOnly) = (found, true)
+            default: continue
+            }
+            let since = ptyd.lostSessions[session.id] ?? now
+            guard now.timeIntervalSince(since) >= PtydAccessWatch.interval * 0.9 else {
+                lost[session.id] = since
+                continue
+            }
+            ptydLog.error("session \(session.id.uuidString, privacy: .public) alive in the helper (pid \(info.pid)) but not shown as running: attached again")
+            logAgent(session.name, inbound: false, "its process (pid \(info.pid)) was still running in the session helper while ClaudeDeck showed it stopped: attached again", ok: false)
+            mutate(userInitiated: false) { $0.updateSession(session.id) { $0.stoppedBy = nil } }
+            attachFromHelper(session.id, info, readOnly: readOnly)
+        }
+        ptyd.lostSessions = lost
+    }
+
     /// A session started in (or was attached to) the helper: remember where it runs, so the
     /// next launch reattaches instead of resuming.
     func helperSessionStarted(_ id: UUID, _ info: PtydSessionInfo, instance: String) {

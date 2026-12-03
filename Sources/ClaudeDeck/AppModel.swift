@@ -271,6 +271,9 @@ final class AppModel {
     var switchingAccounts: Set<UUID> = []
     /// Who is logged in on each account (from its `.claude.json`), refreshed with the usage.
     var accountLogins: [String: String] = [:]
+    /// The Claude account (accountUuid) behind each login, the default one included
+    /// (refreshAccountLogins): logins sharing one share its limits.
+    var accountIdentities: [String: String] = [:]
     /// The limit hit each session was last offered a switch for (notify mode: one offer per hit).
     @ObservationIgnored var accountSwitchOffered: [UUID: Date] = [:]
     /// A notification's "Switch account" action, posted by AttentionCenter.
