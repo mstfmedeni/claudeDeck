@@ -303,6 +303,12 @@ for the text when a session closed it: `resumed:` or `resume_queued:` (`--json`:
 `{"delivered":"resumed"}`, `{"delivered":"resume_queued","queue_id":"q_…"}`). A Claude session
 of a [shared project](#shared-standing-agent-projects) always gets the text typed (never a
 note), and any session's `send` resumes it when a session stopped it.
+A Claude session on its way out (`close` typed `/exit`, or Claude Code reported SessionEnd) is
+treated as stopped: once its process is gone it resumes with the text as its first message
+(`resumed:`), or the text waits in its queue. One that is still starting (no hook from the new
+process yet, e.g. right after `resume`) gets the text through its queue, typed once its prompt is
+up (`claude: queued …`). Typed earlier, the text landed on the exit screen or before Claude's input
+existed.
 
 **Environment.** While the setting is on, every terminal ClaudeDeck starts gets `CLAUDEDECK_SESSION`
 (its session id; a pane shows one session, so there's no separate pane id), `CLAUDEDECK_CLI_TOKEN`,

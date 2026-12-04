@@ -326,6 +326,9 @@ extension AppModel {
         if target.kind == .claude, enter, !moving, !terminals.isRunning(target.id),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let resumed = cliSendResume(caller, to: target.id, text: text, json: json) { return resumed }
+        if target.kind == .claude, enter, !moving, terminals.isRunning(target.id),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let late = cliSendWhileExitingOrStarting(caller, to: target, text: text, json: json) { return late }
         let sender = deck.session(caller)?.name ?? "claudedeck"
         let panes = deck.visiblePanes
         // A command terminal of the caller's own project (a dev server it restarts) takes text
@@ -492,3 +495,51 @@ private extension Result where Success == DeckSession, Failure == AgentHTTPReque
         }
     }
 }
+
+extension AppModel {
+    /// `send` to a Claude session whose process is on its way out (`/exit` typed by `close`, or
+    /// SessionEnd seen) or still starting (no hook from this process yet). Typed then, the text
+    /// landed on Claude's exit screen as a raw paste, or before its input existed. Exiting: once
+    /// the process is gone it resumes with the text as its first message (as for a stopped one),
+    /// or the text waits in its queue for the next start. Starting: the text waits in its queue,
+    /// which types it once Claude is idle. nil: deliver as usual.
+    func cliSendWhileExitingOrStarting(_ caller: UUID, to target: DeckSession, text: String, json: Bool) -> AgentHTTPResponse? {
+        let id = target.id
+        let launched = launchedAt[id] ?? .distantPast
+        let hook = hookStatuses[id].flatMap { $0.updatedAt >= launched ? $0 : nil }
+        let exiting = cliExiting.contains(id) || hook?.state == .ended
+        let sender = deck.session(caller)?.name ?? "claudedeck"
+        if exiting {
+            rememberAgentPrompt(text, in: id)
+            cli.sentAt[id] = Date()
+            logAgent(sender, inbound: true, "claudedeck send · \(target.name): it is exiting; resumes with the text once it has")
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.waitUntilStopped(id, timeout: .seconds(30))
+                guard !self.terminals.isRunning(id) else {
+                    // Didn't exit after all: its queue types it once it is idle.
+                    self.enqueue(id, text: text)
+                    return
+                }
+                if self.cliSendResume(caller, to: id, text: text, json: json) == nil {
+                    self.enqueue(id, text: text)
+                    self.logAgent(sender, inbound: true, "claudedeck send · \(target.name): not resumed; the text waits in its queue")
+                }
+            }
+            return SessionCLI.answer(200, SessionCLISent(delivered: "resumed"),
+                                     text: "resumed: \(target.name) was exiting and resumes with this as its first message once it has exited",
+                                     exit: .ok, json: json)
+        }
+        if hook == nil, Date().timeIntervalSince(launched) < 120 {
+            rememberAgentPrompt(text, in: id)
+            enqueue(id, text: text)
+            cli.sentAt[id] = Date()
+            logAgent(sender, inbound: true, "claudedeck send → queued (still starting) · \(target.name)")
+            return SessionCLI.answer(200, SessionCLISent(delivered: "claude"),
+                                     text: "claude: queued for \(target.name); it is still starting and gets it once its prompt is up",
+                                     exit: .ok, json: json)
+        }
+        return nil
+    }
+}
+

@@ -194,6 +194,9 @@ final class AppModel {
     @ObservationIgnored private(set) var pendingCompact: Set<UUID> = []
     /// Sessions with a `claudedeck compact` waiting for their turn to end (AppModel+SessionCLICompact).
     @ObservationIgnored var cliCompactsPending: Set<UUID> = []
+    /// Sessions `close` has typed `/exit` into and that haven't exited yet (a `send` meanwhile
+    /// resumes them afterwards instead of typing onto the exit screen).
+    @ObservationIgnored var cliExiting: Set<UUID> = []
     /// Automatically resumed sessions that get the "continue" message once resumed (and compacted).
     @ObservationIgnored private(set) var pendingContinue: Set<UUID> = []
     // MARK: Remote Control (AppModel+RemoteControl) — begin

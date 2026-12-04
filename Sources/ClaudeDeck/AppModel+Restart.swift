@@ -148,6 +148,8 @@ extension AppModel {
     /// Returns once the process is gone or `grace` has passed; true if it's gone.
     @discardableResult
     func typeExit(_ id: UUID, grace: Duration) async -> Bool {
+        cliExiting.insert(id)
+        defer { cliExiting.remove(id) }
         terminals.type("\u{3}", into: id)
         try? await Task.sleep(for: .milliseconds(200))
         if terminals.isRunning(id) { terminals.type("/exit\r", into: id) }
