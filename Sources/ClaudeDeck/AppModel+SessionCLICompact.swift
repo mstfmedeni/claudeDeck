@@ -64,7 +64,7 @@ extension AppModel {
             logAgent(callerName, inbound: true, "claudedeck compact \(label): /compact typed")
             // Right away, so a `wait` that follows doesn't see the idle from before the typing.
             cli.sentAt[id] = Date()
-            Task { @MainActor [weak self] in await self?.typeCompact(id) }
+            Task { @MainActor [weak self] in await self?.compactThenContinue(id, name: target.name, by: callerName) }
             return compactingAnswer(id, pending: false, toSelf: false, json: json)
         }
     }
@@ -95,8 +95,8 @@ extension AppModel {
                     let progress = SessionCLI.claudeProgress(state: state, updatedAt: self.hookStatuses[id]?.updatedAt,
                                                              sentAt: requestedAt)
                     if progress == .finished(0) {
-                        await self.typeCompact(id)
                         self.logAgent(callerName, inbound: true, "claudedeck compact · \(name): /compact typed after the turn")
+                        await self.compactThenContinue(id, name: name, by: callerName)
                         return
                     }
                 }
@@ -104,6 +104,25 @@ extension AppModel {
             }
             self.logAgent(callerName, inbound: true, "claudedeck compact · \(name): given up, the turn didn't end in \(Int(SessionCLI.compactLimit / 60)) minutes", ok: false)
         }
+    }
+
+    /// What a session hears once `claudedeck compact` has compacted it. Without it, a session that
+    /// compacted itself mid-task sat at an empty prompt until someone wrote to it.
+    static let afterCompactMessage = "[ClaudeDeck] Compaction finished. Re-read docs/HANDOFF.md (and docs/AGENDA.md) and continue your open task now. If nothing is open, say so in one line and stop as usual."
+
+    /// `/compact`, then (once a hook newer than it says idle) the continue message.
+    func compactThenContinue(_ id: UUID, name: String, by callerName: String) async {
+        let sentAt = Date()
+        await typeCompact(id)
+        await waitUntilIdle(id, after: sentAt, timeout: .seconds(900))
+        guard terminals.isRunning(id), hookStatuses[id].map({ $0.updatedAt > sentAt && $0.state == .idle }) == true,
+              !status(of: id).display.isBlocked else {
+            logAgent(callerName, inbound: true, "claudedeck compact · \(name): no continue message (compaction didn't finish idle)", ok: false)
+            return
+        }
+        try? await Task.sleep(for: .seconds(1))
+        await sendContinueMessage(id, message: Self.afterCompactMessage)
+        logAgent(callerName, inbound: true, "claudedeck compact · \(name): compacted, told to continue from HANDOFF")
     }
 
     /// Types `/compact` into an idle Claude: Ctrl+C first clears a draft in the prompt (as

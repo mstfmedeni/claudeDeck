@@ -917,7 +917,7 @@ final class AppModel {
     }
 
     /// Waits for a hook event newer than `after` that leaves the session idle (e.g. compaction done).
-    private func waitUntilIdle(_ id: UUID, after: Date, timeout: Duration) async {
+    func waitUntilIdle(_ id: UUID, after: Date, timeout: Duration) async {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline, terminals.isRunning(id) {
             if let hook = hookStatuses[id], hook.updatedAt > after, hook.state == .idle { return }

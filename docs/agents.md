@@ -831,6 +831,11 @@ would (Ctrl+C first clears a draft in its prompt). Without an ID it compacts the
   `claudedeck compact`. The answer comes at once (`compacting after this turn`, `--json`:
   `{"compacting":true,"id":…,"pending":true}`); `/compact` is typed once a hook says the current
   turn is over (the same deferred mechanism as `close self`).
+- **Then it continues:** once the compaction has finished (a hook newer than `/compact` says
+  idle, within 15 minutes), ClaudeDeck types `[ClaudeDeck] Compaction finished. Re-read
+  docs/HANDOFF.md (and docs/AGENDA.md) and continue your open task now…` into it, for itself and
+  for a session it started alike, so a session that compacted mid-task doesn't sit at an empty
+  prompt. Not when the session is waiting on a permission or a question then (logged).
 - **A Claude session it started** (directly or through sessions it started: the `close` chain,
   `mayClose`): idle (or at its usage limit) → typed now (`compacting`, `"pending":false`);
   working → typed once its turn is over (`compacting after its turn`, `"pending":true`); waiting
