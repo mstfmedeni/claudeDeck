@@ -192,6 +192,11 @@ struct InboxComposer: View {
     @Environment(AppModel.self) private var model
     let size: Double
     @FocusState private var focused: Bool
+    /// The editor's own text. Bound straight to the shared draft, the text view was reset to an
+    /// older draft whenever an update overtook the typing (a busy main thread, another inbox
+    /// view), so letters vanished as they were typed. The draft follows this; this follows the
+    /// draft only while the editor isn't being typed in, or when a send empties it.
+    @State private var text = ""
 
     var body: some View {
         let ui = model.inboxUI
@@ -213,7 +218,7 @@ struct InboxComposer: View {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
             HStack(alignment: .bottom, spacing: 8) {
-                TextEditor(text: Binding(get: { ui.draft }, set: { ui.draft = $0 }))
+                TextEditor(text: $text)
                     .font(.system(size: max(12, size * 0.9)))
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 36, maxHeight: 160)
@@ -222,7 +227,7 @@ struct InboxComposer: View {
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.3)))
                     .overlay(alignment: .topLeading) {
-                        if ui.draft.isEmpty {
+                        if text.isEmpty {
                             Text(ui.replyTo == nil ? "Write to the session… (Return sends, Shift-Return for a new line)" : "Your reply…")
                                 .foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
                         }
@@ -230,20 +235,33 @@ struct InboxComposer: View {
                     .focused($focused)
                     .onKeyPress(.return, phases: .down) { press in
                         if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { return .ignored }
-                        model.sendInboxDraft()
+                        send()
                         return .handled
                     }
-                Button { model.sendInboxDraft() } label: {
+                Button { send() } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 24))
                 }
                 .buttonStyle(.borderless)
-                .disabled(ui.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .help("Send (Return)")
             }
         }
         .padding(12)
         .onChange(of: ui.replyTo) { _, value in if value != nil { focused = true } }
         .onChange(of: ui.mainMode) { _, mode in if mode == .inbox { focused = true } }
+        .onAppear { text = ui.draft }
+        .onChange(of: text) { _, value in if ui.draft != value { ui.draft = value } }
+        .onChange(of: ui.draft) { _, value in
+            // While typing here only a send (which empties it) changes the text.
+            if value != text, !focused || value.isEmpty { text = value }
+        }
+    }
+
+    /// Sends what the editor shows, even if the draft hasn't caught up yet.
+    private func send() {
+        model.inboxUI.draft = text
+        model.sendInboxDraft()
+        text = model.inboxUI.draft
     }
 
     private var targetPicker: some View {
