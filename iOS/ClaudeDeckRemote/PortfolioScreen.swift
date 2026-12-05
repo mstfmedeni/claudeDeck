@@ -170,6 +170,8 @@ struct PortfolioRow: View {
 
 struct PortfolioScreen: View {
     @Environment(RemoteStore.self) private var store
+    /// The stage pill above the app list (nil: every stage), as on the Mac.
+    @State private var stage: AppStage?
 
     var body: some View {
         let ui = store.portfolioUI
@@ -215,10 +217,52 @@ struct PortfolioScreen: View {
             }
             .padding(.top, 40)
         }
-        ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+        stagePills(apps)
+        let shown = apps.filter { stage == nil || $0.stage == stage }
+        ForEach(Array(shown.enumerated()), id: \.element.id) { index, app in
             if index > 0 { Divider().padding(.leading, 60) }
             PortfolioAppRow(app: app)
         }
+    }
+
+    /// "All · In development 3 · Live 5 …": one pill per stage that has apps; a tap narrows the
+    /// list to it, a second tap (or All) shows every app again.
+    @ViewBuilder
+    private func stagePills(_ apps: [PortfolioApp]) -> some View {
+        let counts = Dictionary(grouping: apps.compactMap(\.stage), by: { $0 }).mapValues(\.count)
+        let stages = AppStage.allCases.filter { (counts[$0] ?? 0) > 0 }
+        if !stages.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    pill(String(localized: "All"), count: apps.count, color: .accentColor, on: stage == nil) { stage = nil }
+                    ForEach(stages, id: \.self) { item in
+                        pill(item.title, count: counts[item] ?? 0, color: PortfolioStageChip.color(item), on: stage == item) {
+                            stage = stage == item ? nil : item
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            .onChange(of: stages) { _, now in if let stage, !now.contains(stage) { self.stage = nil } }
+        }
+    }
+
+    private func pill(_ title: String, count: Int, color: Color, on: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy) { action() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(count)").font(.subheadline.weight(.bold).monospacedDigit()).opacity(0.75)
+            }
+            .foregroundStyle(on ? Color.white : color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(on ? color : color.opacity(0.14), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder
