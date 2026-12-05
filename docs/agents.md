@@ -926,10 +926,12 @@ owner's MCP servers, onboarding answers and each folder's trust are copied into 
   also gets a notification (and a push to the phone when remote mode is on). **Notify me**
   instead offers the move in a notification with a **Switch Account** button. Pinned sessions
   (their menu › Account › Keep on This Account) and sessions in a pinned project never move.
-- **Idle sessions on a used-up account** move silently to one with room before they are next
-  used: on their own (every 30 seconds) when they sit at their prompt, and in any case the moment
-  a message is about to go in (a queued prompt, `claudedeck send`, a decision's answer, the
-  phone): the message waits in the session's queue and goes in once it is back. Never a session
+- **Idle sessions on a used-up account** move silently to one with room when work comes in: the
+  moment a message is about to go in (a queued prompt, `claudedeck send`, a decision's answer,
+  the owner's inbox reply, the phone) the message waits in the session's queue and goes in once
+  it is back. They aren't moved on their own while nobody uses them (that restarted sessions
+  for nothing). The move needs nothing from the used-up account (the same transcript resumes on
+  the other one), so a session on an account at 100% moves just the same. Never a session
   in the middle of a turn, with a prompt or question on screen, or pinned. A session with
   background tasks still running (a `run_in_background` shell or agent with no
   `<task-notification>` yet) isn't moved on its own, since the move would end them; it moves
@@ -939,10 +941,8 @@ owner's MCP servers, onboarding answers and each folder's trust are copied into 
   sessions start on**), else on the first account by priority with room. Once that account
   clearly has room again (5 points below **Near the limit at**, usage known), a session that was
   moved off it goes back: a stopped one when it next starts (`send --enter`, `resume`, an
-  auto-resume for a decision's answer), an idle one on its own after 15 minutes at its prompt (a move costs the next turn a cold
-  prompt cache, so not one that just finished a turn)
-  (one per 30 seconds; never while working, blocked, with background tasks, pinned, or within 10
-  minutes of its last move). Only with **Switch to another account**. `claudedeck account list`
+  auto-resume for a decision's answer), a running one when its next message is about to go in
+  (never while working, blocked, pinned, or within 10 minutes of its last move). Only with **Switch to another account**. `claudedeck account list`
   shows the sessions that aren't on the account they belong on and why (JSON: `away` on each
   account, with `belongsOn`, `running`, `reason` and `until`).
 - **No flapping:** a session leaves an account only when it is used up and goes back only when

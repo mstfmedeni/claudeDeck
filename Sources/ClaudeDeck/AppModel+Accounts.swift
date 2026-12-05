@@ -591,13 +591,12 @@ extension AppModel {
     // MARK: Keeping sessions on accounts with room
 
     /// Every half minute and after every usage reading (with "switch accounts" on): a session
-    /// stopped on its limit moves as soon as another account has room; an idle one sitting on a
-    /// used-up account moves (silently) before it is next used. One at a time.
+    /// stopped on its limit moves as soon as another account has room. One at a time. Idle
+    /// sessions move only when a message is about to go in (holdForAccountMove).
     func balanceAccounts() async {
         guard hasOtherAccounts, deck.settings.accountSwitchMode == .auto, !balancingAccounts else { return }
         balancingAccounts = true
         defer { balancingAccounts = false }
-        var returned = false
         for session in deck.sessions where session.kind == .claude {
             let id = session.id
             guard terminals.isRunning(id), !switchingAccounts.contains(id), !restartingSessions.contains(id),
@@ -607,35 +606,10 @@ extension AppModel {
                 await moveAfterLimit(id)
                 continue
             }
-            guard readyForInput(id) else { continue }
-            if case .move = decideAccountMove(facts, trigger: .idle) {
-                // Only now read the transcript: a move would end its background tasks.
-                var withTasks = facts
-                withTasks.backgroundTasks = await hasBackgroundTasks(id)
-                guard readyForInput(id), case .move(let target) = decideAccountMove(withTasks, trigger: .idle) else { continue }
-                if case .failure(let refusal) = await switchAccount(id, to: target, reason: .idle) {
-                    automaticMoveFailed(id, to: target, refusal)
-                }
-                continue
-            }
-            // Back where it belongs: one session per round, idle a little while (not one that
-            // just finished a turn and is about to get the next message).
-            guard !returned, idleFor(id) >= Self.returnIdleAfter,
-                  case .move = returnDecision(session, facts: facts, running: true) else { continue }
-            var withTasks = facts
-            withTasks.backgroundTasks = await hasBackgroundTasks(id)
-            guard readyForInput(id), let current = deck.session(id),
-                  case .move(let target) = returnDecision(current, facts: withTasks, running: true) else { continue }
-            returned = true
-            if case .failure(let refusal) = await switchAccount(id, to: target, reason: .back) {
-                automaticMoveFailed(id, to: target, refusal)
-            }
+            // An idle session isn't moved here: it moves when work comes in (holdForAccountMove),
+            // so sessions nobody uses aren't restarted for nothing.
         }
     }
-
-    /// An idle session goes back to the account it belongs on only after sitting idle this long
-    /// (the move restarts it on another account: its next turn starts without a warm prompt cache).
-    static let returnIdleAfter: TimeInterval = 15 * 60
 
     /// Seconds since its last hook event (how long it has sat at its prompt).
     func idleFor(_ id: UUID) -> TimeInterval {
@@ -698,8 +672,17 @@ extension AppModel {
     func holdForAccountMove(_ id: UUID) -> Bool {
         if pendingAccountMoves.contains(id) || switchingAccounts.contains(id) { return true }
         guard hasOtherAccounts, deck.settings.accountSwitchMode == .auto, terminals.isRunning(id),
-              !restartingSessions.contains(id), let facts = accountMoveFacts(id),
-              case .move(let target) = decideAccountMove(facts, trigger: .delivery) else { return false }
+              !restartingSessions.contains(id), let facts = accountMoveFacts(id) else { return false }
+        let target: String
+        if case .move(let away) = decideAccountMove(facts, trigger: .delivery) {
+            target = away
+        } else if readyForInput(id), backgroundTaskCheck[id]?.running != true, let session = deck.session(id),
+                  case .move(let home) = returnDecision(session, facts: facts, running: true) {
+            // Back to the account it belongs on, now that work comes in (not on its own while idle).
+            target = home
+        } else {
+            return false
+        }
         pendingAccountMoves.insert(id)
         Task { [weak self] in
             guard let self else { return }

@@ -774,12 +774,12 @@ public struct SessionCLIAwaySession: Codable, Sendable, Equatable {
         switch reason {
         case "pinned": return "pinned (itself or its project); never moved automatically"
         case "switching_off": return "automatic switching is off (Settings › Accounts)"
-        case "working": return "working; moves back once idle"
+        case "working": return "working; moves back with its next message after this turn"
         case "blocked": return "waiting on a prompt; moves back once answered and idle"
         case "background_tasks": return "background tasks still run in it; moves back once they end"
         case "cooldown": return "moved a moment ago; moves back " + (until.map { "in " + UsageFormat.countdown(to: $0, now: now) } ?? "soon")
         case "next_start": return "stopped; starts there next time"
-        default: return "idle; moves back after 15 minutes at its prompt (one session per half minute)"
+        default: return "idle; moves back when its next message comes in"
         }
     }
 }
