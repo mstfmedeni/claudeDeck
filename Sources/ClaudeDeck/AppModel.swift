@@ -332,6 +332,7 @@ final class AppModel {
     func start() {
         ptyd.model = self
         if !Self.isDemo { installHooks() }
+        startResourcesDropWatch()
         automations = AutomationScheduler(model: self) // marks runs interrupted by the last quit
         githubEvents = automations.map { GitHubEventPoller(model: self, scheduler: $0) }
         watcher = DirectoryWatcher(url: statusDir) { [weak self] in

@@ -419,6 +419,11 @@ hold new work); `overloaded` means a real risk of the Mac locking up: new work w
 **calming rules** kick in. Each overload trigger has its own switch and value in
 Settings › Resources ("Ne zaman fren yapılsın?"), shown there with its live value (red while it
 fires):
+(Values can also be dropped in for the owner: a `resources-apply.json` beside deck.json with
+some of `deck.json`'s `settings.load` keys, e.g. `{"buildSlots":10,"overloadFactor":10}`, is
+merged into the settings at launch or within half a minute, then removed and logged in the
+Activity Log; one that doesn't decode is renamed `.rejected`. The running app rewrites deck.json
+from memory, so editing it directly doesn't stick.)
 
 | Trigger (`triggers[].trigger`) | Default |
 |---|---|

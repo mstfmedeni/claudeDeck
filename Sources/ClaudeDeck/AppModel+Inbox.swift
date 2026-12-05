@@ -309,7 +309,7 @@ extension AppModel {
 
     // MARK: Kept on disk (Application Support/inbox.json)
 
-    private var inboxURL: URL {
+    var inboxURL: URL {
         DeckDataStore.default().url.deletingLastPathComponent().appending(path: "inbox.json")
     }
 
