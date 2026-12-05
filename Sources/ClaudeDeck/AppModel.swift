@@ -146,7 +146,24 @@ final class AppModel {
     /// An agent signed itself up through the local API and waits for approval (a notification).
     @ObservationIgnored var onAgentRegistered: ((AgentRegistration) -> Void)?
     /// Last time the user looked at a session while it was idle (clears the yellow "unseen" badge).
-    private var seenAt: [UUID: Date] = [:]
+    /// Kept across launches: otherwise every finished session was "your turn" again in Waiting on
+    /// You after each relaunch.
+    private var seenAt: [UUID: Date] = AppModel.loadSeenAt() {
+        didSet { AppModel.saveSeenAt(seenAt) }
+    }
+    private static let seenAtKey = "attention.seenAt"
+
+    private static func loadSeenAt() -> [UUID: Date] {
+        let raw = UserDefaults.windowState.dictionary(forKey: seenAtKey) as? [String: Double] ?? [:]
+        var out: [UUID: Date] = [:]
+        for (key, value) in raw { if let id = UUID(uuidString: key) { out[id] = Date(timeIntervalSince1970: value) } }
+        return out
+    }
+
+    private static func saveSeenAt(_ seen: [UUID: Date]) {
+        UserDefaults.windowState.set(Dictionary(uniqueKeysWithValues: seen.map { ($0.key.uuidString, $0.value.timeIntervalSince1970) }),
+                                  forKey: seenAtKey)
+    }
     var hookError: String?
     /// Project shown in the file browser: the last project or session clicked in the sidebar.
     var browsedProjectID: UUID?
