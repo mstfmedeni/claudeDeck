@@ -98,6 +98,21 @@ import Testing
         #expect(r.exists("work"))
     }
 
+    /// The main checkout's submodule reads its objects from a worktree's: that worktree stays.
+    @Test func borrowedSubmoduleObjects() throws {
+        let sub = try Repo(), r = try Repo()
+        r.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.dir.path, "Vendor/Sub")
+        r.git("commit", "-qm", "sub")
+        let wt = r.add("lender")
+        r.git("-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init", at: wt)
+        let objects = r.dir.appending(path: ".git/worktrees/lender/modules/Vendor/Sub/objects").path
+        #expect(FileManager.default.fileExists(atPath: objects))
+        try r.write(".git/modules/Vendor/Sub/objects/info/alternates", objects + "\n")
+        #expect(r.sweep().isEmpty)
+        try FileManager.default.removeItem(at: r.dir.appending(path: ".git/modules/Vendor/Sub/objects/info/alternates"))
+        #expect(r.sweep() == ["lender"])
+    }
+
     @Test func alertsStartOnce() {
         var alerts = DiskAlerts()
         let s = LoadSettings()

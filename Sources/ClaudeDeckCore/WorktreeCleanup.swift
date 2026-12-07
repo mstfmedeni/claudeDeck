@@ -5,7 +5,7 @@ import Foundation
 // main branch. Only the folder goes; the branch and its commits always stay.
 
 public enum WorktreeKeep: String, Sendable, Equatable {
-    case notOurs, locked, missing, session, agents, operation, gitError, changes, notMerged, ignoredFiles, submodule, recent, process
+    case notOurs, locked, missing, session, agents, operation, gitError, changes, notMerged, ignoredFiles, submodule, borrowed, recent
 }
 
 public enum WorktreeCleanup {
@@ -105,6 +105,7 @@ public enum WorktreeCleanup {
             guard let out = Git.run(["submodule", "--quiet", "foreach", "--quiet", "--recursive", check], in: dir) else { return .submodule }
             let lines = out.split(separator: "\n")
             if lines.contains(where: { !$0.hasPrefix("!! ") || !isBuildOutput(String($0.dropFirst(3))) }) { return .submodule }
+            if objectsBorrowed(worktreeGitDir: gitDir, path: path, main: main) { return .borrowed }
         }
         return nil
     }
@@ -158,6 +159,43 @@ public enum WorktreeCleanup {
             return names.contains { visit(path + "/" + $0, depth + 1) }
         }
         return visit(dir.path, 0)
+    }
+
+    /// Another checkout's submodule (the main one's included) reads its objects from this worktree's
+    /// (`git submodule update --reference` writes `objects/info/alternates`): removing this one
+    /// would leave that one without its commits. True too when it can't be told.
+    private static func objectsBorrowed(worktreeGitDir: String, path: String, main: GitWorktree) -> Bool {
+        let fm = FileManager.default
+        guard let range = worktreeGitDir.range(of: "/worktrees/", options: .backwards) else { return true }
+        let common = String(worktreeGitDir[..<range.lowerBound])
+        /// Submodules' git folders nest by name ("Vendor/lib"), and inside each other's `modules`.
+        func borrows(_ folder: String) -> Bool {
+            if fm.fileExists(atPath: folder + "/objects") {
+                let file = folder + "/objects/info/alternates"
+                if fm.fileExists(atPath: file) {
+                    guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { return true }
+                    for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+                        let target = line.hasPrefix("/") ? String(line) : folder + "/objects/" + line
+                        if isInside(target, worktreeGitDir) || isInside(target, path) { return true }
+                    }
+                }
+                return borrowsBelow(folder + "/modules")
+            }
+            return borrowsBelow(folder)
+        }
+        func borrowsBelow(_ folder: String) -> Bool {
+            guard let names = try? fm.contentsOfDirectory(atPath: folder) else { return fm.fileExists(atPath: folder) }
+            return names.contains { name in
+                var isDir: ObjCBool = false
+                return fm.fileExists(atPath: folder + "/" + name, isDirectory: &isDir) && isDir.boolValue && borrows(folder + "/" + name)
+            }
+        }
+        if borrows(common) { return true } // its own objects, then modules/
+        guard let others = try? fm.contentsOfDirectory(atPath: common + "/worktrees") else { return true }
+        return others.contains { name in
+            let dir = common + "/worktrees/" + name
+            return !Git.samePath(dir, worktreeGitDir) && borrowsBelow(dir + "/modules")
+        }
     }
 
     private static func hasSubmodules(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path + "/.gitmodules") }

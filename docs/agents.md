@@ -1992,6 +1992,7 @@ under `<repo>/.claude/worktrees` (`claude --worktree`, isolated sub-agents) go, 
 - HEAD is in the main branch (`main`, `master`, or the main checkout's branch);
 - nothing is uncommitted or untracked, and ignored files are build output only (no keys, `.env`, archives);
 - nothing changed in it for 6 hours, it isn't locked, and no process works in it;
+- no other checkout's submodule reads its objects from it (git alternates);
 - no session of the deck, stopped ones included, uses it, and for `agent-*` no session of the
   project has sub-agents at work.
 
