@@ -423,6 +423,23 @@ public enum SessionCLI {
         return false
     }
 
+    /// A Claude session the caller of `close self` started that still runs.
+    public struct RunningChild: Equatable, Sendable {
+        public var name: String
+        public var state: String
+        public init(name: String, state: String) {
+            self.name = name
+            self.state = state
+        }
+    }
+
+    /// `close self`'s extra line when sessions it started still run; nil when none does.
+    public static func runningChildrenWarning(_ children: [RunningChild]) -> String? {
+        guard !children.isEmpty else { return nil }
+        let names = children.map { "\($0.name) (\($0.state))" }.joined(separator: ", ")
+        return "warning: sessions you started still run: \(names)"
+    }
+
     /// Whether `close` also removes the session from the deck: `--remove` always does, `--keep`
     /// never does, otherwise Settings › "Closed sessions are removed from the list" decides.
     /// (`--remove` wins over `--keep`; the script refuses both together.)
@@ -967,7 +984,10 @@ public struct SessionCLIClosed: Encodable, Sendable, Equatable {
     public var forced: Bool
     public var pending: Bool
     public var removed: Bool
-    public init(closed: Bool, id: UUID, forced: Bool, pending: Bool = false, removed: Bool = false) {
+    /// `close self`: the Claude sessions it started that still run.
+    public var runningChildren: [String]
+    public init(closed: Bool, id: UUID, forced: Bool, pending: Bool = false, removed: Bool = false, runningChildren: [String] = []) {
+        self.runningChildren = runningChildren
         self.closed = closed
         self.id = id
         self.forced = forced
@@ -975,9 +995,9 @@ public struct SessionCLIClosed: Encodable, Sendable, Equatable {
         self.removed = removed
     }
 
-    private enum CodingKeys: String, CodingKey { case closed, id, forced, pending, removed }
+    private enum CodingKeys: String, CodingKey { case closed, id, forced, pending, removed, runningChildren }
 
-    /// `pending` only for `close self`, `removed` only when true
+    /// `pending` only for `close self`, `removed` only when true, `runningChildren` only when any
     /// (`{"closed":true,"id":…,"forced":false}` otherwise).
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -986,6 +1006,7 @@ public struct SessionCLIClosed: Encodable, Sendable, Equatable {
         try c.encode(forced, forKey: .forced)
         if pending { try c.encode(pending, forKey: .pending) }
         if removed { try c.encode(removed, forKey: .removed) }
+        if !runningChildren.isEmpty { try c.encode(runningChildren, forKey: .runningChildren) }
     }
 }
 

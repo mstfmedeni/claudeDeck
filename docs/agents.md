@@ -731,7 +731,9 @@ sessions they started (`startedBy` / `openedBy` all the way up); never one the o
   on the owner: `409 blocked` (exit 3); still there after `/exit`: `409 still_running` (exit
   124). `--force` ends the process in each of those cases. `close self` answers at once
   (`closing: after this turn`, `"pending":true`) and ends once the current turn is over (`--force`:
-  right away). The close is in the Activity Log; the session that started the closed one is told
+  right away). When Claude sessions it started still run, a second line names them (`warning:
+  sessions you started still run: ios (working)`; `--json`: `"runningChildren":["ios"]`); it
+  closes all the same. The close is in the Activity Log; the session that started the closed one is told
   only with **Tell the starter when a session it started is closed** on (off by default): a
   one-line message in its queue, typed once it is idle. Never an owner note.
 - **Removing after the close:** with **Closed sessions are removed from the list too** (under the
@@ -802,6 +804,9 @@ answer arrives for it**, on by default): a stopped Claude session whose `stopped
   `delivered: resumed`, or `resume_queued` with a
   `queue_id` when the cap, the rate limit or the Mac's load says wait. A removed one (by its id) is
   restored first. When it isn't eligible, `send` is `409 not_running` as before.
+  **Reporting to the starter:** a session's `send` to the session that started it (only that one,
+  not further up) counts too, while **sessions may type into Claude** is on, so a worker's report
+  reaches a lead that closed itself with `--keep`. Its `resume` there is still `403 not_yours`.
 - the owner answers (or changes the answer to, or dismisses) its `claudedeck decide` question:
   `delivery` `resumed` or `resume_queued` instead of `queued`. When it isn't eligible the answer
   stays in its queue as before (`queued`, or `no_session` when it's gone).

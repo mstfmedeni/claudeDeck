@@ -49,9 +49,14 @@ extension AppModel {
         if id == caller {
             logAgent(callerName, inbound: true, "claudedeck close self" + (force ? " --force" : "") + ": ends "
                      + (force ? "now" : "once the current turn is over") + (remove ? ", then is removed" : ""))
+            // Sessions it started that still run: named, so it knows who it leaves behind.
+            let children = deck.sessions.filter { $0.startedBy == id && $0.kind == .claude && terminals.isRunning($0.id) }
+                .map { SessionCLI.RunningChild(name: $0.name, state: cliState($0)) }
             closeSelfLater(target, force: force, remove: remove, requestedAt: Date())
-            let closed = SessionCLIClosed(closed: false, id: id, forced: force, pending: true, removed: remove)
+            let closed = SessionCLIClosed(closed: false, id: id, forced: force, pending: true, removed: remove,
+                                          runningChildren: children.map(\.name))
             let text = (force ? "closing" : "closing: after this turn") + (remove ? " (then removed)" : "")
+                + (SessionCLI.runningChildrenWarning(children).map { "\n" + $0 } ?? "")
             return SessionCLI.answer(200, closed, text: text, exit: .ok, json: json)
         }
 

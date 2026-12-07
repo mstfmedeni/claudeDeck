@@ -272,12 +272,13 @@ extension AppModel {
     }
 
     /// `send` to a stopped Claude session: resumed with the text as its first message when the
-    /// caller may resume it and the automatic resume allows it; nil leaves the usual answer.
+    /// caller may resume it (or it started the caller) and the automatic resume allows it; nil leaves the usual answer.
     func cliSendResume(_ caller: UUID, to id: UUID, text: String, json: Bool) -> AgentHTTPResponse? {
         let sender = deck.session(caller)
         guard SessionCLI.sendMayResume(caller: caller, callerOpenedBy: sender?.openedBy, target: id, startedBy: resumeStartedByMap(),
                                        openedBy: openedByMap(), startSetting: deck.settings.sessionsMayStartSessions,
-                                       targetShared: isSharedTarget(id)) else { return nil }
+                                       targetShared: isSharedTarget(id),
+                                       mayTypeIntoClaude: deck.settings.sessionsMayTypeIntoClaude) else { return nil }
         let senderName = sender?.name ?? "claudedeck"
         switch autoResume(id, text: text, caller: caller, callerName: senderName, what: "claudedeck send") {
         case .resumed:

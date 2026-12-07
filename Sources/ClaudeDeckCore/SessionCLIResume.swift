@@ -216,10 +216,15 @@ extension SessionCLI {
     /// Whether `send`'s caller may have its message resume `target`: the same chain as `resume`
     /// and its setting, and a token with the `start` scope (never a terminal a session opened).
     /// A shared project's session (`targetShared`) is open to any caller; `autoResume` still
-    /// leaves the ones the owner stopped alone.
+    /// leaves the ones the owner stopped alone. So is the session that started the caller (a worker
+    /// reporting to a lead that closed itself), while sessions may type into Claude
+    /// (`mayTypeIntoClaude`): it could type the report if the lead were running. Only `send`, and
+    /// only the direct starter: `resume`, `close` and the rest still go down the chain.
     public static func sendMayResume(caller: UUID, callerOpenedBy: UUID?, target: UUID, startedBy: [UUID: UUID],
-                                     openedBy: [UUID: UUID] = [:], startSetting: Bool, targetShared: Bool = false) -> Bool {
+                                     openedBy: [UUID: UUID] = [:], startSetting: Bool, targetShared: Bool = false,
+                                     mayTypeIntoClaude: Bool = false) -> Bool {
         guard startSetting, scopes(openedBy: callerOpenedBy).contains(.start), target != caller else { return false }
+        if mayTypeIntoClaude, startedBy[caller] == target { return true }
         return targetShared || mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy)
     }
 

@@ -124,6 +124,36 @@ import Testing
         #expect(!SessionCLI.sendMayResume(caller: terminal, callerOpenedBy: me, target: child, startedBy: [child: terminal], startSetting: true))
     }
 
+    @Test func sendResumesTheSessionThatStartedTheCaller() {
+        let lead = UUID(), child = UUID(), grandchild = UUID(), sibling = UUID()
+        let startedBy = [child: lead, sibling: lead, grandchild: child]
+        func may(_ caller: UUID, _ target: UUID, setting: Bool = true, type: Bool = true, openedBy: UUID? = nil) -> Bool {
+            SessionCLI.sendMayResume(caller: caller, callerOpenedBy: openedBy, target: target, startedBy: startedBy,
+                                     startSetting: setting, mayTypeIntoClaude: type)
+        }
+        #expect(may(child, lead) && may(grandchild, child))
+        // Only the direct starter; siblings aren't reached.
+        #expect(!may(grandchild, lead) && !may(child, sibling))
+        // The owner's settings and the `start` scope still decide.
+        #expect(!may(child, lead, setting: false) && !may(child, lead, type: false) && !may(child, lead, openedBy: UUID()))
+        // `resume` and `close` are unchanged.
+        #expect(SessionCLI.mayResume(caller: child, target: lead, targetKind: .claude, running: false, resumable: true,
+                                     startedBy: startedBy, settingOn: true) == .notYours)
+        #expect(!SessionCLI.mayClose(caller: child, target: lead, startedBy: startedBy))
+    }
+
+    @Test func closeSelfNamesRunningChildren() throws {
+        #expect(SessionCLI.runningChildrenWarning([]) == nil)
+        #expect(SessionCLI.runningChildrenWarning([.init(name: "ios", state: "working"), .init(name: "api", state: "idle")])
+                == "warning: sessions you started still run: ios (working), api (idle)")
+        func json(_ children: [String]) throws -> String {
+            String(decoding: try JSONEncoder().encode(SessionCLIClosed(closed: false, id: UUID(), forced: false, pending: true,
+                                                                       runningChildren: children)), as: UTF8.self)
+        }
+        #expect(try json(["ios"]).contains(#""runningChildren":["ios"]"#))
+        #expect(try !json([]).contains("runningChildren"))
+    }
+
     @Test func autoResumeSettingIsOnByDefaultAndOldFilesDecode() throws {
         #expect(DeckSettings().autoResumeOnDelivery)
         let old = try JSONDecoder().decode(DeckSettings.self, from: Data(#"{"sessionCLIEnabled":true}"#.utf8))

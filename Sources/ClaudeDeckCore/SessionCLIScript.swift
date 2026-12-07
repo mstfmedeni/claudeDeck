@@ -2165,7 +2165,8 @@ extension SessionCLI {
       the user: exit 3 `blocked`; still there 15 s after `/exit`: exit 124 `still_running`. Use
       `--force` only when you mean to cut its work off.
     - `close self` returns at once (`closing: after this turn`) and the session ends when your
-      turn is over; finish your reply first. The close is in the activity log; the session that
+      turn is over; finish your reply first. If Claude sessions you started still run, a second
+      line names them (`warning: …`; `--json`: `"runningChildren":[…]`). The close is in the activity log; the session that
       started you is told only if the user turned that on (a message between its turns).
     - Terminals you opened with `claudedeck open` are yours to close and remove too.
 
@@ -2203,6 +2204,9 @@ extension SessionCLI {
       `close self --keep`, and continue when the answer comes. Sessions the user stopped
       themselves are never resumed that way (`send` gives exit 1 `not_running`). A session of a
       shared project resumes for anyone's `send`, not only the sessions that started it.
+    - Reporting back: your `send` to the session that started you resumes it the same way if it
+      closed itself (needs the user's "sessions may type into Claude", like any `send` to it).
+      `resume` on it stays exit 4 `not_yours`: just `send`.
 
     ### Restarting terminals
 
