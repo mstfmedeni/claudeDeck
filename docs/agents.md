@@ -1983,3 +1983,18 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" $API/v1/agents/$AGENT_ID
 
 The agent name in API calls is matched (case-insensitively) against the agents in Settings; only
 those can send directly. A name that isn't there still gets its texts in as notes.
+
+## Worktrees and disk space
+
+ClaudeDeck (0.6.69 and later) removes finished worktrees by itself, about every half hour. Only those
+under `<repo>/.claude/worktrees` (`claude --worktree`, isolated sub-agents) go, and only when:
+
+- HEAD is in the main branch (`main`, `master`, or the main checkout's branch);
+- nothing is uncommitted or untracked, and ignored files are build output only (no keys, `.env`, archives);
+- nothing changed in it for 6 hours, it isn't locked, and no process works in it;
+- no session of the deck, stopped ones included, uses it, and for `agent-*` no session of the
+  project has sub-agents at work.
+
+The branch and its commits always stay. Still remove a worktree yourself right after its merge. The
+owner gets a notification at 3 worktrees or 30 GB in a project and below 60 GB of free disk space
+(Settings › Resources › Disk).

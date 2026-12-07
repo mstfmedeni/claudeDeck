@@ -348,6 +348,7 @@ final class AppModel {
         installCLIScript() // only while the command-line tool is on
         loadSimulatorHolds()
         startSimulatorPoolPruning() // after the holds of gone sessions are dropped
+        DiskController.shared.start(model: self) // project sizes and finished worktrees
         LoadController.shared.start(model: self) // the Mac's load, every 12 s off the main thread
         startStallWatch() // only checks while the setting is on
         startRemoteControlWatch() // reads Claude Code's session registry every few seconds

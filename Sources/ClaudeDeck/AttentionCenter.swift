@@ -88,6 +88,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
             ),
         ])
         LoadController.shared.onOverloaded = { [weak self] title, body in self?.loadNotice(title: title, body: body) }
+        DiskController.shared.onNotice = { [weak self] title, body in self?.loadNotice(title: title, body: body, id: "disk") }
         center?.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         model.onAttention = { [weak self] event in self?.handle(event) }
         model.remote.onAttention = { [weak self] session, hostName in self?.handleRemote(session, hostName: hostName) }
@@ -173,7 +174,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
 
     /// The Mac became overloaded (once per episode; the caller checked the settings). Clicking,
     /// or "Show Agents", opens the agents overview.
-    private func loadNotice(title: String, body: String) {
+    private func loadNotice(title: String, body: String, id: String = "system-load") {
         if model.deck.settings.bounceDock, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         guard let center else { return }
         let content = UNMutableNotificationContent()
@@ -183,7 +184,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = Self.loadCategory
         content.userInfo = ["systemLoad": true]
         content.threadIdentifier = "systemLoad"
-        center.add(UNNotificationRequest(identifier: "system-load", content: content, trigger: nil))
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     /// The Portfolio's daily digest (its own switch in Settings; clicking opens "Waiting on you").

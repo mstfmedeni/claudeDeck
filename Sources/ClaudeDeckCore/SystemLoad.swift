@@ -209,6 +209,21 @@ public struct LoadSettings: Codable, Sendable, Equatable {
     /// The sidebar shows the load row even when the Mac is fine (otherwise only when busy or overloaded).
     public var alwaysShowInSidebar = false
 
+    // Disk (WorktreeCleanup.swift).
+    /// Remove finished worktrees under `.claude/worktrees`.
+    public var worktreeCleanup = true
+    /// A notification (Mac and phone) for the three limits below.
+    public var diskNotify = true
+    /// Warn at this many worktrees in a project.
+    public var maxWorktrees = 3
+    /// Warn at this project size.
+    public var maxProjectGB = 30
+    /// Warn below this much free disk space.
+    public var minFreeGB = 60
+    public static let worktreeRange = 1...50
+    public static let projectGBRange = 5...1000
+    public static let freeGBRange = 5...1000
+
     public static let overloadRange: ClosedRange<Double> = 1...30
     public static let busyRange: ClosedRange<Double> = 0.25...30
     public static let overloadMinutesRange: ClosedRange<Double> = 0.5...30
@@ -266,6 +281,11 @@ public struct LoadSettings: Codable, Sendable, Equatable {
         overloadedBuildSlots = Self.clamp((try? c.decodeIfPresent(Int.self, forKey: .overloadedBuildSlots)) ?? d.overloadedBuildSlots, Self.slotRange)
         maxSlotHoldMinutes = Self.clamp((try? c.decodeIfPresent(Int.self, forKey: .maxSlotHoldMinutes)) ?? d.maxSlotHoldMinutes, Self.holdRange)
         alwaysShowInSidebar = (try? c.decodeIfPresent(Bool.self, forKey: .alwaysShowInSidebar)) ?? d.alwaysShowInSidebar
+        worktreeCleanup = (try? c.decodeIfPresent(Bool.self, forKey: .worktreeCleanup)) ?? d.worktreeCleanup
+        diskNotify = (try? c.decodeIfPresent(Bool.self, forKey: .diskNotify)) ?? d.diskNotify
+        maxWorktrees = Self.clamp((try? c.decodeIfPresent(Int.self, forKey: .maxWorktrees)) ?? d.maxWorktrees, Self.worktreeRange)
+        maxProjectGB = Self.clamp((try? c.decodeIfPresent(Int.self, forKey: .maxProjectGB)) ?? d.maxProjectGB, Self.projectGBRange)
+        minFreeGB = Self.clamp((try? c.decodeIfPresent(Int.self, forKey: .minFreeGB)) ?? d.minFreeGB, Self.freeGBRange)
         version = Self.currentVersion
     }
 
@@ -276,6 +296,8 @@ public struct LoadSettings: Codable, Sendable, Equatable {
         fresh.throttle = throttle
         fresh.notify = notify
         fresh.alwaysShowInSidebar = alwaysShowInSidebar
+        fresh.worktreeCleanup = worktreeCleanup
+        fresh.diskNotify = diskNotify
         return fresh
     }
 

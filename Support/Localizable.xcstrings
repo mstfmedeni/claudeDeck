@@ -27551,6 +27551,126 @@
           }
         }
       }
+    },
+    "Only %lld GB free on the disk": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskte yalnızca %lld GB boş yer var"
+          }
+        }
+      }
+    },
+    "and %lld more projects": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ve %lld proje daha"
+          }
+        }
+      }
+    },
+    "The disk is almost full": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk dolmak üzere"
+          }
+        }
+      }
+    },
+    "Projects take a lot of disk space": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projeler diskte çok yer kaplıyor"
+          }
+        }
+      }
+    },
+    "On disk: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskte: %@"
+          }
+        }
+      }
+    },
+    "Remove finished worktrees": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biten worktree'leri sil"
+          }
+        }
+      }
+    },
+    "Worktrees that Claude made in a project (.claude/worktrees) are deleted once their work is merged, nothing in them is uncommitted, and they haven't been used for 6 hours. Their branches stay.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude'un projede açtığı worktree'ler (.claude/worktrees), işleri birleştirildiyse, içlerinde kaydedilmemiş değişiklik yoksa ve 6 saattir kullanılmadıysa silinir. Dalları kalır."
+          }
+        }
+      }
+    },
+    "Notify me about disk space": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk alanı için bildirim gönder"
+          }
+        }
+      }
+    },
+    "When a project has %lld worktrees": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir projede %lld worktree olunca"
+          }
+        }
+      }
+    },
+    "When a project reaches %lld GB": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir proje %lld GB olunca"
+          }
+        }
+      }
+    },
+    "When less than %lld GB is free (now: %lld GB)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan %1$lld GB'ın altına inince (şu an: %2$lld GB)"
+          }
+        }
+      }
+    },
+    "When less than %lld GB is free": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan %lld GB'ın altına inince"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

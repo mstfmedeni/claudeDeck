@@ -311,18 +311,25 @@ struct PortfolioRow: View {
 
 /// "Store: 1.2 in review · v1.2" and "1840 downloads · $412 · last 28 days".
 struct PortfolioFacts: View {
+    @Environment(AppModel.self) private var model
     let app: PortfolioApp
     let size: Double
 
     var body: some View {
         let store = [app.store, app.version.map { "v\($0)" }].compactMap { $0 }.joined(separator: " · ")
-        if !store.isEmpty || Portfolio.metricsText(app) != nil {
+        let disk = model.deck.project(app.projectID).flatMap { DiskController.shared.disk(of: $0) }
+        let diskText = disk.map(DiskController.text) ?? ""
+        if !store.isEmpty || Portfolio.metricsText(app) != nil || !diskText.isEmpty {
             HStack(spacing: 14) {
                 if !store.isEmpty {
                     Label(store, systemImage: "bag").labelStyle(.titleAndIcon)
                 }
                 if let metrics = Portfolio.metricsText(app) {
                     Label(metrics, systemImage: "chart.line.uptrend.xyaxis")
+                }
+                if let disk, !diskText.isEmpty {
+                    Label(diskText, systemImage: "internaldrive")
+                        .foregroundStyle(disk.isOver(model.deck.settings.load) ? Color.orange : Color.secondary)
                 }
             }
             .font(.system(size: size * 0.85))
@@ -699,6 +706,8 @@ struct PortfolioDetail: View {
             (String(localized: "Store"), app.store),
             (String(localized: "Version"), app.version),
             (String(localized: "Numbers"), Portfolio.metricsText(app)),
+            (String(localized: "Disk"), model.deck.project(app.projectID).flatMap { DiskController.shared.disk(of: $0) }
+                .map(DiskController.text).flatMap { $0.isEmpty ? nil : $0 }),
         ].compactMap { label, value in value.map { (label, $0) } }
         if !rows.isEmpty {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {

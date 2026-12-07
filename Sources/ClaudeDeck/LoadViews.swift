@@ -381,6 +381,7 @@ struct ResourcesSettingsSection: View {
             Text("Sessions that agents start; more wait in line. Your own sessions don't count.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        DiskSettingsSection()
         Section("Notifications") {
             Toggle("Notify me when the brake comes on", isOn: binding(\.notify))
             Text("Once each time, on this Mac and on your phone, with what's behind it.")

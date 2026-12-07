@@ -429,6 +429,7 @@ struct ProjectRow: View {
                 Text(project.name).fontWeight(.medium).lineLimit(1)
                 if project.isShared { SharedAgentBadge() }
                 if let status = project.status { ProjectStatusBadge(status: status) }
+                ProjectDiskBadge(project: project)
                 Spacer(minLength: 4)
                 if project.collapsed || !active { AggregateBadge(sessionIDs: all.map(\.id)) }
                 // One "+" with every way to start something in this project.
@@ -478,6 +479,7 @@ struct CompactProjectRow: View {
                     }
                     if project.isShared { SharedAgentBadge() }
                     if let projectStatus = project.status { ProjectStatusBadge(status: projectStatus) }
+                    ProjectDiskBadge(project: project)
                     GitHubLinkBadge(session: session)
                     RemoteControlBadge(sessionID: session.id)
                     Spacer(minLength: 4)
