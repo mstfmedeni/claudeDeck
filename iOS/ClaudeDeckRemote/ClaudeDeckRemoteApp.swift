@@ -85,41 +85,64 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     // MARK: UNUserNotificationCenterDelegate
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+    // The completion-handler forms, not the async ones: UIKit asserts that the handler is called on
+    // the main thread, and Swift calls it from a background thread after an async method.
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
     }
 
-    /// Allow / Deny on a notification: connect, answer, wait for the Mac (iOS gives us ~30 s).
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        let tap = NotificationTap(action: response.actionIdentifier, portfolio: info["portfolio"] != nil,
+                                  inbox: info["inbox"] as? String, decision: info["decision"] is String,
+                                  sessionID: (info["sessionID"] as? String).flatMap(UUID.init(uuidString:)),
+                                  stamp: (info["stamp"] as? String).flatMap(Double.init) ?? (info["stamp"] as? Double))
+        nonisolated(unsafe) let done = completionHandler
+        Task { @MainActor in
+            await self.handle(tap)
+            done()
+        }
+    }
+
+    private func handle(_ tap: NotificationTap) async {
         // The daily digest of what waits on the owner: the Portfolio, on Waiting on you.
-        if info["portfolio"] != nil {
-            await MainActor.run { store.openPortfolio(waiting: true) }
+        if tap.portfolio {
+            store.openPortfolio(waiting: true)
             return
         }
         // An Owner Inbox message (the Mac's push or this app's banner): the inbox, at it.
-        if let message = info["inbox"] as? String {
-            await MainActor.run { store.openInbox(at: message) }
+        if let message = tap.inbox {
+            store.openInbox(at: message)
             return
         }
         // A decision a session asked (the Mac's push): Your Decisions, where it waits.
-        if info["decision"] is String {
-            await MainActor.run { store.inboxUI.decisionsRequest = InboxShowRequest() }
+        if tap.decision {
+            store.inboxUI.decisionsRequest = InboxShowRequest()
             return
         }
-        guard let raw = info["sessionID"] as? String, let id = UUID(uuidString: raw) else { return }
-        let stamp = (info["stamp"] as? String).flatMap(Double.init) ?? (info["stamp"] as? Double)
-        let action = response.actionIdentifier
-        await MainActor.run {
-            if action == UNNotificationDefaultActionIdentifier { store.open(id) }
-        }
-        guard action == LocalAlerts.approveAction || action == LocalAlerts.denyAction, let stamp else { return }
-        let applied = await store.answerAndWait(id, stamp: stamp, approve: action == LocalAlerts.approveAction)
+        guard let id = tap.sessionID else { return }
+        if tap.action == UNNotificationDefaultActionIdentifier { store.open(id) }
+        // Allow / Deny: connect, answer, wait for the Mac (iOS gives us ~30 s).
+        guard tap.action == LocalAlerts.approveAction || tap.action == LocalAlerts.denyAction, let stamp = tap.stamp else { return }
+        let applied = await store.answerAndWait(id, stamp: stamp, approve: tap.action == LocalAlerts.approveAction)
         if !applied {
             let content = UNMutableNotificationContent()
             content.title = String(localized: "Couldn't answer")
             content.body = String(localized: "That prompt was already answered or changed on the other Mac.")
-            try? await center.add(UNNotificationRequest(identifier: "answer-failed-\(raw)", content: content, trigger: nil))
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "answer-failed-\(id.uuidString)", content: content, trigger: nil))
         }
     }
+}
+
+/// What a tapped notification says (its userInfo isn't Sendable).
+private struct NotificationTap: Sendable {
+    var action: String
+    var portfolio: Bool
+    var inbox: String?
+    var decision: Bool
+    var sessionID: UUID?
+    var stamp: Double?
 }
