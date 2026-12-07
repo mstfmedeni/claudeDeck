@@ -2246,6 +2246,9 @@ extension SessionCLI {
       other sessions started (exit 4 `not_yours`). Exit 1 `not_running`, `read_only` (another
       app's session helper) or `switching_account`. No setting needed; every compact is in the
       activity log. A deferred one is given up after 30 minutes.
+    - Background agents aren't cut off: while the session has some running it answers `compact
+      deferred: 2 agents running; …` (`--json`: `"waitingFor":[…]`) and compacts once they
+      finish (other background work, e.g. a dev server: after at most 10 minutes).
 
     ### Remote Control (owner only)
 

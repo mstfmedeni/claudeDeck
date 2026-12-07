@@ -5,7 +5,7 @@ import Foundation
 /// would. A session compacts itself when its context runs low (after updating docs/HANDOFF.md),
 /// and a lead may compact the sessions it started (`mayCompact`: the `close` chain). For itself,
 /// and for a session that is working, it waits until the current turn is over (`compactLimit`,
-/// then it is given up, logged); a session waiting on a permission or a question is `409 blocked`.
+/// then it is given up, logged) and its background agents are done (`compactHold`); a session waiting on a permission or a question is `409 blocked`.
 /// Needs only the session CLI (no setting); every compact goes to the Activity Log.
 /// Contract: docs/agents.md.
 extension AppModel {
@@ -60,6 +60,11 @@ extension AppModel {
             logAgent(callerName, inbound: true, "claudedeck compact \(label): compacts once its current turn is over")
             compactLater(id, name: target.name, by: callerName, requestedAt: Date())
             return compactingAnswer(id, pending: true, toSelf: false, json: json)
+        case .now where SessionCLI.compactHold(hookStatuses[id]?.backgroundTasks, heldFor: 0) != nil:
+            logAgent(callerName, inbound: true, "claudedeck compact \(label): compacts once its background work is done")
+            // Idle already: it needn't go idle again first.
+            compactLater(id, name: target.name, by: callerName, requestedAt: .distantPast)
+            return compactingAnswer(id, pending: true, toSelf: false, json: json)
         case .now:
             logAgent(callerName, inbound: true, "claudedeck compact \(label): /compact typed")
             // Right away, so a `wait` that follows doesn't see the idle from before the typing.
@@ -70,12 +75,16 @@ extension AppModel {
     }
 
     private func compactingAnswer(_ id: UUID, pending: Bool, toSelf isSelf: Bool, json: Bool) -> AgentHTTPResponse {
+        if pending, let hold = SessionCLI.compactHold(hookStatuses[id]?.backgroundTasks, heldFor: 0) {
+            let body = SessionCLICompacting(id: id, pending: true, waitingFor: hold.agents + hold.others)
+            return SessionCLI.answer(200, body, text: hold.text, exit: .ok, json: json)
+        }
         let text = pending ? (isSelf ? "compacting after this turn" : "compacting after its turn") : "compacting"
         return SessionCLI.answer(200, SessionCLICompacting(id: id, pending: pending), text: text, exit: .ok, json: json)
     }
 
     /// Like `close self`: waits for the turn to end (a hook state newer than the request saying
-    /// idle), then types `/compact`. Given up when the session ends or after `compactLimit` (logged).
+    /// idle) and for its background work, then types `/compact`. Given up when the session ends or after `compactLimit` (logged).
     private func compactLater(_ id: UUID, name: String, by callerName: String, requestedAt: Date) {
         cliCompactsPending.insert(id)
         Task { @MainActor [weak self] in
@@ -83,11 +92,31 @@ extension AppModel {
             try? await Task.sleep(for: .milliseconds(500))
             guard let self else { return }
             defer { self.cliCompactsPending.remove(id) }
-            let deadline = ContinuousClock.now + .seconds(Int(SessionCLI.compactLimit))
+            var deadline = ContinuousClock.now + .seconds(Int(SessionCLI.compactLimit))
+            var heldSince: Date?
+            var logged = false
             while ContinuousClock.now < deadline {
                 guard self.terminals.isRunning(id), self.deck.session(id) != nil else {
                     self.logAgent(callerName, inbound: true, "claudedeck compact · \(name): given up, the session stopped", ok: false)
                     return
+                }
+                // Its agents are still at work: each one that finishes starts a turn, whose Stop
+                // hook says what is left. That time doesn't count towards the turn's limit.
+                if let hold = SessionCLI.compactHold(self.hookStatuses[id]?.backgroundTasks,
+                                                     heldFor: heldSince.map { Date().timeIntervalSince($0) } ?? 0) {
+                    let since = heldSince ?? Date()
+                    heldSince = since
+                    if !logged {
+                        logged = true
+                        self.logAgent(callerName, inbound: true, "claudedeck compact · \(name): \(hold.text)")
+                    }
+                    guard Date().timeIntervalSince(since) < SessionCLI.compactHoldLimit else {
+                        self.logAgent(callerName, inbound: true, "claudedeck compact · \(name): given up, its agents didn't finish in \(Int(SessionCLI.compactHoldLimit / 3600)) hours", ok: false)
+                        return
+                    }
+                    deadline = ContinuousClock.now + .seconds(Int(SessionCLI.compactLimit))
+                    try? await Task.sleep(for: .seconds(1))
+                    continue
                 }
                 // Never in the middle of a move to another account: wait until it's back up.
                 if !self.switchingAccounts.contains(id), !self.accountSwitchPending(id) {
@@ -125,14 +154,23 @@ extension AppModel {
         logAgent(callerName, inbound: true, "claudedeck compact · \(name): compacted, told to continue from HANDOFF")
     }
 
-    /// Types `/compact` into an idle Claude: Ctrl+C first clears a draft in the prompt (as
-    /// `typeExit` does), otherwise "/compact" would be appended to it and sent as a message.
+    /// Types `/compact` into an idle Claude, after clearing a draft in the prompt: otherwise
+    /// "/compact" would be appended to it and sent as a message.
     /// `wait` then counts it as working until Claude is idle again.
     func typeCompact(_ id: UUID) async {
-        terminals.type("\u{3}", into: id)
-        try? await Task.sleep(for: .milliseconds(200))
+        await clearDraft(id)
         guard terminals.isRunning(id) else { return }
         cli.sentAt[id] = Date()
         terminals.type("/compact\r", into: id)
+    }
+
+    /// Empties the prompt without Ctrl+C (`SessionCLI.clearDraftKeys`), key by key so they aren't
+    /// taken for a paste.
+    func clearDraft(_ id: UUID) async {
+        for key in SessionCLI.clearDraftKeys {
+            terminals.type(key, into: id)
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        try? await Task.sleep(for: .milliseconds(200))
     }
 }

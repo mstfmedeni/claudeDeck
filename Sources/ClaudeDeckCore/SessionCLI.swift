@@ -546,6 +546,45 @@ public enum SessionCLI {
         }
     }
 
+    /// Background work a `/compact` waits for.
+    public struct CompactHold: Equatable, Sendable {
+        public var agents: [String]
+        public var others: [String]
+
+        /// "compact deferred: 2 agents, 1 background task running; …"
+        public var text: String {
+            var parts: [String] = []
+            if !agents.isEmpty { parts.append("\(agents.count) agent\(agents.count == 1 ? "" : "s")") }
+            if !others.isEmpty { parts.append("\(others.count) background task\(others.count == 1 ? "" : "s")") }
+            return "compact deferred: \(parts.joined(separator: ", ")) running; compacts once finished"
+        }
+    }
+
+    /// What `/compact` still waits for after `heldFor` seconds of waiting; nil: go ahead. Agents
+    /// and workflows as long as they run; anything else (a dev server's shell, a monitor, a
+    /// teammate) may never end, so only for `compactOthersHold`. Going ahead interrupts nothing.
+    public static func compactHold(_ tasks: [HookBackgroundTask]?, heldFor: TimeInterval) -> CompactHold? {
+        var hold = CompactHold(agents: [], others: [])
+        for task in tasks ?? [] {
+            let name = task.description ?? task.type
+            if ["subagent", "workflow"].contains(task.type) {
+                hold.agents.append(name)
+            } else if heldFor < compactOthersHold {
+                hold.others.append(name)
+            }
+        }
+        return hold.agents.isEmpty && hold.others.isEmpty ? nil : hold
+    }
+
+    public static let compactOthersHold: TimeInterval = 10 * 60
+    /// With agents still running after this long, a deferred `/compact` is given up (logged).
+    public static let compactHoldLimit: TimeInterval = 6 * 3600
+
+    /// The keys that empty Claude Code's prompt: end of line, then delete-to-line-start often
+    /// enough for a draft of several lines. Never Ctrl+C or Esc: with nothing to clear those stop
+    /// the turn and the background agents, as if the owner had.
+    public static let clearDraftKeys: [String] = ["\u{5}"] + Array(repeating: "\u{15}", count: 30)
+
     /// A deferred `/compact` (`compact self`, or a busy session) is given up after this long (logged).
     public static let compactLimit: TimeInterval = 30 * 60
 
@@ -1016,7 +1055,10 @@ public struct SessionCLICompacting: Encodable, Sendable, Equatable {
     public var compacting: Bool
     public var id: UUID
     public var pending: Bool
-    public init(compacting: Bool = true, id: UUID, pending: Bool) {
+    /// The background work it waits for (left out of the JSON when none).
+    public var waitingFor: [String]?
+    public init(compacting: Bool = true, id: UUID, pending: Bool, waitingFor: [String]? = nil) {
+        self.waitingFor = waitingFor
         self.compacting = compacting
         self.id = id
         self.pending = pending

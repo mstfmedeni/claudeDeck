@@ -136,10 +136,9 @@ extension AppModel {
     private func typeRemoteControlOff(_ id: UUID, sid: String?) async -> String? {
         guard let before = screenLines(id) else { return "no terminal to type into" }
         if !RemoteControl.showsDisconnectDialog(before.lines) {
-            // Ctrl+C first clears a draft in the prompt (as typeCompact does), so the command
+            // A draft in the prompt is cleared first (as typeCompact does), so the command
             // isn't appended to it and sent as a message.
-            terminals.type("\u{3}", into: id)
-            try? await Task.sleep(for: .milliseconds(250))
+            await clearDraft(id)
             guard terminals.isRunning(id) else { return "the session stopped" }
             terminals.type(RemoteControl.command, into: id)
             // A moment for the command list to settle on it before Enter.

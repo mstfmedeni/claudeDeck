@@ -7,11 +7,11 @@ import Foundation
 /// and atomically writes `~/.claude/deck/sessions/<session_id>.json`.
 /// `$PPID` is the `claude` process itself (verified), so the app can check liveness.
 public enum HookScript {
-    public static let version = 5
+    public static let version = 6
 
     public static let source = #"""
 #!/bin/sh
-# ClaudeDeck status hook v5 — managed by ClaudeDeck.app, do not edit.
+# ClaudeDeck status hook v6 — managed by ClaudeDeck.app, do not edit.
 [ -n "$CLAUDEDECK_TERMINAL_ID" ] || { cat >/dev/null; exit 0; }
 JQ=/usr/bin/jq
 [ -x "$JQ" ] || JQ=$(command -v jq) || exit 0
@@ -82,6 +82,16 @@ def othertool: waiting and (
                   elif .tool_use_id != null then .tool_use_id
                   elif $prev != null and .tool_name != null and $prev.tool_sig == sig then $prev.tool_use_id
                   else null end),
+    # What runs in the background: Stop lists it; until the next Stop, what this turn started is added.
+    background_tasks: (
+      def task: {type: (.type // "task" | tostring), description: (.description | clip(80))};
+      if $e == "Stop" then (if (.background_tasks | type) == "array" then [.background_tasks[] | task] else null end)
+      elif $e == "SessionStart" and .source != "compact" then null
+      elif $e == "PostToolUse" and .agent_id == null and (.tool_response | type) == "object"
+        and (.tool_response.isAsync == true or .tool_response.backgroundTaskId != null) then
+        (($prev.background_tasks // []) + [{type: (if .tool_response.isAsync == true then "subagent" else "shell" end),
+                                            description: ((.tool_input // {}).description | clip(80))}])
+      else $prev.background_tasks end),
     tool_sig: (if $e == "Notification" then $prev.tool_sig elif .tool_name then sig else null end),
   } + (if $e == "Notification" and $prev != null and $prev.state == $s.state
         then {event: $prev.event, source: $prev.source, updated_at: $prev.updated_at}

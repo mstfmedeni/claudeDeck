@@ -1511,6 +1511,23 @@ import Testing
         #expect(SessionCLI.compactLimit == 30 * 60)
     }
 
+    @Test func compactWaitsForBackgroundAgents() throws {
+        let agent = HookBackgroundTask(type: "subagent", description: "Build the backend")
+        let shell = HookBackgroundTask(type: "shell", description: "dev server")
+        #expect(SessionCLI.compactHold(nil, heldFor: 0) == nil && SessionCLI.compactHold([], heldFor: 0) == nil)
+        let hold = try #require(SessionCLI.compactHold([agent, agent, shell], heldFor: 0))
+        #expect(hold.text == "compact deferred: 2 agents, 1 background task running; compacts once finished")
+        #expect(SessionCLI.compactHold([agent], heldFor: 0)?.text == "compact deferred: 1 agent running; compacts once finished")
+        // A shell that never ends doesn't hold it for ever; an agent does.
+        #expect(SessionCLI.compactHold([shell], heldFor: 599) != nil && SessionCLI.compactHold([shell], heldFor: 601) == nil)
+        #expect(SessionCLI.compactHold([agent, shell], heldFor: 5 * 3600)?.others == [])
+        // Clearing the draft never interrupts.
+        #expect(!SessionCLI.clearDraftKeys.contains { $0.contains("\u{3}") || $0.contains("\u{1b}") })
+        let json = String(decoding: try JSONEncoder().encode(SessionCLICompacting(id: UUID(), pending: true, waitingFor: ["a"])), as: UTF8.self)
+        #expect(json.contains(#""waitingFor":["a"]"#))
+        #expect(!String(decoding: try JSONEncoder().encode(SessionCLICompacting(id: UUID(), pending: true)), as: UTF8.self).contains("waitingFor"))
+    }
+
     @Test func compactArguments() throws {
         let base = "http://127.0.0.1:47832/v1/cli/sessions/"
         let mine = try run(["compact"], answers: [("compacting after this turn", "200 0")])

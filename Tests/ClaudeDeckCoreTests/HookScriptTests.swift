@@ -38,6 +38,25 @@ import Testing
         #expect(try run(#"{"session_id":"s1","hook_event_name":"Stop"}"#, terminal: nil) == nil)
     }
 
+    @Test func backgroundTasksFollowStopAndLaunches() throws {
+        func tasks(_ rest: String) throws -> [HookBackgroundTask]? { try run(#"{"session_id":"s1",\#(rest)}"#)?.backgroundTasks }
+        #expect(try tasks(#""hook_event_name":"SessionStart","source":"startup""#) == nil)
+        let agent = HookBackgroundTask(type: "subagent", description: "Design"), shell = HookBackgroundTask(type: "shell", description: "Serve")
+        // Started in this turn; a sub-agent's own background shell isn't the session's launch.
+        #expect(try tasks(#""hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"description":"Design"},"tool_response":{"isAsync":true}"#) == [agent])
+        #expect(try tasks(#""hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"description":"Serve"},"tool_response":{"backgroundTaskId":"b1"}"#) == [agent, shell])
+        #expect(try tasks(#""hook_event_name":"PostToolUse","agent_id":"a1","tool_name":"Bash","tool_input":{},"tool_response":{"backgroundTaskId":"b2"}"#) == [agent, shell])
+        #expect(try tasks(#""hook_event_name":"PostToolUse","tool_name":"mcp","tool_input":"x","tool_response":"text""#) == [agent, shell])
+        // Stop has the last word; other events and a compaction keep it, a new process doesn't.
+        #expect(try tasks(#""hook_event_name":"Stop","background_tasks":[{"id":"a1","type":"subagent","status":"running","description":"Design"}]"#) == [agent])
+        #expect(try tasks(#""hook_event_name":"UserPromptSubmit","prompt":"hi""#) == [agent])
+        #expect(try tasks(#""hook_event_name":"SessionStart","source":"compact""#) == [agent])
+        #expect(try tasks(#""hook_event_name":"Stop","background_tasks":[]"#) == [])
+        #expect(try tasks(#""hook_event_name":"Stop""#) == nil)
+        _ = try tasks(#""hook_event_name":"Stop","background_tasks":[{"type":"shell","description":"x"}]"#)
+        #expect(try tasks(#""hook_event_name":"SessionStart","source":"resume""#) == nil)
+    }
+
     @Test func fullLifecycle() throws {
         var s = try #require(try run(#"{"session_id":"s1","cwd":"/p","transcript_path":"/t.jsonl","hook_event_name":"SessionStart","source":"startup"}"#))
         #expect(s.state == .idle)

@@ -841,12 +841,20 @@ started. It never creates a terminal. Answer: `restarted` or `started` (`--json`
 ### Compacting
 
 `claudedeck compact [ID|self] [--json]` types `/compact` into a Claude session the way the owner
-would (Ctrl+C first clears a draft in its prompt). Without an ID it compacts the caller itself.
+would (a draft in its prompt is cleared first, with Ctrl+E and Ctrl+U; never Ctrl+C or Esc, which
+would stop its background agents). Without an ID it compacts the caller itself.
 
 - **Itself:** when its context runs low, a session updates docs/HANDOFF.md and then runs
   `claudedeck compact`. The answer comes at once (`compacting after this turn`, `--json`:
   `{"compacting":true,"id":…,"pending":true}`); `/compact` is typed once a hook says the current
   turn is over (the same deferred mechanism as `close self`).
+- **Background work:** while the session (itself or one it started) has agents or workflows
+  running, `/compact` waits for them: `compact deferred: 2 agents running; compacts once
+  finished` (`--json`: `"waitingFor":["…"]`). Other background work (shells, monitors,
+  teammates) is waited for at most 10 minutes, since a dev server never ends; compacting doesn't
+  stop it. Given up after 6 hours with agents still running. What runs comes from Claude Code's
+  Stop hook (`background_tasks`), plus what the current turn has started so far; a session whose
+  Claude Code doesn't report it compacts after the turn.
 - **Then it continues:** once the compaction has finished (a hook newer than `/compact` says
   idle, within 15 minutes), ClaudeDeck types `[ClaudeDeck] Compaction finished. Re-read
   docs/HANDOFF.md (and docs/AGENDA.md) and continue your open task now…` into it, for itself and

@@ -15,6 +15,16 @@ public enum SessionActivity: String, Codable, Sendable, CaseIterable {
 }
 
 /// Contents of `~/.claude/deck/sessions/<session_id>.json`, written by the hook script.
+public struct HookBackgroundTask: Codable, Sendable, Equatable {
+    /// Claude Code's label: `subagent`, `workflow`, `shell`, `monitor`, …
+    public var type: String
+    public var description: String?
+    public init(type: String, description: String? = nil) {
+        self.type = type
+        self.description = description
+    }
+}
+
 public struct HookStatus: Codable, Sendable, Equatable {
     public var sessionID: String
     public var terminalID: String?
@@ -29,8 +39,12 @@ public struct HookStatus: Codable, Sendable, Equatable {
     public var source: String?
     public var toolUseID: String?
     public var updatedAt: Date
+    /// Background work (sub-agents, shells, …) as of its last Stop, plus what it started since.
+    /// nil: unknown (no Stop yet, or a Claude Code whose Stop hook doesn't say).
+    public var backgroundTasks: [HookBackgroundTask]?
 
     enum CodingKeys: String, CodingKey {
+        case backgroundTasks = "background_tasks"
         case sessionID = "session_id"
         case terminalID = "terminal_id"
         case pid, cwd
