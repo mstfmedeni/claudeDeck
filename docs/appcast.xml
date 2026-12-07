@@ -6,6 +6,16 @@
     <description>ClaudeDeck updates</description>
     <language>en</language>
     <item>
+      <title>ClaudeDeck 0.6.70</title>
+      <pubDate>Mon, 07 Dec 2026 20:49:30 GMT</pubDate>
+      <sparkle:version>107</sparkle:version>
+      <sparkle:shortVersionString>0.6.70</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/mstfmedeni/claudeDeck/releases/tag/v0.6.70</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p><b>Full Changelog</b>: https://github.com/mstfmedeni/claudeDeck/compare/v0.6.69...v0.6.70</p>]]></description>
+      <enclosure url="https://github.com/mstfmedeni/claudeDeck/releases/download/v0.6.70/ClaudeDeck-0.6.70.dmg" sparkle:edSignature="VqrhlOez2I2j2RXuGAAZPgeo+Bsp2W4l4yEbs5c6KEat91WMxnjEjqV3aczFOl9pKffnBgfzo5ZfDazEJ8eWDg==" length="47643150" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>ClaudeDeck 0.6.69</title>
       <pubDate>Mon, 07 Dec 2026 17:01:54 GMT</pubDate>
       <sparkle:version>106</sparkle:version>
