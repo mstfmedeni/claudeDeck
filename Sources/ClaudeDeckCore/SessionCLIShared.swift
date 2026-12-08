@@ -6,6 +6,8 @@ import Foundation
 /// - `send` while it runs is typed (`delivery`'s `targetShared`), never a note;
 /// - `send --enter` while a session stopped it resumes it with the text as its first message
 ///   (`sendMayResume`'s `targetShared`; `autoResume` still leaves owner-stopped ones alone);
+/// - its own `send --enter` (a verdict, a reply) resumes any listed session a session stopped,
+///   while sessions may type into Claude (`sendMayResume`'s `callerShared`);
 /// - `resume` works for any caller, unless the owner stopped it (`mayResume`, `403 owner_stopped`).
 /// Close, remove, restart and compact keep their rules: strangers still can't end it.
 ///
@@ -97,6 +99,9 @@ extension SessionCLI {
     - One that ended by itself (a crash, `/exit`) is resumed by `send` too.
     - One the user stopped stays stopped: `send` gives exit 1 `not_running`, `resume` exit 4
       `owner_stopped` (only the owner resumes it). Tell the user instead of retrying.
+    - A shared project's session answers with `send ID --enter`: a requester that closed itself
+      (`close self --keep`) resumes with the answer, if sessions may type into Claude. One
+      removed from the list (`--remove`) doesn't.
     - Closing, removing, restarting and compacting a shared session follow the usual rules
       (`not_yours` for sessions you didn't start).
     - A standing agent: `claudedeck close self --keep` when the request is answered; the next

@@ -322,7 +322,8 @@ extension AppModel {
         let moving = target.kind == .claude && (switchingAccounts.contains(target.id) || pendingAccountMoves.contains(target.id))
         // A stopped Claude session a session closed resumes for it when the caller may resume it
         // (the close chain, not only the sessions it started itself; Settings › Agents), it
-        // started the caller, or it belongs to a shared project (any caller; never one the owner stopped).
+        // started the caller, the caller is a shared project's agent (its reply), or it belongs to
+        // a shared project (any caller; never one the owner stopped).
         if target.kind == .claude, enter, !moving, !terminals.isRunning(target.id),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let resumed = cliSendResume(caller, to: target.id, text: text, json: json) { return resumed }

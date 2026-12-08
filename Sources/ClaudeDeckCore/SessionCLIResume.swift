@@ -219,12 +219,15 @@ extension SessionCLI {
     /// leaves the ones the owner stopped alone. So is the session that started the caller (a worker
     /// reporting to a lead that closed itself), while sessions may type into Claude
     /// (`mayTypeIntoClaude`): it could type the report if the lead were running. Only `send`, and
-    /// only the direct starter: `resume`, `close` and the rest still go down the chain.
+    /// only the direct starter: `resume`, `close` and the rest still go down the chain. Under the same
+    /// setting a shared project's session (`callerShared`) reaches any session still in the list
+    /// (`targetListed`): a gate's verdict for the lead that asked and closed itself meanwhile.
+    /// A removed session is finished, so that doesn't bring it back.
     public static func sendMayResume(caller: UUID, callerOpenedBy: UUID?, target: UUID, startedBy: [UUID: UUID],
                                      openedBy: [UUID: UUID] = [:], startSetting: Bool, targetShared: Bool = false,
-                                     mayTypeIntoClaude: Bool = false) -> Bool {
+                                     mayTypeIntoClaude: Bool = false, callerShared: Bool = false, targetListed: Bool = true) -> Bool {
         guard startSetting, scopes(openedBy: callerOpenedBy).contains(.start), target != caller else { return false }
-        if mayTypeIntoClaude, startedBy[caller] == target { return true }
+        if mayTypeIntoClaude, startedBy[caller] == target || (callerShared && targetListed) { return true }
         return targetShared || mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy)
     }
 

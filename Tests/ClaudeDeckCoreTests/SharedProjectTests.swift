@@ -41,6 +41,24 @@ import Testing
                                     mayTypeIntoClaude: false, targetShared: true) == .refuse("cannot_send_to_self"))
     }
 
+    @Test func sendFromASharedSessionResumesTheRequester() {
+        // A gate and a lead of another project, both started by the same coordinator.
+        let gate = UUID(), lead = UUID(), coordinator = UUID()
+        let startedBy = [gate: coordinator, lead: coordinator]
+        func may(shared: Bool = true, setting: Bool = true, type: Bool = true, listed: Bool = true, openedBy: UUID? = nil,
+                 target: UUID? = nil) -> Bool {
+            SessionCLI.sendMayResume(caller: gate, callerOpenedBy: openedBy, target: target ?? lead, startedBy: startedBy,
+                                     startSetting: setting, mayTypeIntoClaude: type, callerShared: shared, targetListed: listed)
+        }
+        #expect(may())
+        #expect(!may(shared: false) && !may(setting: false) && !may(type: false) && !may(listed: false))
+        #expect(!may(openedBy: UUID()) && !may(target: gate))
+        // `resume` and `close` are unchanged.
+        #expect(SessionCLI.mayResume(caller: gate, target: lead, targetKind: .claude, running: false, resumable: true,
+                                     startedBy: startedBy, settingOn: true) == .notYours)
+        #expect(!SessionCLI.mayClose(caller: gate, target: lead, startedBy: startedBy))
+    }
+
     @Test func sendResumesASharedSessionForAnyCaller() {
         let me = UUID(), gate = UUID(), gateLead = UUID()
         let startedBy = [gate: gateLead]

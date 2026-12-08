@@ -807,6 +807,9 @@ answer arrives for it**, on by default): a stopped Claude session whose `stopped
   **Reporting to the starter:** a session's `send` to the session that started it (only that one,
   not further up) counts too, while **sessions may type into Claude** is on, so a worker's report
   reaches a lead that closed itself with `--keep`. Its `resume` there is still `403 not_yours`.
+  **Replies from a shared project:** under the same setting, a `send` from a shared project's
+  session resumes any session still in the list, so a gate's verdict reaches a lead of another
+  project that closed itself with `--keep`. A removed one isn't brought back.
 - the owner answers (or changes the answer to, or dismisses) its `claudedeck decide` question:
   `delivery` `resumed` or `resume_queued` instead of `queued`. When it isn't eligible the answer
   stays in its queue as before (`queued`, or `no_session` when it's gone).
