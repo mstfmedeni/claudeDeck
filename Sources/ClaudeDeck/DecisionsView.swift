@@ -154,7 +154,6 @@ struct DecisionCard: View {
     let decision: OwnerDecision
     let size: Double
     @State private var custom = ""
-    @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: size * 0.75) {
@@ -169,17 +168,11 @@ struct DecisionCard: View {
             Text(decision.question).font(.system(size: size * 1.3, weight: .semibold)).textSelection(.enabled)
                 .lineSpacing(size * 0.2)
                 .fixedSize(horizontal: false, vertical: true)
+            // The whole context, as markdown: the owner decides on it, so nothing is folded away.
             if let context = decision.context {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(context).font(.system(size: size)).foregroundStyle(.secondary).textSelection(.enabled)
-                        .lineSpacing(size * 0.35)
-                        .lineLimit(expanded ? nil : 8)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if context.count > 600 || context.filter(\.isNewline).count > 7 {
-                        Button(expanded ? String(localized: "Less") : String(localized: "More")) { expanded.toggle() }
-                            .buttonStyle(.link).font(.system(size: size * 0.85))
-                    }
-                }
+                InboxMarkdownView(markdown: context, size: size)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !decision.options.isEmpty {
                 DecisionChoices(decision: decision, size: size, current: nil) { model.answerDecision(decision.id, answer: $0, from: "mac") }

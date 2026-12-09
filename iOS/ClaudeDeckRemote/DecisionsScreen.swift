@@ -239,7 +239,12 @@ struct DecisionCardPhone: View {
     let decision: OwnerDecision
     let sending: String?
     let answer: (String) -> Void
-    @State private var expanded = false
+    /// `**bold**`, `code` and links of a decision's context; plain text if it doesn't parse.
+    static func markdown(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -258,11 +263,11 @@ struct DecisionCardPhone: View {
             .font(.caption)
             Text(decision.question).font(.headline).fixedSize(horizontal: false, vertical: true)
             if let context = decision.context {
-                Text(context).font(.subheadline).foregroundStyle(.secondary)
+                // The whole context (inline markdown): the owner decides on it.
+                Text(DecisionCardPhone.markdown(context)).font(.subheadline).foregroundStyle(.secondary)
                     .lineSpacing(3)
-                    .lineLimit(expanded ? nil : 4)
                     .fixedSize(horizontal: false, vertical: true)
-                    .onTapGesture { expanded.toggle() }
+                    .textSelection(.enabled)
             }
             if let sending {
                 Label("Sending “\(sending)”…", systemImage: "paperplane").font(.subheadline).foregroundStyle(.secondary)

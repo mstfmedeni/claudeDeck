@@ -387,7 +387,7 @@ struct InboxRowView: View {
                 if let reply {
                     let answered = reply.answers.flatMap { id in message.replies.first { $0.id == id }?.text } ?? (message.isFromOwner ? message.body : message.title)
                     quoteLine(answered, symbol: "arrow.turn.down.right") { model.inboxUI.scrollRequest = InboxScrollRequest(id: message.id) }
-                    InboxMarkdownView(markdown: reply.text, size: size, collapsible: true, runTarget: runTarget(message))
+                    InboxMarkdownView(markdown: reply.text, size: size, runTarget: runTarget(message))
                 } else {
                     messageBody(message)
                     footer(message)
@@ -459,13 +459,13 @@ struct InboxRowView: View {
         switch message.kind {
         case .mirror where !message.body.isEmpty:
             // A mirrored answer's title is its own first line: the body says it.
-            InboxMarkdownView(markdown: message.body, size: size, collapsible: true, runTarget: runTarget(message))
+            InboxMarkdownView(markdown: message.body, size: size, runTarget: runTarget(message))
         case .notify where message.body.isEmpty:
             Text(message.title).font(.system(size: size)).textSelection(.enabled).lineSpacing(size * 0.25)
         default:
             Text(message.title).font(.system(size: size, weight: .semibold)).textSelection(.enabled).lineSpacing(size * 0.2)
             if !message.body.isEmpty {
-                InboxMarkdownView(markdown: message.body, size: size, collapsible: true, runTarget: runTarget(message))
+                InboxMarkdownView(markdown: message.body, size: size, runTarget: runTarget(message))
             }
         }
     }
