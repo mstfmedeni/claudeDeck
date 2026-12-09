@@ -150,6 +150,8 @@ public struct CLIQueuedStart: Codable, Sendable, Equatable, Identifiable {
     /// An automatic resume for a message or the owner's answer: under its own setting, not
     /// "Sessions may start sessions", and never held up by its caller going away.
     public var auto: Bool?
+    /// The automatic resume is for text the owner wrote (`SessionCLI.autoResume`'s `byOwner`).
+    public var byOwner: Bool?
 
     public init(id: String, caller: UUID, callerName: String, projectID: UUID, name: String, prompt: String, worktree: String,
                 skill: String?, options: ClaudeLaunchOptions, queuedAt: Date = Date()) {

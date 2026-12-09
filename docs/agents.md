@@ -810,6 +810,9 @@ answer arrives for it**, on by default): a stopped Claude session whose `stopped
   **Replies from a shared project:** under the same setting, a `send` from a shared project's
   session resumes any session still in the list, so a gate's verdict reaches a lead of another
   project that closed itself with `--keep`. A removed one isn't brought back.
+- the owner replies to its inbox post or writes it a message from the Owner Inbox: this one
+  resumes it **whoever stopped it** (the owner's Stop, or it ended by itself), since writing to
+  it is asking it to go on. Marking a post done keeps the rule above.
 - the owner answers (or changes the answer to, or dismisses) its `claudedeck decide` question:
   `delivery` `resumed` or `resume_queued` instead of `queued`. When it isn't eligible the answer
   stays in its queue as before (`queued`, or `no_session` when it's gone).

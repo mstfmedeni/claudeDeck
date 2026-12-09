@@ -112,6 +112,18 @@ import Testing
         #expect(SessionCLI.AutoResumeCheck.notAgentClosed.rawValue == "not_agent_closed")
     }
 
+    @Test func theOwnersOwnWordsResumeWhoeverStoppedIt() {
+        func check(_ stopper: SessionStopper?, byOwner: Bool, enabled: Bool = true, running: Bool = false, resumable: Bool = true) -> SessionCLI.AutoResumeCheck {
+            SessionCLI.autoResume(enabled: enabled, kind: .claude, running: running, stoppedBy: stopper, resumable: resumable, byOwner: byOwner)
+        }
+        for stopper in [SessionStopper.owner, .exited, .agent, nil] { #expect(check(stopper, byOwner: true) == .resume) }
+        #expect(check(.owner, byOwner: false) == .notAgentClosed && check(nil, byOwner: false) == .notAgentClosed)
+        // The setting, a running one and a lost conversation still decide.
+        #expect(check(.owner, byOwner: true, enabled: false) == .off)
+        #expect(check(.owner, byOwner: true, running: true) == .running)
+        #expect(check(.owner, byOwner: true, resumable: false) == .notResumable)
+    }
+
     @Test func sendResumesOnlyWhatTheCallerMayResume() {
         let me = UUID(), child = UUID(), other = UUID()
         let startedBy = [child: me]

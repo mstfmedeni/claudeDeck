@@ -139,7 +139,7 @@ extension AppModel {
         inbox.setDelivery(message.id, reply: reply.id, "queued")
         var replyText = OwnerInbox.replyText(id: message.id, title: message.title, text: text)
         if settles { replyText += "\n\n" + OwnerInbox.replySettlesNote(id: message.id) }
-        let delivery = deliverOwnerText(sessionID, text: replyText, what: "inbox \(message.id)")
+        let delivery = deliverOwnerText(sessionID, text: replyText, what: "inbox \(message.id)", written: true)
         if delivery != "queued" { inbox.setDelivery(message.id, reply: reply.id, delivery) }
         if ["resumed", "resume_queued"].contains(delivery) { inboxAwaiting[sessionID] = message.id }
         // `claudedeck ask`: the answer is this reply; the note beside the session goes.
@@ -163,7 +163,7 @@ extension AppModel {
                                    needsAction: false)
         inbox.add(message)
         inbox.setDelivery(id, reply: nil, "queued")
-        let delivery = deliverOwnerText(sessionID, text: OwnerInbox.ownerMessageText(id: id, text: text), what: "inbox \(id)")
+        let delivery = deliverOwnerText(sessionID, text: OwnerInbox.ownerMessageText(id: id, text: text), what: "inbox \(id)", written: true)
         if delivery != "queued" { inbox.setDelivery(id, reply: nil, delivery) }
         if ["resumed", "resume_queued"].contains(delivery) { inboxAwaiting[sessionID] = id }
         inboxChanged(added: nil)
@@ -189,9 +189,10 @@ extension AppModel {
 
     /// The text into a session as a user turn, the way a decision's answer goes: a stopped (or
     /// removed) session resumes with it, a running Claude session gets it at once (deliverOwnerNow).
-    func deliverOwnerText(_ sessionID: UUID, text: String, what: String) -> String {
+    /// `written`: the owner's own words (a reply, a message), which resume it whoever stopped it.
+    func deliverOwnerText(_ sessionID: UUID, text: String, what: String, written: Bool = false) -> String {
         rememberOwnerPrompt(text, in: sessionID)
-        if let resumed = deliverDecisionByResume(sessionID, text: text, decision: what) { return resumed }
+        if let resumed = deliverDecisionByResume(sessionID, text: text, decision: what, byOwner: written) { return resumed }
         guard let session = deck.session(sessionID) else { return "no_session" }
         guard session.kind == .claude else { return "terminal" }
         return deliverOwnerNow(sessionID, text: text)

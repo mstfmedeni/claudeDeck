@@ -198,24 +198,25 @@ extension AppModel {
 
     /// Whether a message or an answer for `id` would resume it (setting, kind, stopped by a
     /// session, conversation still there).
-    func autoResumeCheck(_ id: UUID) -> SessionCLI.AutoResumeCheck {
+    func autoResumeCheck(_ id: UUID, byOwner: Bool = false) -> SessionCLI.AutoResumeCheck {
         let enabled = deck.settings.autoResumeOnDelivery
         if let session = deck.session(id) {
             return SessionCLI.autoResume(enabled: enabled, kind: session.kind, running: isRunningForResume(id),
                                          stoppedBy: session.stoppedBy, resumable: deck.resumableID(for: id) != nil,
-                                         shared: isSharedTarget(id))
+                                         shared: isSharedTarget(id), byOwner: byOwner)
         }
         guard let tombstone = deck.tombstone(id) else { return .notResumable }
         return SessionCLI.autoResume(enabled: enabled, kind: .claude, running: false, stoppedBy: tombstone.stoppedBy,
-                                     resumable: deck.tombstoneResumable(id))
+                                     resumable: deck.tombstoneResumable(id), byOwner: byOwner)
     }
 
     /// Resumes a stopped session for `text` (a `send` from `caller`, or the owner's answer when
     /// `caller` is nil) when `autoResumeCheck` allows it: now when there's room, else through
     /// the start queue. The text then waits in the session's queue (first), so nothing is lost
     /// whatever the start queue does.
-    func autoResume(_ id: UUID, text: String, caller: UUID?, callerName: String, what: String) -> AutoResumeOutcome {
-        let check = autoResumeCheck(id)
+    func autoResume(_ id: UUID, text: String, caller: UUID?, callerName: String, what: String,
+                    byOwner: Bool = false) -> AutoResumeOutcome {
+        let check = autoResumeCheck(id, byOwner: byOwner)
         guard check == .resume else { return .notResumed(check.rawValue) }
         if switchingAccounts.contains(id) || accountSwitchPending(id) || restartingSessions.contains(id) { return .notResumed("busy") }
         // A removed one comes back to the list (stopped) so its queue can hold the text.
@@ -235,6 +236,7 @@ extension AppModel {
         case .queue(let reason):
             var request = resumeRequest(id, caller: caller ?? id, callerName: callerName, prompt: "")
             request.auto = true
+            if byOwner { request.byOwner = true }
             if SessionCLI.admitQueued(caller: request.caller, queue: deck.cliQueue) != nil {
                 // The start queue is full: the text still waits in its queue for the next start.
                 queueBehind(text, for: id, from: caller)
@@ -299,10 +301,10 @@ extension AppModel {
 
     /// The owner's answer (or a change, or a dismissal) for a decision whose session is stopped
     /// or removed: resumed with it as its first message when it may be. nil: deliver as before.
-    func deliverDecisionByResume(_ id: UUID, text: String, decision: String) -> String? {
+    func deliverDecisionByResume(_ id: UUID, text: String, decision: String, byOwner: Bool = false) -> String? {
         guard deck.session(id).map({ $0.kind == .claude }) ?? (deck.tombstone(id) != nil) else { return nil }
         switch autoResume(id, text: text, caller: nil, callerName: deck.session(id)?.name ?? deck.tombstone(id)?.name ?? "ClaudeDeck",
-                          what: "decision \(decision)") {
+                          what: "decision \(decision)", byOwner: byOwner) {
         case .resumed: return "resumed"
         case .queued: return "resume_queued"
         case .notResumed("too_many_queued"): return "queued"
@@ -332,7 +334,7 @@ extension AppModel {
             return true
         }
         if auto {
-            let check = autoResumeCheck(id)
+            let check = autoResumeCheck(id, byOwner: entry.byOwner == true)
             guard check == .resume else { finishResumeQueued(entry, .failed, reason: check.rawValue); return true }
         }
         if switchingAccounts.contains(id) || accountSwitchPending(id) || restartingSessions.contains(id) { return true }

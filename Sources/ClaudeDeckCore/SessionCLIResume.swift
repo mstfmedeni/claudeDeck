@@ -202,14 +202,15 @@ extension SessionCLI {
 
     /// A message (`send`) or the owner's answer (`decide`) for a stopped session: it's resumed
     /// only with the setting on, when it's a Claude session a session closed (never one the
-    /// owner stopped), and its conversation can be resumed.
+    /// owner stopped), and its conversation can be resumed. Text the owner wrote to it (an inbox
+    /// reply or message, `byOwner`) resumes it whoever stopped it: writing to it is asking it to go on.
     public static func autoResume(enabled: Bool, kind: SessionKind, running: Bool, stoppedBy: SessionStopper?,
-                                  resumable: Bool, shared: Bool = false) -> AutoResumeCheck {
+                                  resumable: Bool, shared: Bool = false, byOwner: Bool = false) -> AutoResumeCheck {
         guard enabled else { return .off }
         guard kind == .claude else { return .notClaude }
         guard !running else { return .running }
         // A shared project's standing agent that just ended (not the owner's Stop) is resumed too.
-        guard stoppedBy == .agent || (shared && stoppedBy == .exited) else { return .notAgentClosed }
+        guard byOwner || stoppedBy == .agent || (shared && stoppedBy == .exited) else { return .notAgentClosed }
         return resumable ? .resume : .notResumable
     }
 
