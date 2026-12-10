@@ -184,6 +184,7 @@ struct InboxScreen: View {
         .modifier(InboxSearchable(enabled: barHeader))
         .toolbar {
             if barHeader {
+                ToolbarItem(placement: .topBarLeading) { projectMenu(all) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     openMenu
                     filterMenu(all)
@@ -230,6 +231,7 @@ struct InboxScreen: View {
         let ui = store.inboxUI
         return HStack(spacing: 12) {
             Text("Owner Inbox").font(.headline)
+            projectMenu(store.inboxAllEntries())
             openMenu
             Spacer(minLength: 6)
             if ui.searching {
@@ -270,6 +272,29 @@ struct InboxScreen: View {
             }
             .accessibilityLabel(Text("What waits on you"))
         }
+    }
+
+    /// The project shown, in plain sight (also in the filter menu): "All Projects ⌄" or its name.
+    private func projectMenu(_ all: [InboxTimelineEntry]) -> some View {
+        let ui = store.inboxUI
+        let unread = InboxQuery.unreadByProject(all, seenUntil: store.inbox?.seenUntil ?? .distantPast)
+        return Menu {
+            Picker("Project", selection: Binding(get: { ui.filter.project }, set: { ui.filter.project = $0 })) {
+                Text("All Projects").tag("")
+                ForEach(store.inboxProjects, id: \.self) { project in
+                    let count = unread[project] ?? 0
+                    Text(verbatim: count > 0 ? "\(project) (\(count))" : project).tag(project)
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(verbatim: ui.filter.project.isEmpty ? String(localized: "All Projects") : ui.filter.project).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(ui.filter.project.isEmpty ? Color.secondary : Color.accentColor)
+        }
+        .accessibilityLabel(Text("Project"))
     }
 
     /// One menu: All / Open / Unread, a project (with its unread count), text size, width.
