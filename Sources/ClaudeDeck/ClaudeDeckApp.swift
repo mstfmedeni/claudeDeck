@@ -228,6 +228,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             detail += String(localized: ". They keep running in the background helper while ClaudeDeck is closed, and come back with their output when you open it again.")
         } else if kept > 0 {
             detail += String(localized: ". \(kept) of them keep running in the background helper; the others close (Claude sessions resume where they left off next launch).")
+        } else if model.deck.settings.keepSessionsRunning {
+            // The setting is on but none of them is in the helper (it wasn't reachable when they started).
+            detail += String(localized: ". They started while the background helper wasn't connected, so quitting closes them all (Claude sessions resume where they left off next launch). Keep running in the background to close the window while everything keeps working.")
         } else {
             detail += String(localized: ". Quitting closes them all (Claude sessions resume where they left off next launch). Keep running in the background to close the window while everything keeps working.")
         }

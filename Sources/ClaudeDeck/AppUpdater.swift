@@ -161,6 +161,22 @@ final class AppUpdater {
     /// Settings › General: "Install Now" next to "an update is ready".
     func installUpdateNow() { installNow() }
 
+    /// App menu: "Install Update and Relaunch…" while a downloaded update waits (Sparkle greys
+    /// out "Check for Updates…" meanwhile). Asks first when the relaunch would end sessions that
+    /// aren't kept in the session helper (Claude sessions resume where they left off).
+    func installUpdateFromMenu() {
+        let outside = installState()?.sessionsOutsideHelper ?? 0
+        guard outside > 0 else { installNow(); return }
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Install the update and relaunch?")
+        alert.informativeText = String(localized: "\(outside) open sessions aren't kept in the background helper and close with the relaunch. Claude sessions resume where they left off.")
+        alert.addButton(withTitle: String(localized: "Install and Relaunch"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        if alert.runModal() == .alertFirstButtonReturn { installNow() }
+    }
+
     func checkForUpdates() {
         NSApp.activate()
         controller?.checkForUpdates(nil)
@@ -210,8 +226,12 @@ struct UpdateCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             if updater.isAvailable {
-                Button("Check for Updates…") { updater.checkForUpdates() }
-                    .disabled(!updater.canCheckForUpdates)
+                if updater.updateReady {
+                    Button("Install Update and Relaunch…") { updater.installUpdateFromMenu() }
+                } else {
+                    Button("Check for Updates…") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheckForUpdates)
+                }
             }
         }
     }

@@ -1328,6 +1328,16 @@
         }
       }
     },
+    ". They started while the background helper wasn't connected, so quitting closes them all (Claude sessions resume where they left off next launch). Keep running in the background to close the window while everything keeps working.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". Arka plan yardımcısı bağlı değilken başladıkları için çıkış hepsini kapatır (Claude oturumları bir sonraki açılışta kaldığı yerden devam eder). Arka planda çalışmaya devam et dersen pencere kapanır, her şey çalışmayı sürdürür."
+          }
+        }
+      }
+    },
     "5 hours": {
       "localizations": {
         "tr": {
@@ -25358,6 +25368,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bir güncelleme indirildi, uygun bir anda yüklenecek."
+          }
+        }
+      }
+    },
+    "%lld open sessions aren't kept in the background helper and close with the relaunch. Claude sessions resume where they left off.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld açık oturum arka plan yardımcısında değil ve yeniden başlatmayla kapanır. Claude oturumları kaldığı yerden devam eder."
+          }
+        }
+      }
+    },
+    "Install and Relaunch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kur ve Yeniden Başlat"
+          }
+        }
+      }
+    },
+    "Install the update and relaunch?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncelleme kurulup uygulama yeniden başlatılsın mı?"
+          }
+        }
+      }
+    },
+    "Install Update and Relaunch…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncellemeyi Kur ve Yeniden Başlat…"
           }
         }
       }

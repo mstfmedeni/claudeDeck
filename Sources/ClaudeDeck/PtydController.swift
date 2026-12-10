@@ -508,6 +508,35 @@ final class PtydController {
         // Alive but not answering (an overloaded Mac): keep trying instead of leaving its
         // sessions held for good.
         if case .unresponsive = new { reconnectWithBackoff() }
+        // Not found while the setting is on (it was still starting on a busy Mac: 12-09, the
+        // helper came up 31 s after the app and was never used): look again, or new sessions
+        // run in the app for good and can't keep running through a quit.
+        if case .gone = new, model?.deck.settings.keepSessionsRunning == true { retryWhileGone() }
+    }
+
+    @ObservationIgnored private var goneRetryTask: Task<Void, Never>?
+
+    /// Delays between the tries for a helper that wasn't there (seconds; the last one repeats).
+    static let goneRetryDelays: [Double] = [10, 20, 40, 60, 120, 300]
+    static let goneRetryLimit = 12
+
+    private func retryWhileGone() {
+        guard goneRetryTask == nil else { return }
+        goneRetryTask = Task { @MainActor [weak self] in
+            for attempt in 0..<Self.goneRetryLimit {
+                let delay = Self.goneRetryDelays[min(attempt, Self.goneRetryDelays.count - 1)]
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, !Task.isCancelled, self.client == nil, self.reconnectTask == nil,
+                      self.model?.deck.settings.keepSessionsRunning == true else { break }
+                guard case .gone = self.state else { break }
+                await self.connect(startIfNeeded: true)
+                if self.client != nil {
+                    ptydLog.info("the helper is connected after \(attempt + 1) more tries")
+                    break
+                }
+            }
+            self?.goneRetryTask = nil
+        }
     }
 
     // MARK: Reconnecting
