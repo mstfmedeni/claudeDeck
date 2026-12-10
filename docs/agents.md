@@ -27,7 +27,9 @@ Settings › Agents:
    `/sessions/{id}/prompt` become notes.
 5. **Local API for agents on this Mac**: on/off, port (default **47647**; the remote port 47821 is
    refused), the bearer token (Copy, Regenerate…).
-6. **Activity Log…** lists everything sent to and received from agents.
+6. **Activity Log…** lists everything sent to and received from agents. Since 0.6.75 every entry is
+   also appended to `activity.log` next to deck.json (rotated to `activity.log.1` past 4 MB), so
+   closes, account moves and resumes can be checked after the fact.
 
 Ask by hand from a session's menu (**Ask Agent**) or on the phone (**Ask** above the message field;
 what's typed there is the request). **Ask Agent › Preview What's Sent…** shows the exact text first.
@@ -976,6 +978,11 @@ owner's MCP servers, onboarding answers and each folder's trust are copied into 
   a session by itself at most once every 10 minutes.
   An account whose usage can't be read is never a target for an idle session; a stopped one
   prefers accounts whose usage is known.
+- **A message that triggers a move** waits in the session's queue and goes in once it is back up;
+  `send` then answers `claude: queued for NAME (it is moving to another account)` (before
+  0.6.75 it said `typed into`). If the session isn't running 45 seconds after such a move (the
+  relaunch didn't come up, or the move gave up after the exit), ClaudeDeck resumes it once on the
+  account it is on so the held message is read; both outcomes are in the Activity Log.
 - **With `close` and the stall watch:** a session at its limit (`limit_reached`) or being moved
   (`switching_account`) never counts as stalled (no nudge, no restart; the watch starts over once
   it works again). `close` on a session being moved is refused (`409 switching_account`; try

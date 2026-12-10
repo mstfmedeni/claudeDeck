@@ -369,6 +369,13 @@ extension AppModel {
                 if enter {
                     rememberAgentPrompt(text, in: target.id)
                     if typePrompt(text, into: target.id) != nil { return SessionCLI.failure(409, "blocked", exit: .blocked) }
+                    // Held for an account move (typePrompt queued it): say so, not "typed into".
+                    if pendingAccountMoves.contains(target.id) || switchingAccounts.contains(target.id) {
+                        logAgent(sender, inbound: true, "claudedeck send → queued (moving to another account) · \(target.name)")
+                        cli.sentAt[target.id] = Date()
+                        return SessionCLI.answer(200, SessionCLISent(delivered: "claude"),
+                                                 text: "claude: queued for \(target.name) (it is moving to another account)", exit: .ok, json: json)
+                    }
                 } else {
                     terminals.type(text, into: target.id)
                 }

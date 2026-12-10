@@ -79,6 +79,8 @@ final class AppModel {
     @ObservationIgnored var agentNotesRevision: [UUID: Int] = [:]
     /// Agents' activity log (newest last).
     var agentActivity: [AgentActivity] = []
+    /// The same log on disk (activity.log next to deck.json), kept across quits for diagnosis.
+    @ObservationIgnored lazy var activityLogFile = ActivityLogFile(directory: ptyd.paths.directory)
     /// Notes that were sent on, queued or dismissed, by session (the review box), newest last.
     var agentReviewHistory: [UUID: [AgentReviewRecord]] = [:]
     /// The agents sheet on screen: what would be sent, or a session's past reviews.

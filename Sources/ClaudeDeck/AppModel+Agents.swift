@@ -48,6 +48,7 @@ extension AppModel {
 
     func logAgent(_ agent: String, inbound: Bool, _ summary: String, ok: Bool = true) {
         agentActivity.append(AgentActivity(inbound: inbound, agent: agent, summary: summary, ok: ok))
+        activityLogFile.append(inbound: inbound, agent: agent, summary: summary, ok: ok)
         if agentActivity.count > Self.maxActivity { agentActivity.removeFirst(agentActivity.count - Self.maxActivity) }
     }
 

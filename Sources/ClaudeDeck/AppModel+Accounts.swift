@@ -693,8 +693,31 @@ extension AppModel {
             case .failure(let refusal): self.automaticMoveFailed(id, to: target, refusal, detail: "; its message goes in here")
             }
             self.drainQueues()
+            self.reviveAfterDeliveryMove(id)
         }
         return true
+    }
+
+    /// How long a session moved for a message gets to be back up before it is resumed.
+    static let deliveryMoveRevival: Duration = .seconds(45)
+
+    /// A move for a message ended the session (its `/exit`), and if the relaunch never came up,
+    /// or the move gave up after the exit, the held message sat in its queue with nobody to read
+    /// it (CivicExam, 12-10: four sends, four `/exit`s, no message arrived). Resumed once on the
+    /// account it is on now; the move's cooldown keeps it from moving again right away.
+    private func reviveAfterDeliveryMove(_ id: UUID) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.deliveryMoveRevival)
+            guard let self, let session = self.deck.session(id), session.kind == .claude, !session.queue.isEmpty,
+                  !self.terminals.isRunning(id), !self.switchingAccounts.contains(id), !self.pendingAccountMoves.contains(id),
+                  !self.restartingSessions.contains(id), session.stoppedBy != .owner else { return }
+            switch self.startResume(id, prompt: "", from: nil) {
+            case .success:
+                self.logAgent("ClaudeDeck", inbound: false, "\(session.name): wasn't back up after its account move; resumed on \(self.accountLabel(self.accountID(of: session))) for its held message")
+            case .failure(let refusal):
+                self.logAgent("ClaudeDeck", inbound: false, "\(session.name): wasn't back up after its account move and couldn't be resumed (\(SessionCLI.errorCode(of: refusal.response) ?? "error")); its message waits in its queue", ok: false)
+            }
+        }
     }
 
     // MARK: What is known about each account
