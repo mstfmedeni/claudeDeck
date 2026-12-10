@@ -221,4 +221,28 @@ import Testing
         #expect(filter.project == "shop" && filter.unread && !filter.needsAction && filter.all)
         #expect(SessionCLI.inboxListFilter([:]).project == nil)
     }
+
+    @Test func aSettledDecisionOrApprovalClosesThePostsAboutIt() {
+        let agent = UUID(), other = UUID(), asked = Date(timeIntervalSince1970: 1_000_000)
+        func post(_ id: String, session: UUID?, after: TimeInterval, ref: String? = nil, needs: Bool = true, done: Bool = false) -> InboxMessage {
+            var message = InboxMessage(id: id, kind: .post, sessionID: session, session: "s", projectID: nil, project: "p",
+                                       title: "t", body: "", needsAction: needs, ref: ref)
+            message.createdAt = asked.addingTimeInterval(after)
+            message.done = done
+            return message
+        }
+        let messages = [
+            post("m_0000000001", session: agent, after: 7),               // "approve it", no ref
+            post("m_0000000002", session: other, after: 30, ref: "a_f2a820fba789"), // linked, another session
+            post("m_0000000003", session: agent, after: 3_600),           // much later: something else
+            post("m_0000000004", session: other, after: 7),               // another session, no ref
+            post("m_0000000005", session: agent, after: 7, needs: false), // a plain report
+            post("m_0000000006", session: agent, after: 7, done: true),   // already done
+            post("m_0000000007", session: agent, after: 7, ref: "m_0000000009"), // about another message
+        ]
+        #expect(InboxMessage.settledBy("a_f2a820fba789", session: agent, createdAt: asked, in: messages) == ["m_0000000001", "m_0000000002"])
+        #expect(InboxMessage.settledBy("d_1a2b3c4d5e", session: nil, createdAt: asked, in: messages).isEmpty)
+        // An approval id is a valid --ref now.
+        #expect((try? OwnerInbox.validate(title: "t", body: "", ref: "a_f2a820fba789").get())?.ref == "a_f2a820fba789")
+    }
 }

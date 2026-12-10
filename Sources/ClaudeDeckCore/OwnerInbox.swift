@@ -120,6 +120,24 @@ public struct InboxMessage: Codable, Sendable, Equatable, Identifiable {
     /// Waiting on the owner: needs action and not done.
     public var isOpen: Bool { needsAction && !done }
 
+    /// How long after a decision or approval a session's needs-action post without `--ref` still
+    /// counts as being about it (`settledBy`).
+    public static let settleWindow: TimeInterval = 10 * 60
+
+    /// The open needs-action posts a settled decision or approval (`item`, asked by `session` at
+    /// `createdAt`) closes: the ones with `--ref item`, and the asking session's ones without a
+    /// ref posted from a minute before it to `settleWindow` after (an agent asks, then writes
+    /// "approve it" in the inbox, usually without linking the two).
+    public static func settledBy(_ item: String, session: UUID?, createdAt: Date, in messages: [InboxMessage]) -> [String] {
+        messages.filter { message in
+            guard message.isOpen else { return false }
+            if message.ref == item { return true }
+            guard message.ref == nil, let session, message.sessionID == session else { return false }
+            let after = message.createdAt.timeIntervalSince(createdAt)
+            return after >= -60 && after <= settleWindow
+        }.map(\.id)
+    }
+
     /// "project · session", or one of them when the session is named after its project.
     public var origin: String {
         if session.isEmpty || session == project { return project }
@@ -216,7 +234,7 @@ public enum OwnerInbox {
     }
 
     /// Checks a post. Refusal codes: `bad_request` (no title), `too_long` (title over
-    /// `maxTitle` characters or body over `maxBodyBytes`), `bad_ref` (not a d_/m_ id).
+    /// `maxTitle` characters or body over `maxBodyBytes`), `bad_ref` (not a d_/a_/m_ id).
     public static func validate(title: String, body: String, ref: String) -> Result<Posted, InboxRefusal> {
         let title = oneLine(title)
         guard !title.isEmpty else { return .failure(.init("bad_request")) }
@@ -225,7 +243,7 @@ public enum OwnerInbox {
         guard body.utf8.count <= maxBodyBytes else { return .failure(.init("too_long")) }
         let ref = ref.trimmingCharacters(in: .whitespacesAndNewlines)
         if !ref.isEmpty {
-            guard ref.count <= maxRef, ref.hasPrefix("d_") || ref.hasPrefix("m_"),
+            guard ref.count <= maxRef, ref.hasPrefix("d_") || ref.hasPrefix("a_") || ref.hasPrefix("m_"),
                   ref.dropFirst(2).allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }), ref.count > 2 else {
                 return .failure(.init("bad_ref"))
             }

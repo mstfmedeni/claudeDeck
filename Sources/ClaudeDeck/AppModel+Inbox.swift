@@ -91,6 +91,17 @@ extension AppModel {
         return message
     }
 
+    /// A decision or approval was settled (`why`: "answered", "approved", …): the needs-action
+    /// posts about it (OwnerInbox.settledBy) are marked done, so the inbox doesn't keep asking
+    /// for what the owner already did. The session isn't told: it gets the answer itself.
+    func closeInboxPosts(settledBy item: String, session: UUID?, createdAt: Date, why: String) {
+        let ids = InboxMessage.settledBy(item, session: session, createdAt: createdAt, in: inbox.messages)
+        guard !ids.isEmpty else { return }
+        for id in ids { inbox.setDone(id, true) }
+        inboxChanged(added: nil)
+        logAgent("ClaudeDeck", inbound: false, "inbox \(ids.joined(separator: ", ")) done: \(item) \(why)")
+    }
+
     /// `claudedeck notify`: kept in the inbox too, whatever the notification setting.
     func inboxNotice(_ caller: UUID, text: String) {
         guard let session = deck.session(caller) else { return }

@@ -131,6 +131,7 @@ extension AppModel {
         guard case .cancelled(let decision) = decisions.cancel(id, reason: reason) else { return nil }
         decisionsChanged(added: nil)
         logAgent(who, inbound: true, "decision \(decision.id) cancelled · \(reason)")
+        closeInboxPosts(settledBy: decision.id, session: decision.sessionID, createdAt: decision.createdAt, why: "cancelled")
         return decision
     }
 
@@ -178,6 +179,7 @@ extension AppModel {
             }
             decisions.setDelivery(decision.id, delivery)
             decisionsChanged(added: nil)
+            closeInboxPosts(settledBy: decision.id, session: decision.sessionID, createdAt: decision.createdAt, why: "answered")
             let target = decision.session.isEmpty ? decision.project : decision.session
             logAgent(target, inbound: false, "decision \(decision.id) answered on the \(from == "phone" ? "phone" : "Mac") · "
                 + Self.decisionDeliveryLog(delivery))
@@ -232,6 +234,7 @@ extension AppModel {
         case .alreadyCancelled:
             return
         case .cancelled(let decision):
+            closeInboxPosts(settledBy: decision.id, session: decision.sessionID, createdAt: decision.createdAt, why: "dismissed")
             var delivery = "no_session"
             // A dismissal alone doesn't wake a stopped session (it would take a place just to hear
             // "the owner removed it"): the note waits in its queue for when it runs again.

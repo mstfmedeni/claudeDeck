@@ -108,6 +108,9 @@ extension AppModel {
     private func logApprovalOutcome(_ approval: OwnerApproval, _ outcome: ApprovalOutcome, restored: Bool = false) {
         let what = "approval \(approval.id) \(approval.command) \(approval.target)"
         let after = restored ? " (asked before ClaudeDeck restarted)" : ""
+        if outcome == .approved || outcome == .refused {
+            closeInboxPosts(settledBy: approval.id, session: approval.sessionID, createdAt: approval.createdAt, why: outcome.rawValue)
+        }
         switch outcome {
         case .approved: logAgent(approval.session, inbound: true, "\(what): approved\(after)")
         case .refused: logAgent(approval.session, inbound: true, "\(what): refused by the owner\(after)", ok: false)

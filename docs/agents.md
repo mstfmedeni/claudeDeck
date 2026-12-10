@@ -1134,13 +1134,17 @@ command doesn't check.
 
 - **post:** `--title` (one line, at most 200 characters; line breaks are folded), `--body` markdown
   (`-` reads stdin; at most 64 KB in UTF-8; `400 too_long`), `--needs-action` when the owner must
-  do or answer something, `--ref` a decision (`d_…`) or another message (`m_…`; `400 bad_ref`
-  otherwise), `--project` an id, name or path (default: the caller's project; unknown: exit 5).
+  do or answer something, `--ref` a decision (`d_…`), an approval (`a_…`) or another message
+  (`m_…`; `400 bad_ref` otherwise), `--project` an id, name or path (default: the caller's project; unknown: exit 5).
   Prints the id (`m_` and 10 hex digits); `--json` the message. At most 30 posts in 10 minutes per
   session (`429 too_many`, exit 4).
 - **list:** messages not done, newest first; `--all` adds the done ones, `--unread`,
   `--needs-action` and `--project` (name, id or path) filter. Text: `ID TIME PROJECT FLAGS TITLE`,
   FLAGS `!` needs action, `*` unread, `✓` done, `↩` the owner replied, `-` none.
+- **Settled with what it asks for:** a needs-action post is marked done when the decision or
+  approval it is about is answered, dismissed or cancelled (decision) or approved or refused
+  (approval): one with `--ref` to it, or one the asking session posted without a ref from a
+  minute before to 10 minutes after asking. The session isn't told (it gets the answer itself).
 - **get:** the message with its thread: `id`, `title`, `from`, `kind`, `created`, `state`, `ref`,
   the body, then one `--- owner|SESSION · TIME · delivery` block per thread entry.
 - **done:** marks it done (the posting session when the matter is closed, or any session that
