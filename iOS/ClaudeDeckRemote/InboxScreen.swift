@@ -88,8 +88,45 @@ final class PhoneInbox {
     var target: UUID? = UserDefaults.standard.string(forKey: PhoneInbox.targetKey).flatMap(UUID.init(uuidString:)) {
         didSet { UserDefaults.standard.set(target?.uuidString, forKey: Self.targetKey) }
     }
-    /// All / Open / Unread, a project, the search text (InboxQuery).
-    var filter = InboxFilter()
+    /// All / Open / Unread, a project, the search text (InboxQuery). Picking another project
+    /// (or Show Everything) stops following the current one.
+    var filter = InboxFilter() {
+        didSet { if followCurrent, filter.project != (currentProject ?? "") { followCurrent = false } }
+    }
+    static let followKey = "inbox.followCurrentProject"
+    static let currentKey = "inbox.currentProject"
+    /// "Current Project": the inbox shows the project of the session opened last.
+    var followCurrent = UserDefaults.standard.bool(forKey: PhoneInbox.followKey) {
+        didSet { UserDefaults.standard.set(followCurrent, forKey: Self.followKey) }
+    }
+    /// The project of the session opened last (kept across launches).
+    var currentProject: String? = UserDefaults.standard.string(forKey: PhoneInbox.currentKey) {
+        didSet { UserDefaults.standard.set(currentProject, forKey: Self.currentKey) }
+    }
+    /// The picker's value for "Current Project".
+    static let currentTag = "\u{1}current"
+
+    /// A session was opened: its project is the current one (and shown while following it).
+    func sessionOpened(project: String?) {
+        guard let project, !project.isEmpty else { return }
+        currentProject = project
+        if followCurrent { filter.project = project }
+    }
+
+    /// The project picker's selection: "Current Project", "" (all) or a project.
+    var projectChoice: String {
+        get { followCurrent ? Self.currentTag : filter.project }
+        set {
+            if newValue == Self.currentTag {
+                // Before the filter changes, so its didSet doesn't turn it off again.
+                followCurrent = true
+                filter.project = currentProject ?? ""
+            } else {
+                followCurrent = false
+                filter.project = newValue
+            }
+        }
+    }
     /// iPad: the search field shows (the iPhone pulls it down from the navigation bar).
     var searching = false
     /// "" is every project.

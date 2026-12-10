@@ -274,20 +274,30 @@ struct InboxScreen: View {
         }
     }
 
+    /// Current Project (the session opened last, when there is one) · All Projects · each project.
+    private func projectPicker(_ unread: [String: Int]) -> some View {
+        let ui = store.inboxUI
+        return Picker("Project", selection: Binding(get: { ui.projectChoice }, set: { ui.projectChoice = $0 })) {
+            if let current = ui.currentProject {
+                Label(String(localized: "Current Project") + " · " + current, systemImage: "scope").tag(PhoneInbox.currentTag)
+            }
+            Text("All Projects").tag("")
+            ForEach(store.inboxProjects, id: \.self) { project in
+                let count = unread[project] ?? 0
+                Text(verbatim: count > 0 ? "\(project) (\(count))" : project).tag(project)
+            }
+        }
+    }
+
     /// The project shown, in plain sight (also in the filter menu): "All Projects ⌄" or its name.
     private func projectMenu(_ all: [InboxTimelineEntry]) -> some View {
         let ui = store.inboxUI
         let unread = InboxQuery.unreadByProject(all, seenUntil: store.inbox?.seenUntil ?? .distantPast)
         return Menu {
-            Picker("Project", selection: Binding(get: { ui.filter.project }, set: { ui.filter.project = $0 })) {
-                Text("All Projects").tag("")
-                ForEach(store.inboxProjects, id: \.self) { project in
-                    let count = unread[project] ?? 0
-                    Text(verbatim: count > 0 ? "\(project) (\(count))" : project).tag(project)
-                }
-            }
+            projectPicker(unread)
         } label: {
             HStack(spacing: 3) {
+                if ui.followCurrent { Image(systemName: "scope").font(.caption) }
                 Text(verbatim: ui.filter.project.isEmpty ? String(localized: "All Projects") : ui.filter.project).lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
             }
@@ -308,13 +318,7 @@ struct InboxScreen: View {
                 Text("Unread").tag(InboxFilter.Scope.unread)
             }
             Menu("Project") {
-                Picker("Project", selection: Binding(get: { ui.filter.project }, set: { ui.filter.project = $0 })) {
-                    Text("All Projects").tag("")
-                    ForEach(store.inboxProjects, id: \.self) { project in
-                        let count = unread[project] ?? 0
-                        Text(verbatim: count > 0 ? "\(project) (\(count))" : project).tag(project)
-                    }
-                }
+                projectPicker(unread)
             }
             Section("Text Size") {
                 Button { textStep = InboxPhoneText.step(textStep, by: 1, current: systemSize) } label: {

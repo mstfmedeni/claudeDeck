@@ -3071,6 +3071,16 @@
         }
       }
     },
+    "Current Project": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçerli Proje"
+          }
+        }
+      }
+    },
     "Current session (5 hours)": {
       "localizations": {
         "tr": {

@@ -1017,7 +1017,10 @@ final class RemoteStore {
 
     func sceneAppeared(_ scene: UUID) { if scenes[scene] == nil { scenes[scene] = .some(nil) } }
     func sceneActivated(_ scene: UUID) { activeScene = scene }
-    func sceneSelected(_ scene: UUID, session: UUID?) { scenes[scene] = .some(session) }
+    func sceneSelected(_ scene: UUID, session: UUID?) {
+        scenes[scene] = .some(session)
+        if let session { inboxUI.sessionOpened(project: snapshot?.session(session)?.project) }
+    }
 
     func sceneDisappeared(_ scene: UUID) {
         scenes[scene] = nil
