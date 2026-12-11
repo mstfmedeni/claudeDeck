@@ -85,7 +85,7 @@ extension AppModel {
     }
 
     /// Sets the project's preset: launch options given replace the old ones (none given: they
-    /// stay), `compact_at` only when given. `clear=1`, or nothing left: removes it.
+    /// stay), `compact_at` and `mcp_only` only when given. `clear=1`, or nothing left: removes it.
     func cliSetPreset(_ caller: UUID, project ref: String, form: [String: String], json: Bool) -> AgentHTTPResponse {
         guard deck.settings.sessionsMayStartSessions else { return SessionCLI.failure(403, "setting_off", exit: .refused) }
         let callerName = deck.session(caller)?.name ?? "claudedeck"
@@ -104,13 +104,22 @@ extension AppModel {
             guard let tokens = LiveCompact.parseTokens(text) else { return SessionCLI.LaunchRefusal.badCompactAt.response }
             compactAt = tokens
         }
+        var mcpOnly: [String]??
+        if let text = form["mcp_only"]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            if text.lowercased() == "off" {
+                mcpOnly = .some(nil)
+            } else {
+                guard let names = MCPAllowList.parseNames(text) else { return SessionCLI.LaunchRefusal.badMcpOnly.response }
+                mcpOnly = .some(names)
+            }
+        }
         if let refusal = cliLaunchRefusal(options) {
             logAgent(callerName, inbound: true, "claudedeck preset set · \(project.name): refused (\(refusal.rawValue))", ok: false)
             return refusal.response
         }
         let clear = form["clear"] == "1"
         let old = cliPreset(for: project.id) ?? CLIPreset(projectID: project.id, options: ClaudeLaunchOptions(), setBy: callerName)
-        var preset = clear ? nil : old.merged(options: options, compactAt: compactAt)
+        var preset = clear ? nil : old.merged(options: options, compactAt: compactAt, mcpOnly: mcpOnly)
         preset?.setBy = callerName
         preset?.updatedAt = Date()
         if preset?.isEmpty == true { preset = nil }

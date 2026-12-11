@@ -336,7 +336,7 @@ Off, they answer `404 not_found`.
 | POST | `/v1/cli/projects` | `path, name, group, create=1` | start |
 | POST | `/v1/cli/projects/{ref}/sessions` | `name, prompt, worktree, permission_mode, allow, model, effort, skill, account, queue=1` (`allow`: one rule per line) | start |
 | GET | `/v1/cli/presets` | | start |
-| GET/POST | `/v1/cli/projects/{ref}/preset` | POST: `permission_mode, allow, model, effort, add_dir, compact_at` or `clear=1` | start |
+| GET/POST | `/v1/cli/projects/{ref}/preset` | POST: `permission_mode, allow, model, effort, add_dir, compact_at, mcp_only` or `clear=1` | start |
 | GET | `/v1/cli/queue` · `/v1/cli/queue/{id}` | | start |
 | POST | `/v1/cli/queue/{id}/cancel` | | start |
 | GET/POST | `/v1/cli/server/{command}` | per command (below) | server |
@@ -1327,7 +1327,7 @@ claudedeck new [--project ID|NAME|PATH] [--name NAME] [--prompt TEXT] [--worktre
                [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
                [--skill NAME] [--queue] [--json]
 claudedeck preset show [PROJECT] [--json]
-claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--compact-at TOKENS|off] [--json]
+claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off] [--json]
 claudedeck preset clear PROJECT
 claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
 ```
@@ -1423,6 +1423,22 @@ Command-line tool; off by default, exit 4 `setting_off`). When it's on there's n
   preset in effect when the session starts counts (also for a queued one). A preset with
   `bypassPermissions` can only be set while that setting is on. Setting and clearing are in the
   Activity Log.
+- **`--mcp-only NAME,...`** (`preset set`, default off): leaner sessions. From their next start
+  or resume, the project's Claude sessions (the owner's too) run with `claude --strict-mcp-config
+  --mcp-config <file>` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`, so they load only the MCP servers
+  named and no claude.ai connectors (Gmail, Figma, Upwork, …): fewer tool definitions in every
+  turn. ClaudeDeck writes `<app support>/mcp-only/<session id>.json` (mode 0600: server entries
+  may hold secrets) with the servers named, taken from Claude Code's config of the session's
+  account (`.claude.json`: user `mcpServers`, the folder's `.mcp.json`, then
+  `projects[<folder>].mcpServers`, later ones winning). `pencil` / `pencil-desktop`: Pen.app's
+  MCP from Settings › Pencil when that is on (left out when not listed). Names found nowhere are
+  skipped and logged; the servers loaded are in the Activity Log. `asc` is a command-line tool,
+  not an MCP server: nothing to list. `--mcp-only off` goes back to the usual servers; `preset
+  clear` too. **Unverified:** whether `--strict-mcp-config` also leaves out plugin MCP servers
+  and Claude in Chrome (built in, `--chrome`; listing `claude-in-chrome` has no effect unless a
+  server of that name is in the config), whether HTTP servers that use OAuth keep their login
+  when loaded from the generated file, and the connector switch (read from Claude Code's
+  binary, not yet observed in a session). Check `/mcp` in a session after turning it on.
 - **Running cap:** counts only agent-started sessions that are **working**: Claude mid-turn, or a
   terminal's program running, plus any started in the last minute (not reporting yet). One idle at
   its prompt, or waiting on a question or a permission, doesn't take a place (since 0.6.24).

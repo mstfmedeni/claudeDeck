@@ -112,17 +112,21 @@ public struct CLIPreset: Codable, Sendable, Equatable {
     /// `preset set --compact-at`: the live auto-compact threshold in tokens for the project's
     /// sessions (0: off). nil: the built-in default (`LiveCompact.threshold`).
     public var compactAt: Int?
+    /// `preset set --mcp-only`: the only MCP servers the project's Claude sessions load
+    /// (`MCPAllowList`). nil: Claude Code's usual servers.
+    public var mcpOnly: [String]?
 
     public init(projectID: UUID, options: ClaudeLaunchOptions, updatedAt: Date = Date(), setBy: String,
-                compactAt: Int? = nil) {
+                compactAt: Int? = nil, mcpOnly: [String]? = nil) {
         self.projectID = projectID
         self.options = options
         self.updatedAt = updatedAt
         self.setBy = setBy
         self.compactAt = compactAt
+        self.mcpOnly = mcpOnly
     }
 
-    private enum CodingKeys: String, CodingKey { case projectID, options, updatedAt, setBy, compactAt }
+    private enum CodingKeys: String, CodingKey { case projectID, options, updatedAt, setBy, compactAt, mcpOnly }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,24 +135,27 @@ public struct CLIPreset: Codable, Sendable, Equatable {
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         setBy = try c.decode(String.self, forKey: .setBy)
         compactAt = try? c.decodeIfPresent(Int.self, forKey: .compactAt)
+        mcpOnly = try? c.decodeIfPresent([String].self, forKey: .mcpOnly)
     }
 
     /// Nothing left to keep: the preset is removed.
-    public var isEmpty: Bool { options.isEmpty && compactAt == nil }
+    public var isEmpty: Bool { options.isEmpty && compactAt == nil && mcpOnly == nil }
 
     /// One line for `preset show` and the activity log.
     public var summary: String {
         var parts: [String] = options.isEmpty ? [] : [options.summary]
         if let compactAt { parts.append("compact-at " + LiveCompact.label(compactAt)) }
+        if let mcpOnly { parts.append("mcp-only " + mcpOnly.joined(separator: ", ")) }
         return parts.isEmpty ? "(nothing)" : parts.joined(separator: " · ")
     }
 
     /// `preset set`: the launch options given replace the old ones (none given: the old ones stay);
-    /// `compactAt` only when given.
-    public func merged(options given: ClaudeLaunchOptions, compactAt: Int?) -> CLIPreset {
+    /// `compactAt` and `mcpOnly` only when given (`.some(nil)` clears `mcpOnly`).
+    public func merged(options given: ClaudeLaunchOptions, compactAt: Int?, mcpOnly: [String]?? = nil) -> CLIPreset {
         var copy = self
         if !given.isEmpty { copy.options = given }
         if let compactAt { copy.compactAt = compactAt }
+        if let mcpOnly { copy.mcpOnly = mcpOnly }
         return copy
     }
 }
@@ -283,6 +290,8 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
     public var addDir: [String]
     /// `--compact-at` in tokens (0: off); nil: the built-in default.
     public var compactAt: Int?
+    /// `--mcp-only`; nil: not set.
+    public var mcpOnly: [String]?
     public var setBy: String?
     public var updatedAt: Date?
 
@@ -295,11 +304,12 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
         effort = preset?.options.effort
         addDir = preset?.options.addDirs ?? []
         compactAt = preset?.compactAt
+        mcpOnly = preset?.mcpOnly
         setBy = preset?.setBy
         updatedAt = preset?.updatedAt
     }
 
-    private enum CodingKeys: String, CodingKey { case projectId, project, permissionMode, allow, model, effort, addDir, compactAt, setBy, updatedAt }
+    private enum CodingKeys: String, CodingKey { case projectId, project, permissionMode, allow, model, effort, addDir, compactAt, mcpOnly, setBy, updatedAt }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -311,6 +321,7 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
         try c.encode(effort, forKey: .effort)
         try c.encode(addDir, forKey: .addDir)
         try c.encode(compactAt, forKey: .compactAt)
+        try c.encode(mcpOnly, forKey: .mcpOnly)
         try c.encode(setBy, forKey: .setBy)
         try c.encode(updatedAt, forKey: .updatedAt)
     }
@@ -413,6 +424,8 @@ extension SessionCLI {
         case badAddDir = "bad_add_dir"
         /// `preset set --compact-at`: not `off` or a token count in `LiveCompact.minTokens...maxTokens`.
         case badCompactAt = "bad_compact_at"
+        /// `preset set --mcp-only`: not `off` or a list of server names (`MCPAllowList.parseNames`).
+        case badMcpOnly = "bad_mcp_only"
         case badSkill = "bad_skill"
         case unknownSkill = "unknown_skill"
         /// `bypassPermissions` without Settings › Agents › "Sessions may start sessions that skip permissions".

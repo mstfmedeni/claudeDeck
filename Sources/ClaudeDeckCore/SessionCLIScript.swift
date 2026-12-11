@@ -177,13 +177,16 @@ extension SessionCLI {
           project's pinned account, else the one new sessions use.
       claudedeck preset show [PROJECT] [--json]
       claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
-                     [--add-dir DIR]... [--compact-at TOKENS|off]
+                     [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off]
       claudedeck preset clear PROJECT
           Options new uses in PROJECT when it isn't given them (a flag replaces that field).
           set keeps what it isn't given (launch options as a whole); clear removes everything.
           --compact-at: live auto-compact for the project's running sessions once their context
           passes TOKENS (90k, 120000; off: never). Default: Settings (120K), 90K for standing
           agents (ReleaseGate, DesignGate, IdeaScout, ASO, ServerPlan, claudeDeck, AppFactory).
+          --mcp-only: the project's Claude sessions load only these MCP servers (from Claude
+          Code's config; pencil: Settings > Pencil) and no claude.ai connectors, from their next
+          start or resume; off: the usual servers again.
           --add-dir: a folder passed as claude --add-dir (read and upload from it, e.g. Chrome
           file_upload of a key under ~/Desktop/ProjectDetail/...). A preset's folders apply to
           every start and resume of the project's sessions, also ones started before.
@@ -1338,12 +1341,14 @@ extension SessionCLI {
       cmd=preset; action=${1:-show}
       [ $# -gt 0 ] && shift
       case "$action" in show|set|clear) ;; *) die "preset: try claudedeck preset show|set|clear PROJECT" ;; esac
-      cmd="preset $action"; project=""; mode=""; allow=""; model=""; effort=""; add_dir=""; compact_at=""
+      cmd="preset $action"; project=""; mode=""; allow=""; model=""; effort=""; add_dir=""; compact_at=""; mcp_only=""
       while [ $# -gt 0 ]; do
         if [ "$action" = set ] && launch_option "$@"; then shift "$taken"; continue; fi
         case "$action:$1" in
           set:--compact-at) [ $# -ge 2 ] || die "$cmd: --compact-at needs tokens (90k, 120000) or off"; compact_at=$2; shift; shift; continue ;;
           set:--compact-at=*) compact_at=${1#*=}; shift; continue ;;
+          set:--mcp-only) [ $# -ge 2 ] || die "$cmd: --mcp-only needs server names (a,b) or off"; mcp_only=$2; shift; shift; continue ;;
+          set:--mcp-only=*) mcp_only=${1#*=}; shift; continue ;;
         esac
         case "$1" in
           --json) json=1 ;;
@@ -1363,9 +1368,10 @@ extension SessionCLI {
       case "$action" in
         show) call "/projects/$ref/preset" -G --data-urlencode "format=$(fmt)" ;;
         set)
-          [ -n "$mode$allow$model$effort$add_dir$compact_at" ] || die "preset set: give --permission-mode, --allow, --model, --effort, --add-dir or --compact-at (preset clear removes it)"
+          [ -n "$mode$allow$model$effort$add_dir$compact_at$mcp_only" ] || die "preset set: give --permission-mode, --allow, --model, --effort, --add-dir, --compact-at or --mcp-only (preset clear removes it)"
           call "/projects/$ref/preset" --data-urlencode "permission_mode=$mode" --data-urlencode "allow=$allow" --data-urlencode "add_dir=$add_dir" \
             --data-urlencode "model=$model" --data-urlencode "effort=$effort" --data-urlencode "compact_at=$compact_at" \
+            --data-urlencode "mcp_only=$mcp_only" \
             --data-urlencode "format=$(fmt)" ;;
         clear) call "/projects/$ref/preset" --data-urlencode "clear=1" --data-urlencode "format=$(fmt)" ;;
       esac
@@ -2109,6 +2115,7 @@ extension SessionCLI {
     claudedeck wait --all ID1 ID2 [--timeout S]    # or --any: the first one to stop
     claudedeck preset set self --permission-mode acceptEdits --allow "Bash(swift test *)"
     claudedeck preset set self --compact-at 90k     # live auto-compact earlier (off: never)
+    claudedeck preset set self --mcp-only revenuecat,pencil   # only these MCP servers (off: all)
     claudedeck preset show [PROJECT] · preset clear PROJECT
     claudedeck queue list · queue show QID · queue cancel QID
     ```
