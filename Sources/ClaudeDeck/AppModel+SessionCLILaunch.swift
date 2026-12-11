@@ -53,10 +53,8 @@ extension AppModel {
     }
 
     private func presetText(_ info: SessionCLIPresetInfo) -> String {
-        guard info.setBy != nil else { return "\(info.project): no preset" }
-        let options = ClaudeLaunchOptions(permissionMode: info.permissionMode, allowedTools: info.allow, model: info.model, effort: info.effort,
-                                          addDirs: info.addDir)
-        return "\(info.project): \(options.summary)"
+        guard info.setBy != nil, let preset = cliPreset(for: info.projectId) else { return "\(info.project): no preset" }
+        return "\(info.project): \(preset.summary)"
     }
 
     private func presetProject(_ caller: UUID, _ ref: String) -> Result<Project, AgentHTTPRequestRefusal> {
@@ -86,7 +84,8 @@ extension AppModel {
         }
     }
 
-    /// Replaces the project's preset with what's given (`clear=1`, or nothing given: removes it).
+    /// Sets the project's preset: launch options given replace the old ones (none given: they
+    /// stay), `compact_at` only when given. `clear=1`, or nothing left: removes it.
     func cliSetPreset(_ caller: UUID, project ref: String, form: [String: String], json: Bool) -> AgentHTTPResponse {
         guard deck.settings.sessionsMayStartSessions else { return SessionCLI.failure(403, "setting_off", exit: .refused) }
         let callerName = deck.session(caller)?.name ?? "claudedeck"
@@ -100,15 +99,26 @@ extension AppModel {
         case .failure(let refusal): return refusal.response
         case .success(let given): options = form["clear"] == "1" ? ClaudeLaunchOptions() : given
         }
+        var compactAt: Int?
+        if let text = form["compact_at"]?.trimmingCharacters(in: .whitespaces), !text.isEmpty {
+            guard let tokens = LiveCompact.parseTokens(text) else { return SessionCLI.LaunchRefusal.badCompactAt.response }
+            compactAt = tokens
+        }
         if let refusal = cliLaunchRefusal(options) {
             logAgent(callerName, inbound: true, "claudedeck preset set · \(project.name): refused (\(refusal.rawValue))", ok: false)
             return refusal.response
         }
+        let clear = form["clear"] == "1"
+        let old = cliPreset(for: project.id) ?? CLIPreset(projectID: project.id, options: ClaudeLaunchOptions(), setBy: callerName)
+        var preset = clear ? nil : old.merged(options: options, compactAt: compactAt)
+        preset?.setBy = callerName
+        preset?.updatedAt = Date()
+        if preset?.isEmpty == true { preset = nil }
         mutate(userInitiated: false) { deck in
             deck.cliPresets.removeAll { $0.projectID == project.id }
-            if !options.isEmpty { deck.cliPresets.append(CLIPreset(projectID: project.id, options: options, setBy: callerName)) }
+            if let preset { deck.cliPresets.append(preset) }
         }
-        logAgent(callerName, inbound: true, "claudedeck preset " + (options.isEmpty ? "clear · \(project.name)" : "set · \(project.name) · \(options.summary)"))
+        logAgent(callerName, inbound: true, "claudedeck preset " + (preset.map { "set · \(project.name) · \($0.summary)" } ?? "clear · \(project.name)"))
         let info = presetInfo(project)
         return SessionCLI.answer(200, info, text: presetText(info), exit: .ok, json: json)
     }

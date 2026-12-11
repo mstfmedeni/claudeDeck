@@ -109,12 +109,47 @@ public struct CLIPreset: Codable, Sendable, Equatable {
     public var updatedAt: Date
     /// The session that set it (its name then).
     public var setBy: String
+    /// `preset set --compact-at`: the live auto-compact threshold in tokens for the project's
+    /// sessions (0: off). nil: the built-in default (`LiveCompact.threshold`).
+    public var compactAt: Int?
 
-    public init(projectID: UUID, options: ClaudeLaunchOptions, updatedAt: Date = Date(), setBy: String) {
+    public init(projectID: UUID, options: ClaudeLaunchOptions, updatedAt: Date = Date(), setBy: String,
+                compactAt: Int? = nil) {
         self.projectID = projectID
         self.options = options
         self.updatedAt = updatedAt
         self.setBy = setBy
+        self.compactAt = compactAt
+    }
+
+    private enum CodingKeys: String, CodingKey { case projectID, options, updatedAt, setBy, compactAt }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projectID = try c.decode(UUID.self, forKey: .projectID)
+        options = try c.decode(ClaudeLaunchOptions.self, forKey: .options)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        setBy = try c.decode(String.self, forKey: .setBy)
+        compactAt = try? c.decodeIfPresent(Int.self, forKey: .compactAt)
+    }
+
+    /// Nothing left to keep: the preset is removed.
+    public var isEmpty: Bool { options.isEmpty && compactAt == nil }
+
+    /// One line for `preset show` and the activity log.
+    public var summary: String {
+        var parts: [String] = options.isEmpty ? [] : [options.summary]
+        if let compactAt { parts.append("compact-at " + LiveCompact.label(compactAt)) }
+        return parts.isEmpty ? "(nothing)" : parts.joined(separator: " · ")
+    }
+
+    /// `preset set`: the launch options given replace the old ones (none given: the old ones stay);
+    /// `compactAt` only when given.
+    public func merged(options given: ClaudeLaunchOptions, compactAt: Int?) -> CLIPreset {
+        var copy = self
+        if !given.isEmpty { copy.options = given }
+        if let compactAt { copy.compactAt = compactAt }
+        return copy
     }
 }
 
@@ -246,6 +281,8 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
     public var model: String?
     public var effort: String?
     public var addDir: [String]
+    /// `--compact-at` in tokens (0: off); nil: the built-in default.
+    public var compactAt: Int?
     public var setBy: String?
     public var updatedAt: Date?
 
@@ -257,11 +294,12 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
         model = preset?.options.model
         effort = preset?.options.effort
         addDir = preset?.options.addDirs ?? []
+        compactAt = preset?.compactAt
         setBy = preset?.setBy
         updatedAt = preset?.updatedAt
     }
 
-    private enum CodingKeys: String, CodingKey { case projectId, project, permissionMode, allow, model, effort, addDir, setBy, updatedAt }
+    private enum CodingKeys: String, CodingKey { case projectId, project, permissionMode, allow, model, effort, addDir, compactAt, setBy, updatedAt }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -272,6 +310,7 @@ public struct SessionCLIPresetInfo: Encodable, Sendable, Equatable {
         try c.encode(model, forKey: .model)
         try c.encode(effort, forKey: .effort)
         try c.encode(addDir, forKey: .addDir)
+        try c.encode(compactAt, forKey: .compactAt)
         try c.encode(setBy, forKey: .setBy)
         try c.encode(updatedAt, forKey: .updatedAt)
     }
@@ -372,6 +411,8 @@ extension SessionCLI {
         case badModel = "bad_model"
         case badEffort = "bad_effort"
         case badAddDir = "bad_add_dir"
+        /// `preset set --compact-at`: not `off` or a token count in `LiveCompact.minTokens...maxTokens`.
+        case badCompactAt = "bad_compact_at"
         case badSkill = "bad_skill"
         case unknownSkill = "unknown_skill"
         /// `bypassPermissions` without Settings › Agents › "Sessions may start sessions that skip permissions".

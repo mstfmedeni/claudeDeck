@@ -213,6 +213,11 @@ final class AppModel {
     @ObservationIgnored private(set) var pendingCompact: Set<UUID> = []
     /// Sessions with a `claudedeck compact` waiting for their turn to end (AppModel+SessionCLICompact).
     @ObservationIgnored var cliCompactsPending: Set<UUID> = []
+    /// Live auto-compact (AppModel+LiveCompact): sessions that fired and wait for their context to
+    /// drop below the threshold, the last turn end checked per session, and reads in flight.
+    @ObservationIgnored var liveCompactDisarmed: Set<UUID> = []
+    @ObservationIgnored var liveCompactCheckedAt: [UUID: Date] = [:]
+    @ObservationIgnored var liveCompactReading: Set<UUID> = []
     /// Sessions `close` has typed `/exit` into and that haven't exited yet (a `send` meanwhile
     /// resumes them afterwards instead of typing onto the exit screen).
     @ObservationIgnored var cliExiting: Set<UUID> = []
@@ -588,6 +593,8 @@ final class AppModel {
             }
             followTranscript(for: id, path: status.transcriptPath)
             if status.event == "SessionStart", status.source == "resume" { afterResume(id, transcript: status.transcriptPath) }
+            // A turn just ended: is the context over the live auto-compact threshold?
+            if !initial, status.event == "Stop", status.state == .idle { checkLiveCompact(id, hook: status) }
         }
         trackInterruptibleWork()
         if initial {

@@ -336,7 +336,7 @@ Off, they answer `404 not_found`.
 | POST | `/v1/cli/projects` | `path, name, group, create=1` | start |
 | POST | `/v1/cli/projects/{ref}/sessions` | `name, prompt, worktree, permission_mode, allow, model, effort, skill, account, queue=1` (`allow`: one rule per line) | start |
 | GET | `/v1/cli/presets` | | start |
-| GET/POST | `/v1/cli/projects/{ref}/preset` | POST: `permission_mode, allow, model, effort` or `clear=1` | start |
+| GET/POST | `/v1/cli/projects/{ref}/preset` | POST: `permission_mode, allow, model, effort, add_dir, compact_at` or `clear=1` | start |
 | GET | `/v1/cli/queue` · `/v1/cli/queue/{id}` | | start |
 | POST | `/v1/cli/queue/{id}/cancel` | | start |
 | GET/POST | `/v1/cli/server/{command}` | per command (below) | server |
@@ -881,6 +881,31 @@ would stop its background agents). Without an ID it compacts the caller itself.
   the transcript doesn't keep. Every request, every typed `/compact` and every give-up (the
   session stopped, or the turn didn't end within 30 minutes) is in the agent Activity Log.
 
+#### Live auto-compact
+
+ClaudeDeck also compacts running Claude sessions on its own, to keep their context (and token
+use) small. Each time a session's turn ends (a `Stop` hook, idle), it reads the real context
+size from the transcript (the latest usage, off the main thread; nothing is polled). Over the
+session's threshold:
+
+1. If its folder (the worktree, else the project) has `docs/` or a `HANDOFF.md`, ClaudeDeck types
+   one message asking it to update docs/HANDOFF.md briefly (now, next step, gotchas) and not to
+   start new work, and waits for that turn to end idle (at most 10 minutes; otherwise it gives up).
+2. Then `/compact` and the continue message, exactly as `compact self`.
+
+Once per crossing: a session that fired is checked again only after its context dropped below the
+threshold. Skipped (and checked again at the next turn end) while the session waits on a
+permission or a question, is moving to another account, is already compacting (`claudedeck
+compact`), is having text typed after a resume, has background agents running, is read-only or
+not running. Only Claude sessions; the owner's sessions as well as agent-started ones.
+
+Threshold: the project's preset (`claudedeck preset set PROJECT --compact-at 90k|120000|off`),
+else 90K for the standing agents and service projects (ReleaseGate, DesignGate, IdeaScout, ASO,
+ServerPlan, claudeDeck, AppFactory; by project name, case ignored), else Settings › Sessions ›
+Auto-Compact (`liveCompactTokens`, default 120K; 0 = off, which also turns the built-in 90K off;
+a preset's value still applies). `--compact-at` takes 20K to 1M. Every auto-compact is in the
+Activity Log (`auto-compact · NAME: context 125K > 120K`).
+
 ### Remote Control
 
 Claude Code's Remote Control lets claude.ai/code and the Claude app drive a running session.
@@ -1302,7 +1327,7 @@ claudedeck new [--project ID|NAME|PATH] [--name NAME] [--prompt TEXT] [--worktre
                [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
                [--skill NAME] [--queue] [--json]
 claudedeck preset show [PROJECT] [--json]
-claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--json]
+claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--compact-at TOKENS|off] [--json]
 claudedeck preset clear PROJECT
 claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
 ```
@@ -1383,8 +1408,9 @@ Command-line tool; off by default, exit 4 `setting_off`). When it's on there's n
 - **Presets:** `preset set PROJECT …` keeps options for the sessions `new` starts in PROJECT
   (`self`, an id, a name or a path, as for `new`). `new` uses the preset for every option it
   isn't given: a flag replaces that one field (`--allow` the whole list), and
-  `--permission-mode default` overrides a preset's mode. `set` replaces the whole preset; `clear`
-  removes it; `show` prints one project's (or, without PROJECT, every one). Presets are in
+  `--permission-mode default` overrides a preset's mode. `set` replaces the launch options it is
+  given as a whole and keeps the ones it isn't given (and `--compact-at`, `--mcp-only` when not
+  given); `clear` removes everything; `show` prints one project's (or, without PROJECT, every one). Presets are in
   deck.json (`cliPresets`), apply only to sessions `new` starts (never to the owner's), and the
   preset in effect when the session starts counts (also for a queued one). A preset with
   `bypassPermissions` can only be set while that setting is on. Setting and clearing are in the
