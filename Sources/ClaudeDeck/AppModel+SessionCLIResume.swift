@@ -111,6 +111,19 @@ extension AppModel {
         return deck.project(projectID)?.isShared ?? false
     }
 
+    /// A stopped Claude session (in the list, not stopped by the owner) whose conversation ends
+    /// on a usage-limit hit nothing came after: it stopped on the limit, or the move to another
+    /// account that should have carried it on ended at once (Claude Code's "This session belongs
+    /// to another account" dialog before 0.6.77). Read from its transcript, so sessions that ended
+    /// that way before this check existed count too.
+    func stoppedOnLimit(_ id: UUID) -> Bool {
+        guard let session = deck.session(id), session.kind == .claude, session.stoppedBy != .owner,
+              !isRunningForResume(id),
+              let path = hookStatuses[id]?.transcriptPath ?? deck.transcriptPath(for: id),
+              case .hit(let at, _)? = Self.lastUsageLimitEvent(inTailOf: path) else { return false }
+        return Date().timeIntervalSince(at) < Self.usageLimitRescanAge
+    }
+
     /// Who stopped it last (a removed one: as it was when it was removed).
     private func stoppedBy(_ id: UUID) -> SessionStopper? {
         deck.session(id).map(\.stoppedBy) ?? deck.tombstone(id)?.stoppedBy
@@ -201,9 +214,11 @@ extension AppModel {
     func autoResumeCheck(_ id: UUID, byOwner: Bool = false) -> SessionCLI.AutoResumeCheck {
         let enabled = deck.settings.autoResumeOnDelivery
         if let session = deck.session(id) {
-            return SessionCLI.autoResume(enabled: enabled, kind: session.kind, running: isRunningForResume(id),
+            let running = isRunningForResume(id)
+            return SessionCLI.autoResume(enabled: enabled, kind: session.kind, running: running,
                                          stoppedBy: session.stoppedBy, resumable: deck.resumableID(for: id) != nil,
-                                         shared: isSharedTarget(id), byOwner: byOwner)
+                                         shared: isSharedTarget(id), byOwner: byOwner,
+                                         stoppedOnLimit: !running && stoppedOnLimit(id))
         }
         guard let tombstone = deck.tombstone(id) else { return .notResumable }
         return SessionCLI.autoResume(enabled: enabled, kind: .claude, running: false, stoppedBy: tombstone.stoppedBy,
@@ -281,7 +296,8 @@ extension AppModel {
                                        openedBy: openedByMap(), startSetting: deck.settings.sessionsMayStartSessions,
                                        targetShared: isSharedTarget(id),
                                        mayTypeIntoClaude: deck.settings.sessionsMayTypeIntoClaude,
-                                       callerShared: isSharedTarget(caller), targetListed: deck.session(id) != nil) else { return nil }
+                                       callerShared: isSharedTarget(caller), targetListed: deck.session(id) != nil,
+                                       targetStoppedOnLimit: stoppedOnLimit(id)) else { return nil }
         let senderName = sender?.name ?? "claudedeck"
         switch autoResume(id, text: text, caller: caller, callerName: senderName, what: "claudedeck send") {
         case .resumed:

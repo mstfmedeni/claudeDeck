@@ -2257,7 +2257,9 @@ extension SessionCLI {
       the owner's answer to its `claudedeck decide` question. So a lead can `decide`, then
       `close self --keep`, and continue when the answer comes. Sessions the user stopped
       themselves are never resumed that way (`send` gives exit 1 `not_running`). A session of a
-      shared project resumes for anyone's `send`, not only the sessions that started it.
+      shared project resumes for anyone's `send`, not only the sessions that started it. So does
+      one that stopped on a usage limit (its conversation ends on the limit message), whoever
+      started it, unless the owner stopped it.
     - Reporting back: your `send` to the session that started you resumes it the same way if it
       closed itself (needs the user's "sessions may type into Claude", like any `send` to it).
       `resume` on it stays exit 4 `not_yours`: just `send`.

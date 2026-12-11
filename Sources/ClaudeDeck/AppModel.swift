@@ -195,6 +195,12 @@ final class AppModel {
     var restartingSessions: Set<UUID> = []
     /// Sessions the owner just stopped (Stop): their exit keeps `stoppedBy = .owner`.
     @ObservationIgnored var ownerStops: Set<UUID> = []
+    /// Who had stopped a session before its last launch: a start that ends within
+    /// `failedStartWindow` (a dialog, a bad resume) keeps it instead of becoming `exited`.
+    @ObservationIgnored var stopperAtLaunch: [UUID: SessionStopper] = [:]
+    /// When ClaudeDeck last answered Claude Code's "belongs to another account" dialog (AppModel+AccountDialog).
+    @ObservationIgnored var accountDialogAnswered: [UUID: Date] = [:]
+    static let failedStartWindow: TimeInterval = 30
 
     @ObservationIgnored let terminals = TerminalRegistry()
     /// The session helper (Settings › Sessions › "Keep sessions running when ClaudeDeck quits").
@@ -848,6 +854,7 @@ final class AppModel {
         if sid != nil, session.busyAtQuit || (automatic && deck.settings.continueAllOnResume) {
             pendingContinue.insert(id)
         }
+        stopperAtLaunch[id] = session.stoppedBy
         deck.updateSession(id) { $0.busyAtQuit = false; $0.stoppedBy = nil }
         transcriptSignals[id] = nil
         usageLimitHits[id] = nil
@@ -865,6 +872,7 @@ final class AppModel {
         // The project's `preset set --mcp-only` (AppModel+MCPAllowList): only those MCP servers.
         let mcp = mcpLaunch(for: session, pencil: pencil, cwd: worktreeDir ?? project.path, accountEnv: accountEnv)
         if mcp.pencil { pencilSessions.insert(id) } else { pencilSessions.remove(id) }
+        if sid != nil, let launched = launchedAt[id] { watchAccountDialog(id, launched: launched) }
         terminals.start(id: id, cwd: worktreeDir ?? project.path, claudePath: claudePath, args: mcp.args + options + args,
                         environment: ask.merging(cliEnv) { $1 }.merging(accountEnv) { $1 }.merging(mcp.environment) { $1 }, helper: helper,
                         helperMeta: ["askToken": ask["CLAUDEDECK_ASK_TOKEN"] ?? "", "pencil": mcp.pencil ? "1" : "0",
@@ -912,6 +920,8 @@ final class AppModel {
             defer { resumeTyping.remove(id) }
             // Give the TUI a moment to draw its prompt; then type like the user would.
             try? await Task.sleep(for: .seconds(2))
+            // Claude Code's "belongs to another account" dialog first (its Return would pick Exit).
+            for _ in 0..<5 where resolveAccountDialog(id) { try? await Task.sleep(for: .seconds(3)) }
             if wantsCompact, let transcript {
                 // The real context size (not the transcript file size, which never shrinks).
                 let url = URL(fileURLWithPath: transcript)
@@ -938,6 +948,8 @@ final class AppModel {
               !(hookStatuses[id].map { $0.updatedAt >= launched } ?? false) {
             try? await Task.sleep(for: .milliseconds(500))
         }
+        // Claude Code's "belongs to another account" dialog first (its Return would pick Exit).
+        for _ in 0..<5 where resolveAccountDialog(id) { try? await Task.sleep(for: .seconds(3)) }
         guard terminals.isRunning(id) else { return }
         let custom = deck.settings.continueMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         let message = given ?? (custom.isEmpty ? String(localized: "Continue where you left off.") : custom)
@@ -952,6 +964,7 @@ final class AppModel {
             if let hook = hookStatuses[id], hook.updatedAt > sentAt, hook.event == "UserPromptSubmit" || hook.state != .idle { return }
             // A prompt on screen: Enter would pick its first option.
             if status(of: id).display.isBlocked { return }
+            if resolveAccountDialog(id) { continue }
             terminals.type("\r", into: id)
         }
     }
@@ -1001,9 +1014,15 @@ final class AppModel {
         // stale value from an earlier stop (a session reattached at launch keeps it) is replaced.
         // A restart or an account move starts it again right away (and `launch` clears this).
         let ownerStop = ownerStops.remove(id) != nil
+        let before = stopperAtLaunch.removeValue(forKey: id)
         if deck.session(id)?.kind == .claude, !ownerStop, deck.session(id)?.stoppedBy != .agent,
            !restartingSessions.contains(id), !switchingAccounts.contains(id) {
-            deck.updateSession(id) { $0.stoppedBy = .exited }
+            // Ended right after it started (a dialog it couldn't get past, a resume that failed):
+            // it never ran, so whoever stopped it before still counts (a session's close stays
+            // resumable by a message).
+            let failedStart = launchedAt[id].map { Date().timeIntervalSince($0) < Self.failedStartWindow } ?? false
+            let stopper: SessionStopper = failedStart ? (before ?? .exited) : .exited
+            deck.updateSession(id) { $0.stoppedBy = stopper }
         }
         scheduleSave()
         onCountsChanged?()

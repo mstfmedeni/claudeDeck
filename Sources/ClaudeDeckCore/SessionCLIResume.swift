@@ -204,13 +204,18 @@ extension SessionCLI {
     /// only with the setting on, when it's a Claude session a session closed (never one the
     /// owner stopped), and its conversation can be resumed. Text the owner wrote to it (an inbox
     /// reply or message, `byOwner`) resumes it whoever stopped it: writing to it is asking it to go on.
+    /// `stoppedOnLimit`: its conversation ends on a usage-limit hit nothing came after (it
+    /// stopped on the limit, or the account move meant to carry it on failed): it was working,
+    /// so a message resumes it whoever started it, unless the owner stopped it.
     public static func autoResume(enabled: Bool, kind: SessionKind, running: Bool, stoppedBy: SessionStopper?,
-                                  resumable: Bool, shared: Bool = false, byOwner: Bool = false) -> AutoResumeCheck {
+                                  resumable: Bool, shared: Bool = false, byOwner: Bool = false,
+                                  stoppedOnLimit: Bool = false) -> AutoResumeCheck {
         guard enabled else { return .off }
         guard kind == .claude else { return .notClaude }
         guard !running else { return .running }
         // A shared project's standing agent that just ended (not the owner's Stop) is resumed too.
-        guard byOwner || stoppedBy == .agent || (shared && stoppedBy == .exited) else { return .notAgentClosed }
+        guard byOwner || stoppedBy == .agent || (shared && stoppedBy == .exited)
+                || (stoppedOnLimit && stoppedBy != .owner) else { return .notAgentClosed }
         return resumable ? .resume : .notResumable
     }
 
@@ -224,11 +229,15 @@ extension SessionCLI {
     /// setting a shared project's session (`callerShared`) reaches any session still in the list
     /// (`targetListed`): a gate's verdict for the lead that asked and closed itself meanwhile.
     /// A removed session is finished, so that doesn't bring it back.
+    /// A session that stopped on the usage limit (`targetStoppedOnLimit`, still in the list) was
+    /// working and would take the text typed if it ran: any caller reaches it under the same setting.
     public static func sendMayResume(caller: UUID, callerOpenedBy: UUID?, target: UUID, startedBy: [UUID: UUID],
                                      openedBy: [UUID: UUID] = [:], startSetting: Bool, targetShared: Bool = false,
-                                     mayTypeIntoClaude: Bool = false, callerShared: Bool = false, targetListed: Bool = true) -> Bool {
+                                     mayTypeIntoClaude: Bool = false, callerShared: Bool = false, targetListed: Bool = true,
+                                     targetStoppedOnLimit: Bool = false) -> Bool {
         guard startSetting, scopes(openedBy: callerOpenedBy).contains(.start), target != caller else { return false }
         if mayTypeIntoClaude, startedBy[caller] == target || (callerShared && targetListed) { return true }
+        if mayTypeIntoClaude, targetStoppedOnLimit, targetListed { return true }
         return targetShared || mayClose(caller: caller, target: target, startedBy: startedBy, openedBy: openedBy)
     }
 

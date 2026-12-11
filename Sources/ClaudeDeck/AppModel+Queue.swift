@@ -76,6 +76,8 @@ extension AppModel {
                     continue
                 }
             }
+            // Claude Code's "belongs to another account" dialog: answered first (its Return is Exit).
+            if resolveAccountDialog(id) { continue }
             guard display.isIdle, let next = session.queue.first else { continue }
             // The last message still sits in the prompt box (its Return was lost): typing the next
             // one would join them. The queue watchdog presses Return for it.
@@ -102,6 +104,13 @@ extension AppModel {
         // Its account is used up and another has room: it moves first, the message goes into its
         // queue and in once it is back.
         if deck.session(id)?.kind == .claude, holdForAccountMove(id) {
+            mutate(userInitiated: false) { $0.updateSession(id) { $0.queue.append(QueuedPrompt(text: text)) } }
+            markSeen(id)
+            return nil
+        }
+        // Claude Code's "belongs to another account" dialog: answered, and the text waits in the
+        // queue (typed now, its Return would pick Exit Claude Code).
+        if deck.session(id)?.kind == .claude, resolveAccountDialog(id) {
             mutate(userInitiated: false) { $0.updateSession(id) { $0.queue.append(QueuedPrompt(text: text)) } }
             markSeen(id)
             return nil
