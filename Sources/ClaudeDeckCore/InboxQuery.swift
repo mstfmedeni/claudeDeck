@@ -13,6 +13,8 @@ public struct InboxFilter: Equatable, Sendable {
         case open
         /// What came from sessions that the owner hasn't read yet.
         case unread
+        /// Done messages (with their threads) and settled decisions.
+        case done
     }
 
     public var scope: Scope
@@ -66,6 +68,7 @@ public enum InboxQuery {
             case .all: break
             case .open: if !isOpenThread(entry) { return false }
             case .unread: if !isUnread(entry, seenUntil: seenUntil) { return false }
+            case .done: if !isDoneThread(entry) { return false }
             }
             return words.isEmpty || matches(entry, words: words)
         }
@@ -76,6 +79,14 @@ public enum InboxQuery {
         switch entry {
         case .message(let message), .reply(let message, _): message.isOpen
         case .decision(let decision): decision.isPending
+        }
+    }
+
+    /// Done: a done message and its thread, or a decision no longer pending.
+    static func isDoneThread(_ entry: InboxTimelineEntry) -> Bool {
+        switch entry {
+        case .message(let message), .reply(let message, _): message.done
+        case .decision(let decision): !decision.isPending
         }
     }
 
@@ -163,5 +174,41 @@ public enum InboxQuery {
             guard let ref = message.ref?.lowercased(), ref.hasPrefix("m_"), ids.contains(ref), ref != message.id.lowercased() else { return }
             counts[ref, default: 0] += 1
         }
+    }
+}
+
+/// When the inbox may mark what's on screen read. Launching the app (the main window restored
+/// in Inbox or Both mode, or the Owner Inbox window restored) puts the conversation on screen,
+/// at its end, in an active window: that alone used to mark every message read, so the unread
+/// badge was gone after each relaunch. Now the owner has to have done something with the inbox
+/// since launch first: shown it (Sessions to Inbox), scrolled or clicked in it, sent from it, or
+/// come back to the app a moment after it appeared.
+public struct InboxSeenGate: Equatable, Sendable {
+    /// The owner acted on the inbox since launch.
+    public private(set) var armed = false
+    /// When an inbox view first appeared since launch.
+    public private(set) var appearedAt: Date?
+    /// Window activation this soon after the first appearance is the launch itself.
+    public static let launchGrace: TimeInterval = 3
+
+    public init() {}
+
+    /// An inbox view appeared (restored at launch, or opened later).
+    public mutating func appeared(at date: Date = Date()) {
+        if appearedAt == nil { appearedAt = date }
+    }
+
+    /// The owner showed, scrolled, clicked or wrote in the inbox.
+    public mutating func ownerActed() { armed = true }
+
+    /// The window became active: counts once the launch grace after the first appearance passed.
+    public mutating func activated(at date: Date = Date()) {
+        guard let appearedAt, date.timeIntervalSince(appearedAt) >= Self.launchGrace else { return }
+        armed = true
+    }
+
+    /// The timeline is at its end, on screen, in an active window, and the owner has acted.
+    public func allowsSeen(visible: Bool, atBottom: Bool, active: Bool) -> Bool {
+        armed && visible && atBottom && active
     }
 }

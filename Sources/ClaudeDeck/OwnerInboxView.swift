@@ -49,6 +49,7 @@ final class OwnerInboxUIState {
     static let targetKey = "inbox.lastTarget"
     static let followKey = "inbox.followCurrentProject"
     static let sideKey = "inbox.onRight"
+    static let scopeKey = "inbox.filterScope"
 
     var mainMode: MainMode {
         didSet { UserDefaults.windowState.set(mainMode.rawValue, forKey: Self.modeKey) }
@@ -70,8 +71,16 @@ final class OwnerInboxUIState {
     var lastTarget: UUID? {
         didSet { UserDefaults.windowState.set(lastTarget?.uuidString, forKey: Self.targetKey) }
     }
-    /// All / Open / Unread, a project, the search text (InboxQuery).
-    var filter = InboxFilter()
+    /// All / Open / Unread / Done, a project, the search text (InboxQuery). The scope is kept
+    /// per user.
+    var filter = InboxFilter() {
+        didSet {
+            guard filter.scope != oldValue.scope else { return }
+            UserDefaults.windowState.set(filter.scope.rawValue, forKey: Self.scopeKey)
+        }
+    }
+    /// Since launch, whether being on screen may mark the inbox read (InboxSeenGate).
+    var seenGate = InboxSeenGate()
     /// "This Project": the inbox shows only the selected session's project, following the
     /// selection (filter.project is then ignored).
     var followCurrentProject: Bool {
@@ -110,6 +119,7 @@ final class OwnerInboxUIState {
         lastTarget = defaults.string(forKey: Self.targetKey).flatMap(UUID.init(uuidString:))
         followCurrentProject = defaults.bool(forKey: Self.followKey)
         onRight = defaults.bool(forKey: Self.sideKey)
+        filter.scope = InboxFilter.Scope(rawValue: defaults.string(forKey: Self.scopeKey) ?? "") ?? .all
     }
 
     /// ⌘⇧I: the inbox, or back to the sessions.

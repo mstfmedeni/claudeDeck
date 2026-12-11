@@ -165,4 +165,62 @@ import Testing
         message.replies.append(InboxReply(from: .owner, text: "c"))
         #expect(!message.isAnswered)
     }
+
+    // MARK: Done scope
+
+    @Test func doneScopeShowsDoneThreadsAndSettledDecisions() {
+        var done = Self.message("m_1", at: 0, needsAction: true)
+        done.done = true
+        let open = Self.message("m_2", at: 10, needsAction: true)
+        var settled = Self.decision("d_1", at: 20)
+        settled.status = .answered
+        let pending = Self.decision("d_2", at: 30)
+        let reply = InboxReply(id: "r_1", at: Self.base.addingTimeInterval(5), from: .session, text: "ok")
+        let entries: [InboxTimelineEntry] = [.message(done), .reply(done, reply), .message(open), .decision(settled), .decision(pending)]
+        let shown = InboxQuery.apply(InboxFilter(scope: .done), to: entries, seenUntil: .distantPast).map(\.id)
+        #expect(shown == ["m_1", "r_1", "d_1"])
+        let narrowed = InboxQuery.apply(InboxFilter(scope: .done, project: "other"), to: entries, seenUntil: .distantPast)
+        #expect(narrowed.isEmpty)
+        #expect(InboxFilter.Scope(rawValue: "done") == .done)
+    }
+
+    // MARK: Seen gate (the badge survives a relaunch)
+
+    @Test func launchRestoreAloneNeverMarksSeen() {
+        var gate = InboxSeenGate()
+        gate.appeared(at: Self.base)
+        #expect(!gate.allowsSeen(visible: true, atBottom: true, active: true))
+        // The window becoming key as part of the launch is not the owner reading.
+        gate.activated(at: Self.base.addingTimeInterval(1))
+        #expect(!gate.allowsSeen(visible: true, atBottom: true, active: true))
+    }
+
+    @Test func ownerActionOrALaterActivationArmsTheGate() {
+        var acted = InboxSeenGate()
+        acted.appeared(at: Self.base)
+        acted.ownerActed()
+        #expect(acted.allowsSeen(visible: true, atBottom: true, active: true))
+        #expect(!acted.allowsSeen(visible: false, atBottom: true, active: true))
+        #expect(!acted.allowsSeen(visible: true, atBottom: false, active: true))
+        #expect(!acted.allowsSeen(visible: true, atBottom: true, active: false))
+
+        var later = InboxSeenGate()
+        later.appeared(at: Self.base)
+        // A second appearance doesn't move the launch mark.
+        later.appeared(at: Self.base.addingTimeInterval(60))
+        later.activated(at: Self.base.addingTimeInterval(InboxSeenGate.launchGrace + 1))
+        #expect(later.allowsSeen(visible: true, atBottom: true, active: true))
+
+        var never = InboxSeenGate()
+        never.activated(at: Self.base)
+        #expect(!never.allowsSeen(visible: true, atBottom: true, active: true))
+    }
+
+    @Test func unreadOpenBadgeSurvivesAReloadWithoutSeen() throws {
+        var book = InboxBook()
+        book.add(Self.message("m_1", at: 0, needsAction: true), now: Self.base)
+        #expect(book.unreadOpenCount == 1)
+        let reloaded = try JSONDecoder().decode(InboxBook.self, from: JSONEncoder().encode(book))
+        #expect(reloaded.unreadOpenCount == 1)
+    }
 }

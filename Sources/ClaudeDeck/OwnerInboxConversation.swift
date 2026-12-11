@@ -143,6 +143,7 @@ struct OwnerInboxView: View {
                 .onChange(of: entries.count) { old, new in
                     guard new > old else { return }
                     // The owner's own send always shows.
+                    if entries.last?.isOwner == true { model.inboxUI.seenGate.ownerActed() }
                     if atBottom || entries.last?.isOwner == true {
                         withAnimation(.snappy) { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
                         markSeen()
@@ -167,7 +168,15 @@ struct OwnerInboxView: View {
                         if ui.scrollRequest == request { ui.scrollRequest = nil }
                     }
                 }
+                .onScrollPhaseChange { _, phase in
+                    // The owner scrolled: being at the end now means he read it.
+                    if phase == .interacting || phase == .decelerating {
+                        model.inboxUI.seenGate.ownerActed()
+                        markSeen()
+                    }
+                }
                 .onAppear {
+                    model.inboxUI.seenGate.appeared()
                     if let request = ui.scrollRequest {
                         focus(request.id)
                         DispatchQueue.main.async { proxy.scrollTo(request.id, anchor: .center) }
@@ -181,8 +190,13 @@ struct OwnerInboxView: View {
                     }
                     markSeen()
                 }
-                .onChange(of: activeState) { markSeen() }
+                .onChange(of: activeState) { _, state in
+                    if state != .inactive { model.inboxUI.seenGate.activated() }
+                    markSeen()
+                }
                 .onChange(of: visible) { _, shown in
+                    // Sessions to Inbox: the owner showed it.
+                    if shown { model.inboxUI.seenGate.ownerActed() }
                     // Laid out while hidden (Sessions mode): settle at the end once it shows.
                     if shown, atBottom, ui.scrollRequest == nil {
                         DispatchQueue.main.async { proxy.scrollTo("inbox-bottom", anchor: .bottom) }
@@ -223,9 +237,11 @@ struct OwnerInboxView: View {
         }
     }
 
-    /// Read up to now: only while it's on screen in an active window, at the end of the timeline.
+    /// Read up to now: only while it's on screen in an active window, at the end of the timeline,
+    /// and once the owner has done something with the inbox since launch (InboxSeenGate: the
+    /// launch's restore alone marked everything read and cleared the badge).
     private func markSeen() {
-        guard visible, atBottom, activeState != .inactive else { return }
+        guard model.inboxUI.seenGate.allowsSeen(visible: visible, atBottom: atBottom, active: activeState != .inactive) else { return }
         model.inboxSeen()
     }
 
