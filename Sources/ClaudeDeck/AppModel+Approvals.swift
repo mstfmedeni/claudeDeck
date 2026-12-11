@@ -194,10 +194,12 @@ extension AppModel {
             guard let self, !self.approvalCalls.delivered.contains(id), let resolved = self.approvals.book.resolved(id) else { return }
             guard let sessionID = resolved.approval.sessionID else { return }
             let text = Approvals.message(for: resolved)
-            // A changed answer comes later, maybe after the session stopped: it may resume for it.
-            if resolved.changedFrom != nil {
+            // The owner's answer for a session that stopped meanwhile (or a changed answer that
+            // came later): it resumes for it like a decision's answer, whoever stopped it; a
+            // queued-only result sat there until something else started it (vNum, 12-11).
+            if resolved.changedFrom != nil || !self.terminals.isRunning(sessionID) {
                 let name = self.deck.session(sessionID)?.name ?? self.deck.tombstone(sessionID)?.name ?? resolved.approval.session
-                switch self.autoResume(sessionID, text: text, caller: nil, callerName: name, what: "approval \(id)") {
+                switch self.autoResume(sessionID, text: text, caller: nil, callerName: name, what: "approval \(id)", byOwner: true) {
                 case .resumed, .queued, .notResumed("too_many_queued"): return
                 case .notResumed: break
                 }
