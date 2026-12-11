@@ -11,41 +11,87 @@ import Foundation
 /// (a move off a used-up account, the way back, a `send` that resumes it) ended the process with
 /// code 0 a few seconds later. `--allow-account-switch` only works with `--print`. ClaudeDeck
 /// picks "Copy to … and continue" itself, before anything else is typed.
+///
+/// Picking it opens a second dialog that confirms the copy, with "Go Back" preselected:
+///
+///     Copy this session to someone@example.com?
+///     Continuing this conversation in a new account shares its history, …
+///       Continue
+///     ❯ Go Back
+///
+/// Both belong to the same account move (between the owner's own accounts), so ClaudeDeck
+/// answers "Continue" there too; otherwise the session sat idle on the confirmation.
 public enum ClaudeAccountDialog {
     public static let title = "This session belongs to another account"
-    static let exitRow = "Exit Claude Code"
-    static let copyPrefix = "Copy to "
-    static let copySuffix = "and continue"
+    public static let confirmTitle = "Copy this session to "
 
-    /// The dialog is on the visible screen (top to bottom): its title, then its Exit row and its
-    /// "Copy to … and continue" row, within the last `window` lines.
-    public static func shows(_ lines: [String], window: Int = 30) -> Bool {
-        layout(lines, window: window) != nil
+    /// Which of the two dialogs is on screen.
+    public enum Kind: String, Sendable {
+        /// "This session belongs to another account": answered with "Copy to … and continue".
+        case belongsToAnother
+        /// "Copy this session to …?": answered with "Continue".
+        case confirmCopy
     }
 
-    /// The keys that move the pointer from where it is to "Copy to … and continue", then Return.
-    /// nil when the dialog isn't on screen. `applicationCursor`: Down is `ESC O B` there.
+    /// One dialog: how its title reads, its first option, and the option ClaudeDeck picks.
+    struct Spec: Sendable {
+        var kind: Kind
+        var isTitle: @Sendable (String) -> Bool
+        var isFirst: @Sendable (String) -> Bool
+        var isTarget: @Sendable (String) -> Bool
+    }
+
+    static let specs: [Spec] = [
+        Spec(kind: .belongsToAnother,
+             isTitle: { $0.contains(title) },
+             isFirst: { $0.hasPrefix("Exit Claude Code") },
+             isTarget: { $0.hasPrefix("Copy to ") && $0.contains("and continue") }),
+        Spec(kind: .confirmCopy,
+             isTitle: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(confirmTitle) },
+             isFirst: { $0 == "Continue" },
+             isTarget: { $0 == "Continue" }),
+    ]
+
+    /// One of the dialogs is on the visible screen: its title, then its first option and the
+    /// option ClaudeDeck picks, within the last `window` lines.
+    public static func shows(_ lines: [String], window: Int = 30) -> Bool {
+        answer(lines, applicationCursor: false, window: window) != nil
+    }
+
+    /// The keys that move the pointer from where it is to "Copy to … and continue" (or, in the
+    /// confirmation, "Continue"), then Return. nil when neither dialog is on screen.
     public static func copyKeys(_ lines: [String], applicationCursor: Bool, window: Int = 30) -> [String]? {
-        guard let rows = layout(lines, window: window) else { return nil }
+        answer(lines, applicationCursor: applicationCursor, window: window)?.keys
+    }
+
+    /// The dialog on screen (the one whose title is lowest, i.e. drawn last) and the keys that
+    /// answer it. `applicationCursor`: Down is `ESC O B` there.
+    public static func answer(_ lines: [String], applicationCursor: Bool,
+                              window: Int = 30) -> (kind: Kind, keys: [String])? {
+        let tail = Array(lines.suffix(window))
+        var best: (title: Int, kind: Kind, rows: Rows)?
+        for spec in specs {
+            guard let found = layout(tail, spec: spec), found.title >= (best?.title ?? -1) else { continue }
+            best = (found.title, spec.kind, found.rows)
+        }
+        guard let best else { return nil }
         let down = applicationCursor ? "\u{1B}OB" : "\u{1B}[B"
         let up = applicationCursor ? "\u{1B}OA" : "\u{1B}[A"
-        // No pointer seen: the dialog opens on its first row (Exit).
-        let from = rows.pointer ?? rows.exit
-        let steps = rows.copy - from
+        // No pointer seen: the dialog opens on its first row.
+        let from = best.rows.pointer ?? 0
+        let steps = best.rows.target - from
         let moves = steps >= 0 ? Array(repeating: down, count: steps) : Array(repeating: up, count: -steps)
-        return moves + ["\r"]
+        return (best.kind, moves + ["\r"])
     }
 
-    /// Row indices (in option order, 0 = the first option) of the dialog's options.
+    /// Row indices (in option order, 0 = the first option) of the target and the pointer.
     struct Rows: Equatable {
-        var exit: Int
-        var copy: Int
+        var target: Int
         var pointer: Int?
     }
 
-    static func layout(_ lines: [String], window: Int) -> Rows? {
-        let tail = Array(lines.suffix(window))
-        guard let title = tail.lastIndex(where: { $0.contains(Self.title) }) else { return nil }
+    static func layout(_ tail: [String], spec: Spec) -> (title: Int, rows: Rows)? {
+        guard let title = tail.lastIndex(where: spec.isTitle) else { return nil }
         // The options are the non-empty lines after the title that look like rows.
         var options: [(text: String, pointed: Bool)] = []
         for line in tail[(title + 1)...] {
@@ -62,10 +108,15 @@ public enum ClaudeAccountDialog {
             }
             options.append((text, pointed))
         }
-        // Lines before the first option (the "Started as / Logged in as" block) aren't options.
-        guard let exit = options.firstIndex(where: { $0.text.hasPrefix(exitRow) }) else { return nil }
-        let rows = Array(options[exit...])
-        guard let copy = rows.firstIndex(where: { $0.text.hasPrefix(copyPrefix) && $0.text.contains(copySuffix) }) else { return nil }
-        return Rows(exit: 0, copy: copy, pointer: rows[...copy].firstIndex(where: \.pointed))
+        // Lines before the first option (the "Started as / Logged in as" block, the "shares its
+        // history" note) aren't options.
+        guard let first = options.firstIndex(where: { spec.isFirst($0.text) }) else { return nil }
+        let rows = Array(options[first...])
+        guard let target = rows.firstIndex(where: { spec.isTarget($0.text) }) else { return nil }
+        // The pointer may sit below the target ("Go Back" under "Continue"): look at every row
+        // up to the footer ("enter to confirm …").
+        let footer = rows.firstIndex(where: { $0.text.hasPrefix("enter to") || $0.text.contains("esc to") }) ?? rows.count
+        let pointer = rows[..<max(footer, target + 1)].firstIndex(where: \.pointed)
+        return (title, Rows(target: target, pointer: pointer))
     }
 }

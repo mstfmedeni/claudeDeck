@@ -198,8 +198,8 @@ final class AppModel {
     /// Who had stopped a session before its last launch: a start that ends within
     /// `failedStartWindow` (a dialog, a bad resume) keeps it instead of becoming `exited`.
     @ObservationIgnored var stopperAtLaunch: [UUID: SessionStopper] = [:]
-    /// When ClaudeDeck last answered Claude Code's "belongs to another account" dialog (AppModel+AccountDialog).
-    @ObservationIgnored var accountDialogAnswered: [UUID: Date] = [:]
+    /// Which of Claude Code's account dialogs ClaudeDeck last answered, and when (AppModel+AccountDialog).
+    @ObservationIgnored var accountDialogAnswered: [UUID: (kind: ClaudeAccountDialog.Kind, at: Date)] = [:]
     static let failedStartWindow: TimeInterval = 30
 
     @ObservationIgnored let terminals = TerminalRegistry()
