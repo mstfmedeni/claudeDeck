@@ -23,7 +23,11 @@ extension SessionCLI {
           A plain terminal next to this session running COMMAND; prints its id.
           One argument is a shell command line ("npm run dev"); several are run as given.
       claudedeck send ID TEXT [--enter|--no-enter] [--json]
+      claudedeck send ID --fresh [--queue] TEXT [--json]
           Types TEXT (- reads stdin) into a terminal this session opened or one beside it.
+          --fresh: a new task gets a new session instead (small context): starts a Claude
+          session in ID's project with ID's options and TEXT as its first prompt, after a line
+          telling it to report back to this session; prints the new id (as new does).
           A Claude session gets it submitted (queued if it's working; --no-enter only types it);
           a plain terminal only with --enter. Another Claude session gets it as a note unless
           the user lets sessions type into Claude (a shared project's sessions always take it,
@@ -571,9 +575,11 @@ extension SessionCLI {
     }
 
     cmd_send() {
-      enter=""; id=""; text=""; have_text=0; options=1
+      enter=""; id=""; text=""; have_text=0; options=1; fresh=0; queue=0
       while [ $# -gt 0 ]; do
         case "$options:$1" in
+          1:--fresh) fresh=1 ;;
+          1:--queue) queue=1 ;;
           1:--enter) enter=1 ;;
           1:--no-enter) enter=0 ;;
           1:--json) json=1 ;;
@@ -592,6 +598,13 @@ extension SessionCLI {
       [ "$have_text" = 1 ] || [ "$enter" = 1 ] || die "send: nothing to send (TEXT, or --enter for Return)"
       [ "$text" = "-" ] && text=$(cat)
       need_session
+      if [ "$fresh" = 1 ]; then
+        # A new task: a new session in ID's project (ID's options), TEXT its first prompt.
+        [ -n "$text" ] || die "send --fresh: needs TEXT (the task)"
+        call "/projects/self/sessions" --data-urlencode "from=$id" --data-urlencode "prompt=$text" \
+          --data-urlencode "queue=$queue" --data-urlencode "format=$(fmt)"
+        finish
+      fi
       call "/sessions/$id/send" --data-urlencode "text=$text" --data-urlencode "enter=$enter" --data-urlencode "format=$(fmt)"
       finish
     }
@@ -1958,6 +1971,7 @@ extension SessionCLI {
     claudedeck open [--split right|left|down|none] [--cwd DIR] [--name NAME] -- COMMAND
                                                    # prints the new terminal's id
     claudedeck send ID "TEXT" [--enter]            # type into a terminal you opened
+    claudedeck send ID --fresh "TASK"              # new task: new session in ID's project, reports back
     claudedeck capture ID [--lines N] [--trim]     # screen + scrollback as text
     claudedeck wait ID [--timeout SECONDS]         # until the command finishes / Claude stops
     claudedeck notify "TEXT"

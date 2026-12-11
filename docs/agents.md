@@ -1405,6 +1405,14 @@ Command-line tool; off by default, exit 4 `setting_off`). When it's on there's n
   and resume of the project's Claude sessions, including the owner's and ones started before the
   preset had them (a running session gets them at its next resume or restart; `/add-dir DIR`
   adds one to a running session now). Missing folders are skipped. `400 bad_add_dir`.
+- **New task, new session:** `claudedeck send ID --fresh [--queue] "TASK"` (TASK `-` reads stdin)
+  doesn't type into ID: it starts a new Claude session in ID's project, with ID's launch options
+  (else the preset), and types TASK as its first prompt after one line telling it to report back
+  to the caller (`claudedeck send CALLER --enter -- "…"`). Same endpoint, setting, cap and rate
+  limit as `new` (POST `/v1/cli/projects/self/sessions` with `from=ID`); prints the new id. Use it
+  instead of a plain `send` when the task is unrelated to what ID did: a fresh context costs far
+  fewer tokens than a long one. Without the command: `claudedeck new --project P --prompt - --queue
+  --account auto`.
 - **Presets:** `preset set PROJECT …` keeps options for the sessions `new` starts in PROJECT
   (`self`, an id, a name or a path, as for `new`). `new` uses the preset for every option it
   isn't given: a flag replaces that one field (`--allow` the whole list), and

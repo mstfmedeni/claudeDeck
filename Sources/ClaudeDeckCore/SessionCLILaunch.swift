@@ -503,6 +503,12 @@ extension SessionCLI {
 
     // MARK: Skills
 
+    /// `send ID --fresh`: the task for the new session, after one line that says whom to report to.
+    public static func freshPrompt(_ text: String, callerName: String, caller: UUID) -> String {
+        "[ClaudeDeck] New session for a new task from \(callerName) (\(caller.uuidString)). When done, report to it: "
+            + "claudedeck send \(caller.uuidString) --enter -- \"<result>\"\n" + text
+    }
+
     /// `new --skill`: what's typed first, `/name` and the prompt as its arguments.
     public static func skillPrompt(_ skill: String?, prompt: String) -> String {
         guard let skill, !skill.isEmpty else { return prompt }
