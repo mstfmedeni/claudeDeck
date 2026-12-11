@@ -45,8 +45,13 @@ import Testing
     }
 
     @Test func neverTypesIntoPromptsQuestionsOrWork() {
-        #expect(QueueWatchdog.decide(facts(state: .needsPermission), now: now) == .wait)
-        #expect(QueueWatchdog.decide(facts(state: .needsAnswer), now: now) == .wait)
+        guard case .stuck(_, let lingering) = QueueWatchdog.decide(facts(state: .needsPermission), now: now) else {
+            Issue.record("expected stuck"); return
+        }
+        #expect(lingering.contains("prompt box is empty"))
+        guard case .stuck = QueueWatchdog.decide(facts(state: .needsAnswer, screen: .noPrompt), now: now) else {
+            Issue.record("expected stuck"); return
+        }
         #expect(QueueWatchdog.decide(facts(screen: .busy), now: now) == .wait)
         guard case .stuck = QueueWatchdog.decide(facts(screen: .noPrompt), now: now) else { Issue.record("expected stuck"); return }
         guard case .stuck = QueueWatchdog.decide(facts(screen: .otherText), now: now) else { Issue.record("expected stuck"); return }

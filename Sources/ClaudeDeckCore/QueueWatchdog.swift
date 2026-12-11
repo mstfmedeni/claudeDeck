@@ -99,7 +99,12 @@ public enum QueueWatchdog {
         guard stuckFor > stuckAfter else { return .wait }
         if facts.held { return .stuck(stuckFor: stuckFor, reason: "held for an account move or start-up") }
         // Never into a permission prompt or a question.
-        if facts.hookState?.isBlocked == true { return .wait }
+        if facts.hookState?.isBlocked == true {
+            // Logged, never typed into: an answered prompt whose state lingers shows up here.
+            return .stuck(stuckFor: stuckFor, reason: facts.screen == .emptyPrompt
+                ? "the hook says a prompt is open, but the prompt box is empty"
+                : "a permission prompt or question is on screen")
+        }
         let hookAge = facts.hookUpdatedAt.map { now.timeIntervalSince($0) } ?? .infinity
         switch facts.screen {
         case .busy:

@@ -17,6 +17,18 @@ extension AppModel {
         }
     }
 
+    /// The last queued message (nothing behind it) still sits in the prompt box 45 s after it was
+    /// typed: its Return was lost. Return once more.
+    private func pressLostReturn(_ id: UUID, sentAt: Date) {
+        guard (hookStatuses[id]?.updatedAt ?? .distantPast) < sentAt, terminals.isRunning(id),
+              status(of: id).display.isBlocked == false, let typed = queueLastTyped[id],
+              let rows = terminals.screenRows(id), QueueWatchdog.screen(lines: rows, typed: typed) == .holdsTyped else { return }
+        terminals.type("\r", into: id)
+        queueLastTyped[id] = nil
+        let name = deck.session(id)?.name ?? id.uuidString
+        logAgent("ClaudeDeck", inbound: false, "queue stuck \(Int(Date().timeIntervalSince(sentAt))) s in \(name): its last message sat in the prompt box (Return lost) → pressed Return", ok: false)
+    }
+
     /// A queued message went in (drainQueues, deliverOwnerNow).
     func queueDelivered(_ text: String, into id: UUID) {
         queueDeliveredAt[id] = Date()
@@ -25,6 +37,17 @@ extension AppModel {
     }
 
     func checkQueues() {
+        let now = Date()
+        for (id, sentAt) in queueAwaiting {
+            // A message that went in after the last one queued: drainQueues only clears this for
+            // sessions that still have a queue, and readyForInput (an account's way home) waits on it.
+            if (hookStatuses[id]?.updatedAt ?? .distantPast) > sentAt || now.timeIntervalSince(sentAt) > 45 {
+                if deck.session(id)?.queue.isEmpty != false { pressLostReturn(id, sentAt: sentAt) }
+                if (hookStatuses[id]?.updatedAt ?? .distantPast) > sentAt || now.timeIntervalSince(sentAt) > QueueWatchdog.stuckAfter {
+                    queueAwaiting[id] = nil
+                }
+            }
+        }
         drainQueues()
         for session in deck.sessions where session.kind == .claude && !session.queue.isEmpty {
             let id = session.id

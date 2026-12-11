@@ -77,6 +77,9 @@ extension AppModel {
                 }
             }
             guard display.isIdle, let next = session.queue.first else { continue }
+            // The last message still sits in the prompt box (its Return was lost): typing the next
+            // one would join them. The queue watchdog presses Return for it.
+            if let rows = terminals.screenRows(id), QueueWatchdog.screen(lines: rows, typed: queueLastTyped[id]) == .holdsTyped { continue }
             // On a used-up account while another has room: it moves first (AppModel+Accounts).
             if holdForAccountMove(id) { continue }
             mutate(userInitiated: false) { $0.updateSession(id) { $0.queue.removeFirst() } }
