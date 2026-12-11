@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One light line above the inbox conversation: the title, "N open ›" (a popover listing what
 /// waits on the owner), the search field while searching (⌘F; Esc clears), and one menu for the
-/// filters (All / Open / Unread, a project with its unread count) and the display (text size,
+/// filters (All / Unread / Open / Done, also as a picker in the line itself; a project with its unread count) and the display (text size,
 /// message width).
 struct InboxHeader: View {
     @Environment(AppModel.self) private var model
@@ -24,8 +24,9 @@ struct InboxHeader: View {
             Text("Owner Inbox").font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
             // Narrow (Both mode): "This Project" drops the name, then the count's words.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { projectScope(named: true); openButton(open, short: false) }
-                HStack(spacing: 12) { projectScope(named: false); openButton(open, short: false) }
+                HStack(spacing: 12) { projectScope(named: true); scopePicker; openButton(open, short: false) }
+                HStack(spacing: 12) { projectScope(named: false); scopePicker; openButton(open, short: false) }
+                HStack(spacing: 8) { projectScope(named: false); scopePicker; openButton(open, short: true) }
                 HStack(spacing: 8) { projectScope(named: false); openButton(open, short: true) }
             }
             Spacer(minLength: 8)
@@ -132,15 +133,26 @@ struct InboxHeader: View {
               ?? String(localized: "Select a session: its project's messages show."))
     }
 
+    /// All / Unread / Waiting on You / Done, right in the header (also in the filter menu);
+    /// combines with the project scope. Kept per user (OwnerInboxUIState.scopeKey).
+    private var scopePicker: some View {
+        let ui = model.inboxUI
+        return Picker("Show", selection: Binding(get: { ui.filter.scope }, set: { ui.filter.scope = $0 })) {
+            InboxScopeOptions()
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+        .help("Show")
+    }
+
     private var filterMenu: some View {
         let ui = model.inboxUI
         let projects = InboxQuery.projects(messages: model.inbox.messages, decisions: model.decisions.decisions)
         let unread = InboxQuery.unreadByProject(all, seenUntil: model.inbox.seenUntil)
         return Menu {
             Picker("Show", selection: Binding(get: { ui.filter.scope }, set: { ui.filter.scope = $0 })) {
-                Text("All").tag(InboxFilter.Scope.all)
-                Text("Waiting on You").tag(InboxFilter.Scope.open)
-                Text("Unread").tag(InboxFilter.Scope.unread)
+                InboxScopeOptions()
             }
             .pickerStyle(.inline)
             Picker("Project", selection: Binding(get: { ui.followCurrentProject ? "" : ui.filter.project },
@@ -189,5 +201,16 @@ struct InboxProjectTag: View {
         }
         let hash = project.lowercased().unicodeScalars.reduce(5381) { ($0 &* 33 &+ Int($1.value)) & 0x7fffffff }
         return DashboardStyle.projectPalette[hash % DashboardStyle.projectPalette.count]
+    }
+}
+
+/// The inbox's scope choices, the same on the header picker and in the filter menu (and in the
+/// phone's menu).
+struct InboxScopeOptions: View {
+    var body: some View {
+        Text("All").tag(InboxFilter.Scope.all)
+        Text("Unread").tag(InboxFilter.Scope.unread)
+        Text("Waiting on You").tag(InboxFilter.Scope.open)
+        Text("Done").tag(InboxFilter.Scope.done)
     }
 }
