@@ -9,6 +9,8 @@ extension AppModel {
         let active = effectiveNewSessionAccount()
         let current = deck.session(caller).map(accountID(of:))
         let away = awaySessions()
+        let reserve = settings.accountReserve
+        let reserved = reserve.isActive(accountStandings)
         return settings.accountPriority.enumerated().map { index, id in
             let standing = accountStanding(id)
             let usage = standing.usage
@@ -18,6 +20,8 @@ extension AppModel {
                                          limited: standing.isLimited(), nearLimit: standing.isNearLimit(threshold: settings.accountNearLimitPercent),
                                          resetAt: standing.resetsAt(), sessions: running)
             info.away = away.filter { $0.account == id }
+            info.main = id == reserve.mainAccount
+            info.reserved = info.main && reserved
             return info
         }
     }
@@ -44,7 +48,7 @@ extension AppModel {
     func cliAccounts(_ caller: UUID, json: Bool) -> AgentHTTPResponse {
         let infos = cliAccountInfos(caller: caller)
         let away = ClaudeAccounts.awayText(infos.flatMap(\.away))
-        let text = ClaudeAccounts.listText(infos) + (away.isEmpty ? "" : "\n\n" + away)
+        let text = ClaudeAccounts.listText(infos) + "\n" + currentReserve.text + (away.isEmpty ? "" : "\n\n" + away)
         return SessionCLI.answer(200, infos, text: text, exit: .ok, json: json)
     }
 
@@ -100,6 +104,42 @@ extension AppModel {
         let answer = SessionCLIAccountSwitch(from: from, to: target)
         return SessionCLI.answer(200, answer, text: "switching \(from) → \(target): this session ends and resumes there in a moment",
                                  exit: .ok, json: json)
+    }
+
+    var currentReserve: SessionCLIAccountReserve {
+        let reserve = deck.settings.accountReserve
+        return SessionCLIAccountReserve(reserve, reserved: reserve.isActive(accountStandings))
+    }
+
+    /// `account reserve`: the main account, its reserve and the reserved projects.
+    func cliAccountReserve(json: Bool) -> AgentHTTPResponse {
+        let reserve = currentReserve
+        return SessionCLI.answer(200, reserve, text: reserve.text, exit: .ok, json: json)
+    }
+
+    /// `account reserve --main NAME --at PERCENT|off --projects A,B`: values not given are kept.
+    func cliSetAccountReserve(_ caller: UUID, form: [String: String], json: Bool) -> AgentHTTPResponse {
+        var reserve = deck.settings.accountReserve
+        let main = (form["main"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !main.isEmpty {
+            guard main == ClaudeAccounts.defaultID || deck.settings.account(main) != nil else {
+                return SessionCLI.failure(404, "unknown_account", exit: .unknown)
+            }
+            reserve.mainAccount = main
+        }
+        let at = (form["at"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !at.isEmpty {
+            guard let percent = SessionCLIAccountReserve.parsePercent(at) else { return SessionCLI.failure(400, "bad_percent", exit: .usage) }
+            reserve.percent = percent
+        }
+        if form["projects_given"] == "1" { reserve.projects = AccountReserve.parseProjects(form["projects"] ?? "") }
+        if reserve != deck.settings.accountReserve {
+            mutate { $0.settings.accountReserve = reserve }
+            let who = deck.session(caller)?.name ?? "claudedeck"
+            logAgent(who, inbound: true, "claudedeck account reserve · " + currentReserve.text)
+        }
+        let answer = currentReserve
+        return SessionCLI.answer(200, answer, text: answer.text, exit: .ok, json: json)
     }
 
     /// `new --account NAME|auto`: nil when not given; an error for an unknown name.

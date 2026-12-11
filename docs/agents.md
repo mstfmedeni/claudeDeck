@@ -187,6 +187,7 @@ claudedeck app wait done ID [--json]
 claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
 claudedeck account list|current [--json]
 claudedeck account switch [--to NAME] [--json]
+claudedeck account reserve [--main NAME] [--at PERCENT|off] [--projects A,B] [--json]
 claudedeck status [ID] [--json]
 claudedeck usage [--project ID|NAME|PATH] [--json]
 claudedeck skill setup [--user|--project] [--force]
@@ -288,7 +289,8 @@ token, and the API's token isn't accepted here). Its scopes:
 project (below). `project set --shared` is under `projectStatus` (its own project, or any from a
 coordinator project; see [Shared projects](#shared-standing-agent-projects)).
 
-`account list` and `account current` need `list`; `account switch` needs `account`; `inbox`
+`account list`, `account current` and `account reserve` (show) need `list`; `account switch` and
+`account reserve` with a flag (set) need `account`; `inbox`
 needs `decide` (a terminal a session opened can't run `inbox`, though its `notify` still lands
 in the inbox).
 
@@ -1046,6 +1048,41 @@ scheduled: true}`) and moves the session two seconds later; it is refused for a 
 (`pinned`), an account nobody is logged in on (`not_logged_in`) or one at its limit
 (`account_limited`); without `--to` it picks the first account with room (`no_account` when there
 is none).
+
+#### The main account and its reserve
+
+The main account (the one the Chrome browsers are tied to) is kept for the reserved projects.
+Settings › Accounts: **Main account** (default: the default account), **Reserve the main account
+at N%** (default 90; 0 = off) and **Reserved projects** (comma-separated; default `AppFactory`).
+Old `deck.json` files load with these defaults (`settings.accountReserve`).
+
+- A reserved project (name matched case-insensitively) is pinned to the main account like a
+  project pin: it starts there, and no automatic move (limit, idle, delivery, going back) takes
+  it off; `account switch` is refused (`pinned`). A project's own pin (its Account menu) wins.
+  When the main account itself is used up, its sessions wait for the reset like any pinned one.
+- Past the reserve (the 5-hour or the weekly window at or above the percent), the main account
+  has no room for any other session:
+  - running sessions on it leave by the usual delivery rule: idle, when their next message is
+    about to go in, never mid-turn, blocked on a prompt or within the move cooldown (with
+    *When a session hits the usage limit* = *Switch to another account*);
+  - new sessions (`new --account auto` and default placement) start on the next account with
+    room; a stopped session that belongs there resumes elsewhere (automatic switching on);
+  - sessions moved away don't go back until it is clearly below the reserve (5 points).
+  - An explicit `new --account <main>` is accepted, but it is treated like a choice of a used-up
+    account: with automatic switching it starts elsewhere when another account has room.
+- When no other account has room, nothing changes: sessions stay, and new ones still start on
+  the main account (nobody is stranded).
+
+```sh
+claudedeck account reserve                         # Reserve: main default, at 90%, projects AppFactory
+claudedeck account reserve --at 85 --projects AppFactory,Pappola   # values not given are kept
+claudedeck account reserve --at off                # turns the reserve off (AppFactory stays pinned)
+claudedeck account reserve --main work             # unknown_account for a name not in account list
+```
+
+`account reserve --json`: `{main, percent, projects, reserved}`. `account list` adds the same
+line under the table, marks the main account `main` and, past the reserve, `reserved`
+(`--json`: `main`, `reserved` per account).
 
 ### Decisions for the owner
 

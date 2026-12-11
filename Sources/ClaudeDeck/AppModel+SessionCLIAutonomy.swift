@@ -187,7 +187,7 @@ extension AppModel {
         let launchOptions = options.isEmpty ? nil : options
         // `--account auto`: the first account with room right now (a queued start decides when it starts);
         // not given: the project's pin or the account new sessions use, decided by `launch`.
-        let account = request.account.map { $0 == ClaudeAccounts.autoID ? accountForNewSession(ClaudeAccounts.autoID) : $0 }
+        let account = request.account.map { $0 == ClaudeAccounts.autoID ? accountForNewSession(ClaudeAccounts.autoID, project: project.id) : $0 }
             .flatMap { hasOtherAccounts || $0 != ClaudeAccounts.defaultID ? $0 : nil }
         let started: UUID?
         if worktree.isEmpty {

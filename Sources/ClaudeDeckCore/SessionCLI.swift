@@ -169,6 +169,9 @@ public enum SessionCLI {
         case currentAccount
         /// `POST /v1/cli/accounts/switch`: the caller moves itself to another account.
         case switchAccount
+        /// `GET`/`POST /v1/cli/accounts/reserve`: the main account's reserve (AccountReserve).
+        case accountReserve
+        case setAccountReserve
         /// `GET /v1/cli/sim`: the simulators sessions hold.
         case simList
         /// `POST /v1/cli/sim/acquire`.
@@ -248,7 +251,8 @@ public enum SessionCLI {
             case .waitMany: .wait
             case .decide, .decisions, .decision, .cancelDecision: .decide
             case .accounts, .currentAccount: .list
-            case .switchAccount: .account
+            case .switchAccount, .setAccountReserve: .account
+            case .accountReserve: .list
             case .simList, .simAcquire, .simRelease, .simPrune: .simulators
             case .usage: .usage
             case .status: .list
@@ -314,6 +318,7 @@ public enum SessionCLI {
         case 1 where rest[0] == "accounts": return expect("GET", .accounts)
         case 2 where rest[0] == "accounts" && rest[1] == "current": return expect("GET", .currentAccount)
         case 2 where rest[0] == "accounts" && rest[1] == "switch": return expect("POST", .switchAccount)
+        case 2 where rest[0] == "accounts" && rest[1] == "reserve": return method == "POST" ? .route(.setAccountReserve) : expect("GET", .accountReserve)
         case 1 where rest[0] == "sim": return expect("GET", .simList)
         case 2 where rest[0] == "sim" && rest[1] == "acquire": return expect("POST", .simAcquire)
         case 2 where rest[0] == "sim" && rest[1] == "release": return expect("POST", .simRelease)

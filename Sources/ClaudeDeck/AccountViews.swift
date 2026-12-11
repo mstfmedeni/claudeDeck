@@ -101,6 +101,20 @@ struct AccountsSettingsSection: View {
                 }
                 Text("An account at or above this (5-hour or weekly) is skipped for new sessions and switches while another has room. Pin a project to an account from its menu; pin a session from its Account menu. Pinned sessions never move.")
                     .font(.caption).foregroundStyle(.secondary)
+                Picker("Main account", selection: setting(\.accountReserve.mainAccount)) {
+                    ForEach(order, id: \.self) { id in Text(model.accountLabel(id)).tag(id) }
+                }
+                Stepper(value: setting(\.accountReserve.percent), in: 0...100, step: 5) {
+                    Text(model.deck.settings.accountReserve.percent > 0
+                         ? String(localized: "Reserve the main account at \(Int(model.deck.settings.accountReserve.percent))%")
+                         : String(localized: "Reserve the main account: off"))
+                }
+                TextField("Reserved projects", text: Binding(
+                    get: { model.deck.settings.accountReserve.projects.joined(separator: ", ") },
+                    set: { text in model.mutate { $0.settings.accountReserve.projects = AccountReserve.parseProjects(text) } }
+                ))
+                Text("Reserved projects (comma-separated) always run on the main account and never move off it automatically. Once its 5-hour or weekly usage passes the reserve, every other session leaves it at its next message and new sessions start elsewhere; when no other account has room, nothing moves. 0 turns the reserve off.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .task {

@@ -90,6 +90,13 @@ extension SessionCLI {
       claudedeck account switch [--to NAME] [--json]
           Moves this session to another account (default: the first with room): it ends and
           resumes the same conversation there a moment after this prints. Nothing else to do.
+      claudedeck account reserve [--json]
+          The main account (the Chrome browsers are tied to it), its reserve percent and the
+          reserved projects that always run on it (default: default account, 90%, AppFactory).
+      claudedeck account reserve [--main NAME] [--at PERCENT|off] [--projects A,B] [--json]
+          Sets them (values not given are kept). Past the reserve (5-hour or weekly window)
+          every other session leaves the main account at its next message and new sessions
+          start elsewhere; when no other account has room nothing moves.
 
     Decisions for the owner (don't wait: the answer comes later as a message). Write them in Turkish:
       claudedeck decide QUESTION [--options "A,B,C"] [--recommend A] [--context TEXT] [--project P]
@@ -411,7 +418,8 @@ extension SessionCLI {
               no_account) hint=" (no other account has room; see claudedeck account list)" ;;
               account_limited) hint=" (that account is at its usage limit)" ;;
               not_logged_in) hint=" (nobody is logged in on that account: Settings > Accounts)" ;;
-              pinned) hint=" (this session or its project is pinned to its account)" ;;
+              pinned) hint=" (this session or its project is pinned to its account, or its project is reserved for the main account)" ;;
+              bad_percent) hint=" (--at is a percent 0-100 or off)" ;;
               same_account) hint=" (already on that account)" ;;
               switching) hint=" (already moving)" ;;
               switching_account) hint=" (it is being moved to another account; try again in a moment)" ;;
@@ -1402,11 +1410,17 @@ extension SessionCLI {
     cmd_account() {
       action=${1:-list}
       [ $# -gt 0 ] && shift
-      to=""
+      to=""; main=""; at=""; projects=""; reserve_set=0
       while [ $# -gt 0 ]; do
         case "$1" in
           --to) [ "$action" = switch ] && [ $# -ge 2 ] || die "account: --to NAME goes with switch"; to=$2; shift ;;
           --to=*) [ "$action" = switch ] || die "account: --to goes with switch"; to=${1#*=} ;;
+          --main) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --main NAME goes with reserve"; main=$2; reserve_set=1; shift ;;
+          --main=*) [ "$action" = reserve ] || die "account: --main goes with reserve"; main=${1#*=}; reserve_set=1 ;;
+          --at) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --at PERCENT|off goes with reserve"; at=$2; reserve_set=1; shift ;;
+          --at=*) [ "$action" = reserve ] || die "account: --at goes with reserve"; at=${1#*=}; reserve_set=1 ;;
+          --projects) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --projects A,B goes with reserve"; projects=$2; reserve_set=1; shift ;;
+          --projects=*) [ "$action" = reserve ] || die "account: --projects goes with reserve"; projects=${1#*=}; reserve_set=1 ;;
           --json) json=1 ;;
           *) die "account $action: unknown argument $1" ;;
         esac
@@ -1418,7 +1432,16 @@ extension SessionCLI {
         list) call /accounts -G --data-urlencode "format=$(fmt)" ;;
         current) call /accounts/current -G --data-urlencode "format=$(fmt)" ;;
         switch) call /accounts/switch --data-urlencode "to=$to" --data-urlencode "format=$(fmt)" ;;
-        *) die "account: try claudedeck account list | current | switch [--to NAME]" ;;
+        reserve)
+          if [ "$reserve_set" = 1 ]; then
+            case "$at" in ""|off|[0-9]|[0-9][0-9]|100) ;; *) die "account reserve: --at is a percent 0-100 or off" ;; esac
+            call /accounts/reserve --data-urlencode "main=$main" --data-urlencode "at=$at" \
+              --data-urlencode "projects=$projects" --data-urlencode "projects_given=$([ -n "$projects" ] && echo 1 || echo 0)" \
+              --data-urlencode "format=$(fmt)"
+          else
+            call /accounts/reserve -G --data-urlencode "format=$(fmt)"
+          fi ;;
+        *) die "account: try claudedeck account list | current | switch [--to NAME] | reserve [--main NAME] [--at PERCENT|off] [--projects A,B]" ;;
       esac
       finish
     }
@@ -2454,7 +2477,12 @@ extension SessionCLI {
     claudedeck account current                # this session's account
     claudedeck account switch [--to NAME]     # move yourself now (you end and resume there)
     claudedeck new --account NAME|auto ...    # start a session on an account (auto: first with room)
+    claudedeck account reserve [--main NAME] [--at 90|off] [--projects AppFactory,...]   # show / set the main account's reserve
     ```
+
+    - The reserved projects (default AppFactory) always run on the main account (default: the
+      default account). Past its reserve (default 90%, 5-hour or weekly) every other session
+      leaves it at its next message and new sessions start elsewhere, while another account has room.
 
     - In `list --json`, a Claude session at its limit has state `limit_reached` (and
       `limit_resets_at`), or `switching_account` while it moves. `wait` exits 6 only for

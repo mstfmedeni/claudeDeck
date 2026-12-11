@@ -19869,6 +19869,56 @@
         }
       }
     },
+    "Main account": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana hesap"
+          }
+        }
+      }
+    },
+    "Reserve the main account at %lld%%": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana hesabı %%%lld'de ayır"
+          }
+        }
+      }
+    },
+    "Reserve the main account: off": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana hesabı ayırma: kapalı"
+          }
+        }
+      }
+    },
+    "Reserved projects": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış projeler"
+          }
+        }
+      }
+    },
+    "Reserved projects (comma-separated) always run on the main account and never move off it automatically. Once its 5-hour or weekly usage passes the reserve, every other session leaves it at its next message and new sessions start elsewhere; when no other account has room, nothing moves. 0 turns the reserve off.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış projeler (virgülle ayrılmış) her zaman ana hesapta çalışır ve oradan kendiliğinden taşınmaz. 5 saatlik veya haftalık kullanım ayırma eşiğini geçince diğer tüm oturumlar bir sonraki mesajlarında ana hesaptan ayrılır, yeni oturumlar başka hesapta başlar; başka hesapta yer yoksa hiçbir şey taşınmaz. 0 ayırmayı kapatır."
+          }
+        }
+      }
+    },
     "Near the limit at %lld%%": {
       "localizations": {
         "tr": {
