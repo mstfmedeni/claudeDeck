@@ -307,16 +307,15 @@ struct InboxScreen: View {
         .accessibilityLabel(Text("Project"))
     }
 
-    /// One menu: All / Unread / Open / Done, a project (with its unread count), text size, width.
+    /// One menu: All / Open / Unread, a project (with its unread count), text size, width.
     private func filterMenu(_ all: [InboxTimelineEntry]) -> some View {
         let ui = store.inboxUI
         let unread = InboxQuery.unreadByProject(all, seenUntil: store.inbox?.seenUntil ?? .distantPast)
         return Menu {
             Picker("Show", selection: Binding(get: { ui.filter.scope }, set: { ui.filter.scope = $0 })) {
                 Text("All").tag(InboxFilter.Scope.all)
-                Text("Unread").tag(InboxFilter.Scope.unread)
                 Text("Waiting on You").tag(InboxFilter.Scope.open)
-                Text("Done").tag(InboxFilter.Scope.done)
+                Text("Unread").tag(InboxFilter.Scope.unread)
             }
             Menu("Project") {
                 projectPicker(unread)

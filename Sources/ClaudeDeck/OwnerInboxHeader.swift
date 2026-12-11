@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One light line above the inbox conversation: the title, "N open ›" (a popover listing what
 /// waits on the owner), the search field while searching (⌘F; Esc clears), and one menu for the
-/// filters (All / Unread / Open / Done, also as a picker in the line itself; a project with its unread count) and the display (text size,
+/// filters (All / Open / Unread / Done, also as a picker in the line itself; a project with its unread count) and the display (text size,
 /// message width).
 struct InboxHeader: View {
     @Environment(AppModel.self) private var model
@@ -133,7 +133,7 @@ struct InboxHeader: View {
               ?? String(localized: "Select a session: its project's messages show."))
     }
 
-    /// All / Unread / Waiting on You / Done, right in the header (also in the filter menu);
+    /// All / Waiting on You / Unread / Done, right in the header (also in the filter menu);
     /// combines with the project scope. Kept per user (OwnerInboxUIState.scopeKey).
     private var scopePicker: some View {
         let ui = model.inboxUI
@@ -204,13 +204,13 @@ struct InboxProjectTag: View {
     }
 }
 
-/// The inbox's scope choices, the same on the header picker and in the filter menu (and in the
-/// phone's menu).
+/// The inbox's scope choices, the same on the header picker and in the filter menu, in the
+/// phone menu's order (All, Waiting on You, Unread) plus Done.
 struct InboxScopeOptions: View {
     var body: some View {
         Text("All").tag(InboxFilter.Scope.all)
-        Text("Unread").tag(InboxFilter.Scope.unread)
         Text("Waiting on You").tag(InboxFilter.Scope.open)
+        Text("Unread").tag(InboxFilter.Scope.unread)
         Text("Done").tag(InboxFilter.Scope.done)
     }
 }

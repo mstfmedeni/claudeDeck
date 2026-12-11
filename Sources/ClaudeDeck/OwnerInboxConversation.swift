@@ -175,10 +175,6 @@ struct OwnerInboxView: View {
                         markSeen()
                     }
                 }
-                .simultaneousGesture(TapGesture().onEnded {
-                    model.inboxUI.seenGate.ownerActed()
-                    markSeen()
-                })
                 .onAppear {
                     model.inboxUI.seenGate.appeared()
                     if let request = ui.scrollRequest {
