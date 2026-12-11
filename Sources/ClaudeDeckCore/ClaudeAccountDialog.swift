@@ -39,17 +39,21 @@ public enum ClaudeAccountDialog {
         var isTitle: @Sendable (String) -> Bool
         var isFirst: @Sendable (String) -> Bool
         var isTarget: @Sendable (String) -> Bool
+        /// The row the pointer starts on (the one a bare Return picks); it must be on screen.
+        var opensOn: @Sendable (String) -> Bool
     }
 
     static let specs: [Spec] = [
         Spec(kind: .belongsToAnother,
              isTitle: { $0.contains(title) },
              isFirst: { $0.hasPrefix("Exit Claude Code") },
-             isTarget: { $0.hasPrefix("Copy to ") && $0.contains("and continue") }),
+             isTarget: { $0.hasPrefix("Copy to ") && $0.contains("and continue") },
+             opensOn: { $0.hasPrefix("Exit Claude Code") }),
         Spec(kind: .confirmCopy,
              isTitle: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(confirmTitle) },
              isFirst: { $0 == "Continue" },
-             isTarget: { $0 == "Continue" }),
+             isTarget: { $0 == "Continue" },
+             opensOn: { $0 == "Go Back" }),
     ]
 
     /// One of the dialogs is on the visible screen: its title, then its first option and the
@@ -77,8 +81,8 @@ public enum ClaudeAccountDialog {
         guard let best else { return nil }
         let down = applicationCursor ? "\u{1B}OB" : "\u{1B}[B"
         let up = applicationCursor ? "\u{1B}OA" : "\u{1B}[A"
-        // No pointer seen: the dialog opens on its first row.
-        let from = best.rows.pointer ?? 0
+        // No pointer seen: where the dialog opens (Exit; Go Back in the confirmation).
+        let from = best.rows.pointer ?? best.rows.opens
         let steps = best.rows.target - from
         let moves = steps >= 0 ? Array(repeating: down, count: steps) : Array(repeating: up, count: -steps)
         return (best.kind, moves + ["\r"])
@@ -87,6 +91,7 @@ public enum ClaudeAccountDialog {
     /// Row indices (in option order, 0 = the first option) of the target and the pointer.
     struct Rows: Equatable {
         var target: Int
+        var opens: Int
         var pointer: Int?
     }
 
@@ -113,10 +118,12 @@ public enum ClaudeAccountDialog {
         guard let first = options.firstIndex(where: { spec.isFirst($0.text) }) else { return nil }
         let rows = Array(options[first...])
         guard let target = rows.firstIndex(where: { spec.isTarget($0.text) }) else { return nil }
-        // The pointer may sit below the target ("Go Back" under "Continue"): look at every row
-        // up to the footer ("enter to confirm …").
+        // The options end at the footer ("enter to confirm · esc to …").
         let footer = rows.firstIndex(where: { $0.text.hasPrefix("enter to") || $0.text.contains("esc to") }) ?? rows.count
-        let pointer = rows[..<max(footer, target + 1)].firstIndex(where: \.pointed)
-        return (title, Rows(target: target, pointer: pointer))
+        let shown = rows[..<max(footer, target + 1)]
+        guard let opens = shown.firstIndex(where: { spec.opensOn($0.text) }) else { return nil }
+        // The pointer may sit below the target ("Go Back" under "Continue").
+        let pointer = shown.firstIndex(where: \.pointed)
+        return (title, Rows(target: target, opens: opens, pointer: pointer))
     }
 }

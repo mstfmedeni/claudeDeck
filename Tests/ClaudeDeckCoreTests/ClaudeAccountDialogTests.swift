@@ -78,6 +78,14 @@ import Testing
         moved[7] = "  ❯ Continue"
         moved[8] = "    Go Back"
         #expect(ClaudeAccountDialog.copyKeys(moved, applicationCursor: false) == ["\r"])
+        // No pointer captured (a partial redraw): it opens on Go Back, so still Up first.
+        var bare = Self.confirm
+        bare[8] = "    Go Back"
+        #expect(ClaudeAccountDialog.copyKeys(bare, applicationCursor: false) == ["\u{1B}[A", "\r"])
+        // Without its Go Back row it isn't the confirmation.
+        var noBack = Self.confirm
+        noBack[8] = ""
+        #expect(!ClaudeAccountDialog.shows(noBack))
         // The first dialog still reads as the first one.
         #expect(ClaudeAccountDialog.answer(Self.screen, applicationCursor: false)?.kind == .belongsToAnother)
         // The conversation quoting the title is no dialog.

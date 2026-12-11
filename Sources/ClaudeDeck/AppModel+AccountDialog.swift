@@ -9,14 +9,21 @@ import Foundation
 /// Return into either dialog.
 extension AppModel {
     /// Answers the dialog when it's on the session's screen. true: it was there (keys sent now,
-    /// or a moment ago and still on their way); the caller types nothing yet.
+    /// or a moment ago and still on their way, or the next dialog may still be coming); the
+    /// caller types nothing yet.
     @discardableResult
     func resolveAccountDialog(_ id: UUID) -> Bool {
         guard terminals.isRunning(id), !terminals.readOnlySessions.contains(id),
               let view = terminals.view(for: id) else { return false }
         let screen = TerminalCapture.screen(of: view, scrollback: 0)
         let lines = screen.lines.map { $0.map(\.text).joined() }
-        guard let (kind, keys) = ClaudeAccountDialog.answer(lines, applicationCursor: screen.applicationCursor) else { return false }
+        guard let (kind, keys) = ClaudeAccountDialog.answer(lines, applicationCursor: screen.applicationCursor) else {
+            // Just answered one: its keys may still be on their way, or the confirmation that
+            // "Copy to … and continue" opens isn't drawn yet. A Return typed now could land in
+            // it and pick Go Back, so callers keep waiting a moment.
+            if let answered = accountDialogAnswered[id], Date().timeIntervalSince(answered.at) < 5 { return true }
+            return false
+        }
         // The same dialog answered a moment ago: its keys are still on their way (or the screen
         // hasn't redrawn yet). The confirmation that follows is a different dialog: answer it.
         if let answered = accountDialogAnswered[id], answered.kind == kind,
