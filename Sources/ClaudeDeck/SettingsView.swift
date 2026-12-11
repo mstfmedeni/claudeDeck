@@ -221,6 +221,17 @@ struct SettingsView: View {
             Text("A resumed session that had Claude Code's Remote Control on comes back with it on (claude --resume reconnects it, whatever remoteControlAtStartup says). ClaudeDeck turns it off again, once, right after the resume. Turned on by hand with /remote-control, it stays on until the next resume.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        Section("Auto-Compact") {
+            Stepper(value: setting(\.liveCompactTokens), in: 0...1_000_000, step: 10_000) {
+                if model.deck.settings.liveCompactTokens > 0 {
+                    Text("Live auto-compact: context above \(model.deck.settings.liveCompactTokens / 1000)K tokens")
+                } else {
+                    Text("Live auto-compact: off")
+                }
+            }
+            Text("When a running session's turn ends over this, it is asked to update docs/HANDOFF.md, then gets /compact and the continue message. Once per crossing. Standing agents (ReleaseGate, DesignGate, IdeaScout, ASO, ServerPlan, claudeDeck, AppFactory) use 90K; a project's preset (claudedeck preset set --compact-at) overrides both.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
         Section("Continue Message") {
             TextField("Message", text: setting(\.continueMessage), prompt: Text("Continue where you left off."))
             Picker("Send it to", selection: setting(\.continueAllOnResume)) {

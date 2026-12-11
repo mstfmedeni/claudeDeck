@@ -73,14 +73,35 @@ extension AppModel {
     func cliNewSession(_ caller: UUID, project ref: String, form: [String: String], json: Bool) async -> AgentHTTPResponse {
         guard deck.settings.sessionsMayStartSessions else { return SessionCLI.failure(403, "setting_off", exit: .refused) }
         let callerName = deck.session(caller)?.name ?? "claudedeck"
+        // `send ID --fresh`: a new session in ID's project (with ID's options), not a message to ID.
+        var fresh: DeckSession?
+        if let from = form["from"]?.trimmingCharacters(in: .whitespaces), !from.isEmpty {
+            switch SessionCLI.target(from, caller: caller, sessions: deck.sessions.map(\.id)) {
+            case .found(let id): fresh = deck.session(id)
+            case .unknown: return SessionCLI.failure(404, "unknown_session", exit: .unknown)
+            case .ambiguous: return SessionCLI.failure(400, "ambiguous", exit: .usage)
+            }
+            guard let fresh else { return SessionCLI.failure(404, "unknown_session", exit: .unknown) }
+            guard fresh.kind == .claude else { return SessionCLI.failure(400, "not_claude", exit: .usage) }
+        }
         let projectID: UUID
-        switch SessionCLI.project(ref, callerProject: deck.session(caller)?.projectID, projects: deck.projects) {
-        case .found(let id): projectID = id
-        case .unknown: return SessionCLI.failure(404, "unknown_project", exit: .unknown)
-        case .ambiguous: return SessionCLI.failure(400, "ambiguous", exit: .usage)
+        if let fresh {
+            projectID = fresh.projectID
+        } else {
+            switch SessionCLI.project(ref, callerProject: deck.session(caller)?.projectID, projects: deck.projects) {
+            case .found(let id): projectID = id
+            case .unknown: return SessionCLI.failure(404, "unknown_project", exit: .unknown)
+            case .ambiguous: return SessionCLI.failure(400, "ambiguous", exit: .usage)
+            }
         }
         guard let project = deck.project(projectID) else { return SessionCLI.failure(404, "unknown_project", exit: .unknown) }
-        let prompt = (form["prompt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var prompt = (form["prompt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Its title comes from the task, not from the report line put before it.
+        var name = (form["name"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if fresh != nil {
+            if name.isEmpty { name = String((prompt.split(separator: "\n").first.map(String.init) ?? "").prefix(80)) }
+            prompt = SessionCLI.freshPrompt(prompt, callerName: callerName, caller: caller)
+        }
         guard prompt.count <= SessionCLI.maxText else { return SessionCLI.failure(400, "too_long", exit: .usage) }
         let worktree = (form["worktree"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !worktree.isEmpty {
@@ -91,7 +112,7 @@ extension AppModel {
         let given: ClaudeLaunchOptions
         switch SessionCLI.launchOptions(form) {
         case .failure(let refusal): return refusal.response
-        case .success(let options): given = options
+        case .success(let options): given = options.isEmpty ? fresh?.launchOptions ?? options : options
         }
         if let refusal = cliLaunchRefusal(given.over(cliPreset(for: projectID)?.options)) {
             logAgent(callerName, inbound: true, "claudedeck new · \(project.name): refused (\(refusal.rawValue))", ok: false)
@@ -106,7 +127,7 @@ extension AppModel {
         case .success(let choice): account = choice
         }
         var request = CLIQueuedStart(id: SessionCLI.newQueueID(), caller: caller, callerName: callerName, projectID: projectID,
-                                     name: (form["name"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines), prompt: prompt,
+                                     name: name, prompt: prompt,
                                      worktree: worktree, skill: skill.isEmpty ? nil : skill, options: given)
         request.account = account
         // An overloaded or busy Mac (Settings › Resources): refused (`429 overloaded` / `busy`), or
@@ -166,7 +187,7 @@ extension AppModel {
         let launchOptions = options.isEmpty ? nil : options
         // `--account auto`: the first account with room right now (a queued start decides when it starts);
         // not given: the project's pin or the account new sessions use, decided by `launch`.
-        let account = request.account.map { $0 == ClaudeAccounts.autoID ? accountForNewSession(ClaudeAccounts.autoID) : $0 }
+        let account = request.account.map { $0 == ClaudeAccounts.autoID ? accountForNewSession(ClaudeAccounts.autoID, project: project.id) : $0 }
             .flatMap { hasOtherAccounts || $0 != ClaudeAccounts.defaultID ? $0 : nil }
         let started: UUID?
         if worktree.isEmpty {

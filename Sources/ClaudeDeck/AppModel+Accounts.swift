@@ -97,10 +97,23 @@ extension AppModel {
         session.accountPinned || projectAccountPin(session.projectID) != nil
     }
 
-    /// The account a project's sessions are pinned to, if it still exists.
+    /// The account a project's sessions are pinned to, if it still exists: its own pin, else
+    /// the main account for a reserved project (AccountReserve, AppFactory by default), so no
+    /// automatic move (limit, idle, delivery, going back) ever takes it off the main account.
     func projectAccountPin(_ projectID: UUID) -> String? {
-        guard let pin = deck.project(projectID)?.account else { return nil }
-        return pin == ClaudeAccounts.defaultID || deck.settings.account(pin) != nil ? pin : nil
+        guard let project = deck.project(projectID) else { return nil }
+        func exists(_ id: String) -> Bool { id == ClaudeAccounts.defaultID || deck.settings.account(id) != nil }
+        if let pin = project.account { return exists(pin) ? pin : nil }
+        let reserve = deck.settings.accountReserve
+        guard reserve.isReserved(project: project.name), exists(reserve.mainAccount) else { return nil }
+        return reserve.mainAccount
+    }
+
+    /// `accountStandings` as a session of the project sees them: outside the reserved projects
+    /// the main account carries its reserve (no room past it). nil: a session of no project in
+    /// particular (not reserved).
+    func accountStandings(forProject projectID: UUID?) -> [String: AccountStanding] {
+        deck.settings.accountReserve.view(accountStandings, project: projectID.flatMap { deck.project($0)?.name })
     }
 
     /// The account whose usage the sidebar meter and the phone show: where new sessions start
@@ -136,10 +149,10 @@ extension AppModel {
 
     /// Where a new session starts when nothing else says: the setting (`auto`: the first by
     /// priority with headroom).
-    func accountForNewSession(_ choice: String? = nil) -> String {
+    func accountForNewSession(_ choice: String? = nil, project: UUID? = nil) -> String {
         let choice = choice ?? deck.settings.newSessionAccount
         if choice == ClaudeAccounts.autoID {
-            return AccountPolicy.pickForNew(order: deck.settings.accountPriority, standings: accountStandings,
+            return AccountPolicy.pickForNew(order: deck.settings.accountPriority, standings: accountStandings(forProject: project),
                                             threshold: deck.settings.accountNearLimitPercent)
         }
         return choice == ClaudeAccounts.defaultID || deck.settings.account(choice) != nil ? choice : ClaudeAccounts.defaultID
@@ -148,10 +161,10 @@ extension AppModel {
     /// Where a new session nobody chose an account for starts right now: `accountForNewSession`,
     /// or, when that one is at or near its limit, the first account with room (the same rule
     /// `accountEnvironment` applies).
-    func effectiveNewSessionAccount() -> String {
-        let chosen = accountForNewSession()
+    func effectiveNewSessionAccount(project: UUID? = nil) -> String {
+        let chosen = accountForNewSession(project: project)
         let settings = deck.settings
-        return AccountPolicy.redirectNew(from: chosen, order: settings.accountPriority, standings: accountStandings,
+        return AccountPolicy.redirectNew(from: chosen, order: settings.accountPriority, standings: accountStandings(forProject: project),
                                          threshold: settings.accountNearLimitPercent) ?? chosen
     }
 
@@ -166,13 +179,14 @@ extension AppModel {
         let pinned = isAccountPinned(session)
         // Its own account, when it has one that still exists (given by `new --account`, a switch…).
         let own = session.account.flatMap { $0 == ClaudeAccounts.defaultID || settings.account($0) != nil ? $0 : nil }
-        var target = projectAccountPin(session.projectID) ?? own ?? (fresh ? accountForNewSession() : ClaudeAccounts.defaultID)
+        let standings = accountStandings(forProject: session.projectID)
+        var target = projectAccountPin(session.projectID) ?? own ?? (fresh ? accountForNewSession(project: session.projectID) : ClaudeAccounts.defaultID)
         // Back where it belongs (the account asked for, else the first by priority with room)
         // when that has clearly room again: a session moved off a used-up account doesn't stay
         // on the lower one for good. Not for a pinned one, or one being moved on purpose.
         if own != nil, !pinned, settings.accountSwitchMode == .auto, !switchingAccounts.contains(id),
            let back = AccountPolicy.returnTarget(current: target, choice: accountChoice(of: session), order: settings.accountPriority,
-                                                 standings: accountStandings, threshold: settings.accountNearLimitPercent) {
+                                                 standings: standings, threshold: settings.accountNearLimitPercent) {
             logAgent("ClaudeDeck", inbound: false, "\(session.name): starts on \(accountLabel(back)), where it belongs (was \(accountLabel(target)))")
             let project = deck.project(session.projectID)?.path
             carryTrustSync(Array(Set([cwd, project].compactMap { $0 })), from: target, to: back)
@@ -181,13 +195,16 @@ extension AppModel {
         // Avoid an account that's used up: with "switch accounts" on, or for a fresh start nobody
         // chose an account for (there also one that's near its limit). Never for a pinned one, or
         // one being moved on purpose.
+        // A main account past its reserve counts as used up here (stopped sessions that belong
+        // there resume elsewhere), except for the reserved projects (pinned to it).
         let unchosen = fresh && own == nil
-        let limited = accountStanding(target).isLimited()
+        let reserved = standings[target]?.isReserved() ?? false
+        let limited = accountStanding(target).isLimited() || reserved
         let mayLeave = limited ? settings.accountSwitchMode == .auto || unchosen : unchosen
         if mayLeave, !pinned, !switchingAccounts.contains(id),
-           let other = AccountPolicy.redirectNew(from: target, order: settings.accountPriority, standings: accountStandings,
+           let other = AccountPolicy.redirectNew(from: target, order: settings.accountPriority, standings: standings,
                                                  threshold: settings.accountNearLimitPercent) {
-            let why = limited ? "at its limit" : "near its limit"
+            let why = reserved ? "kept for the reserved projects" : limited ? "at its limit" : "near its limit"
             logAgent("ClaudeDeck", inbound: false, "\(session.name): starts on \(accountLabel(other)) (\(accountLabel(target)) is \(why))")
             target = other
         }
@@ -515,7 +532,7 @@ extension AppModel {
     /// The account a session that hit its limit would move to now (nil: none has room).
     func accountSwitchCandidate(for id: UUID) -> String? {
         guard let session = deck.session(id) else { return nil }
-        let pick = AccountPolicy.pickForSwitch(order: deck.settings.accountPriority, standings: accountStandings,
+        let pick = AccountPolicy.pickForSwitch(order: deck.settings.accountPriority, standings: accountStandings(forProject: session.projectID),
                                                excluding: [accountID(of: session)], threshold: deck.settings.accountNearLimitPercent)
         if case .account(let id) = pick { return id }
         return nil
@@ -537,8 +554,10 @@ extension AppModel {
                                           blocked: display.isBlocked, atLimit: usageLimitHits[id] != nil, lastMovedAt: lastAccountMove[id])
     }
 
-    func decideAccountMove(_ facts: AccountPolicy.SessionFacts, trigger: AccountPolicy.MoveTrigger) -> AccountPolicy.MoveDecision {
-        AccountPolicy.decideMove(facts, trigger: trigger, order: deck.settings.accountPriority, standings: accountStandings,
+    /// `AccountPolicy.decideMove` for session `id`, with the main account's reserve as its project sees it.
+    func decideAccountMove(_ facts: AccountPolicy.SessionFacts, trigger: AccountPolicy.MoveTrigger, session id: UUID) -> AccountPolicy.MoveDecision {
+        AccountPolicy.decideMove(facts, trigger: trigger, order: deck.settings.accountPriority,
+                                 standings: accountStandings(forProject: deck.session(id)?.projectID),
                                  threshold: deck.settings.accountNearLimitPercent)
     }
 
@@ -551,7 +570,7 @@ extension AppModel {
         for account in ids { await usageMonitor(forAccount: account)?.refresh() }
         refreshAccountLogins()
         guard usageLimitHits[id] == hit, terminals.isRunning(id), let facts = accountMoveFacts(id) else { return }
-        let decision = decideAccountMove(facts, trigger: .limit)
+        let decision = decideAccountMove(facts, trigger: .limit, session: id)
         guard case .move(let target) = decision else {
             // Said once per limit event; the watch keeps trying every half minute.
             guard accountSwitchOffered[id] != hit.at else { return }
@@ -602,7 +621,7 @@ extension AppModel {
             guard terminals.isRunning(id), !switchingAccounts.contains(id), !restartingSessions.contains(id),
                   !pendingAccountMoves.contains(id), let facts = accountMoveFacts(id) else { continue }
             if facts.atLimit {
-                guard case .move = decideAccountMove(facts, trigger: .limit) else { continue }
+                guard case .move = decideAccountMove(facts, trigger: .limit, session: id) else { continue }
                 await moveAfterLimit(id)
                 continue
             }
@@ -633,7 +652,7 @@ extension AppModel {
         if projectAccountPin(session.projectID) != nil { return .home }
         return AccountPolicy.decideReturn(facts, choice: accountChoice(of: session), running: running,
                                           autoSwitch: settings.accountSwitchMode == .auto, order: settings.accountPriority,
-                                          standings: accountStandings, threshold: settings.accountNearLimitPercent)
+                                          standings: accountStandings(forProject: session.projectID), threshold: settings.accountNearLimitPercent)
     }
 
     /// Not tried again for `moveCooldown` (no retry every half minute); a move already under
@@ -674,7 +693,7 @@ extension AppModel {
         guard hasOtherAccounts, deck.settings.accountSwitchMode == .auto, terminals.isRunning(id),
               !restartingSessions.contains(id), let facts = accountMoveFacts(id) else { return false }
         let target: String
-        if case .move(let away) = decideAccountMove(facts, trigger: .delivery) {
+        if case .move(let away) = decideAccountMove(facts, trigger: .delivery, session: id) {
             target = away
         } else if readyForInput(id), backgroundTaskCheck[id]?.running != true, let session = deck.session(id),
                   case .move(let home) = returnDecision(session, facts: facts, running: true) {

@@ -240,6 +240,10 @@ public struct DeckSettings: Codable, Sendable, Equatable {
     public var compactThresholdKB = 800
     /// Resumed sessions whose context is above this many tokens get `/compact`.
     public var compactThresholdTokens = 200_000
+    /// Live auto-compact: a running Claude session whose context passes this many tokens updates
+    /// its HANDOFF and gets `/compact` at the end of its turn (`LiveCompact`). 0: off. A project's
+    /// preset (`preset set --compact-at`) and the built-in list of standing agents override it.
+    public var liveCompactTokens = LiveCompact.defaultTokens
     public var notifications = true
     public var bounceDock = true
     /// Terminal font size in points (⌘+ / ⌘- / ⌘0).
@@ -368,6 +372,8 @@ public struct DeckSettings: Codable, Sendable, Equatable {
     /// An account with a window at or above this percent counts as near its limit: new sessions
     /// and switches avoid it. 0: never.
     public var accountNearLimitPercent: Double = 95
+    /// The main account and the projects kept on it (AccountReserve): default account, 90 %, AppFactory.
+    public var accountReserve = AccountReserve()
     /// Settings › Resources: the load monitor's thresholds, throttling and build slots (SystemLoad.swift).
     public var load = LoadSettings()
 
@@ -396,6 +402,7 @@ public struct DeckSettings: Codable, Sendable, Equatable {
         continueAfterUsageLimit = try c.decodeIfPresent(Bool.self, forKey: .continueAfterUsageLimit) ?? d.continueAfterUsageLimit
         compactThresholdKB = try c.decodeIfPresent(Int.self, forKey: .compactThresholdKB) ?? d.compactThresholdKB
         compactThresholdTokens = try c.decodeIfPresent(Int.self, forKey: .compactThresholdTokens) ?? d.compactThresholdTokens
+        liveCompactTokens = (try? c.decodeIfPresent(Int.self, forKey: .liveCompactTokens)) ?? d.liveCompactTokens
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? d.notifications
         bounceDock = try c.decodeIfPresent(Bool.self, forKey: .bounceDock) ?? d.bounceDock
         terminalFontSize = try c.decodeIfPresent(Double.self, forKey: .terminalFontSize) ?? d.terminalFontSize
@@ -449,6 +456,7 @@ public struct DeckSettings: Codable, Sendable, Equatable {
         newSessionAccount = (try? c.decodeIfPresent(String.self, forKey: .newSessionAccount)) ?? d.newSessionAccount
         accountSwitchMode = (try? c.decodeIfPresent(AccountSwitchMode.self, forKey: .accountSwitchMode)) ?? d.accountSwitchMode
         accountNearLimitPercent = (try? c.decodeIfPresent(Double.self, forKey: .accountNearLimitPercent)) ?? d.accountNearLimitPercent
+        accountReserve = (try? c.decodeIfPresent(AccountReserve.self, forKey: .accountReserve)) ?? d.accountReserve
         load = (try? c.decodeIfPresent(LoadSettings.self, forKey: .load)) ?? d.load
     }
 }

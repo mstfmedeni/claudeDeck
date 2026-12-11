@@ -306,12 +306,23 @@ public struct AccountStanding: Sendable, Equatable {
     public var usage: ClaudeUsage?
     /// A session on it hit the usage limit: until then (ClaudeDeck's own knowledge).
     public var limitedUntil: Date?
+    /// The main account's reserve (AccountReserve), as seen by a session outside the reserved
+    /// projects: at or above this percent it has no room for that session. nil: no reserve.
+    public var reserveAt: Double?
 
-    public init(id: String, loggedIn: Bool = true, usage: ClaudeUsage? = nil, limitedUntil: Date? = nil) {
+    public init(id: String, loggedIn: Bool = true, usage: ClaudeUsage? = nil, limitedUntil: Date? = nil, reserveAt: Double? = nil) {
         self.id = id
         self.loggedIn = loggedIn
         self.usage = usage
         self.limitedUntil = limitedUntil
+        self.reserveAt = reserveAt
+    }
+
+    /// Kept for the reserved projects: `reserveAt` is set and the fuller window (5-hour or
+    /// weekly) is at or above it.
+    public func isReserved(now: Date = Date()) -> Bool {
+        guard let reserveAt, reserveAt > 0, let used = usedPercent(now: now) else { return false }
+        return used >= reserveAt
     }
 
     /// Used up: a session hit the limit and it hasn't reset, or the usage API says a window is full.
@@ -349,7 +360,76 @@ public struct AccountStanding: Sendable, Equatable {
     public func hasRoom(threshold: Double, margin: Double = 0, allowUnknown: Bool = true, now: Date = Date()) -> Bool {
         guard loggedIn, !isLimited(now: now) else { return false }
         guard let used = usedPercent(now: now) else { return allowUnknown }
+        if let reserveAt, reserveAt > 0, used >= max(0, reserveAt - margin) { return false }
         return threshold <= 0 || used < max(0, threshold - margin)
+    }
+}
+
+/// Settings › Accounts › Main account: the reserved projects (AppFactory) always run on the
+/// main account, and once its 5-hour or weekly window passes `percent` every other session
+/// leaves it (idle, at its next message) and new ones start elsewhere, so the reserved
+/// projects keep its headroom. With no other account with room nothing changes.
+public struct AccountReserve: Codable, Sendable, Equatable {
+    /// The main account (`default` or an account id).
+    public var mainAccount: String
+    /// Percent of the fuller window at which the main account is kept for the reserved
+    /// projects; 0: off.
+    public var percent: Double
+    /// Project names (case-insensitive) that always run on the main account.
+    public var projects: [String]
+
+    public static let defaultPercent: Double = 90
+    public static let defaultProjects = ["AppFactory"]
+
+    public init(mainAccount: String = ClaudeAccounts.defaultID, percent: Double = AccountReserve.defaultPercent,
+                projects: [String] = AccountReserve.defaultProjects) {
+        self.mainAccount = mainAccount
+        self.percent = percent
+        self.projects = projects
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AccountReserve()
+        mainAccount = (try? c.decodeIfPresent(String.self, forKey: .mainAccount)) ?? d.mainAccount
+        percent = (try? c.decodeIfPresent(Double.self, forKey: .percent)) ?? d.percent
+        projects = (try? c.decodeIfPresent([String].self, forKey: .projects)) ?? d.projects
+    }
+
+    /// The project stays on the main account (its name is in `projects`, case-insensitively).
+    public func isReserved(project name: String?) -> Bool {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return false }
+        return projects.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Whether an automatic move may take a session of project `name` off `from`: never a
+    /// reserved project's session off the main account.
+    public func mayMoveAutomatically(project name: String?, from: String) -> Bool {
+        !(from == mainAccount && isReserved(project: name))
+    }
+
+    /// The standings as a session of project `name` sees them: for one outside the reserved
+    /// projects the main account carries the reserve (`AccountStanding.reserveAt`).
+    public func view(_ standings: [String: AccountStanding], project name: String?) -> [String: AccountStanding] {
+        guard percent > 0, !isReserved(project: name), var main = standings[mainAccount] else { return standings }
+        main.reserveAt = percent
+        var out = standings
+        out[mainAccount] = main
+        return out
+    }
+
+    /// The main account is past the reserve (for `account list`).
+    public func isActive(_ standings: [String: AccountStanding], now: Date = Date()) -> Bool {
+        guard percent > 0, var main = standings[mainAccount] else { return false }
+        main.reserveAt = percent
+        return main.isReserved(now: now)
+    }
+
+    /// Comma-separated names → the list (trimmed, no empties, no duplicates).
+    public static func parseProjects(_ text: String) -> [String] {
+        var seen = Set<String>()
+        return text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 }
 
@@ -407,7 +487,9 @@ public enum AccountPolicy {
             return id
         }
         let usable = order.compactMap { standings[$0] }.filter(\.loggedIn)
-        if let notLimited = usable.first(where: { !$0.isLimited(now: now) }) { return notLimited.id }
+        // A reserved main account only when every other one is used up (nobody is stranded).
+        if let notLimited = usable.first(where: { !$0.isLimited(now: now) && !$0.isReserved(now: now) })
+            ?? usable.first(where: { !$0.isLimited(now: now) }) { return notLimited.id }
         if let soonest = usable.min(by: { ($0.resetsAt(now: now) ?? .distantFuture) < ($1.resetsAt(now: now) ?? .distantFuture) }) {
             return soonest.id
         }
@@ -420,7 +502,7 @@ public enum AccountPolicy {
     public static func redirectNew(from chosen: String, order: [String], standings: [String: AccountStanding],
                                    threshold: Double, now: Date = Date()) -> String? {
         guard let standing = standings[chosen] else { return nil }
-        let limited = standing.isLimited(now: now)
+        let limited = standing.isLimited(now: now) || standing.isReserved(now: now)
         guard limited || standing.isNearLimit(threshold: threshold, now: now) else { return nil }
         let pick = pickForSwitch(order: order, standings: standings, excluding: [chosen], threshold: threshold,
                                  margin: limited ? 0 : roomMargin, now: now)
@@ -497,7 +579,11 @@ public enum AccountPolicy {
     public static func decideMove(_ facts: SessionFacts, trigger: MoveTrigger, order: [String],
                                   standings: [String: AccountStanding], threshold: Double, now: Date = Date()) -> MoveDecision {
         if facts.pinned { return .stay(.pinned) }
-        guard standings[facts.account]?.isLimited(now: now) ?? false else { return .stay(.accountHasRoom) }
+        // A reserved main account (AccountReserve) counts as used up for sessions outside the
+        // reserved projects: they leave it the same way, never mid-turn.
+        guard let own = standings[facts.account], own.isLimited(now: now) || own.isReserved(now: now) else {
+            return .stay(.accountHasRoom)
+        }
         if facts.blocked { return .stay(.blocked) }
         if facts.working && !facts.atLimit { return .stay(.working) }
         if trigger == .idle && facts.backgroundTasks && !facts.atLimit { return .stay(.backgroundTasks) }
@@ -640,6 +726,10 @@ public struct SessionCLIAccountInfo: Encodable, Sendable, Equatable {
     public var sessions: Int
     /// Claude sessions on it that belong on another account, and why they stay.
     public var away: [SessionCLIAwaySession] = []
+    /// The main account (AccountReserve).
+    public var main = false
+    /// The main account past its reserve: kept for the reserved projects.
+    public var reserved = false
 
     public init(name: String, label: String, priority: Int, active: Bool, current: Bool, loggedIn: Bool, fiveHour: Double?,
                 weekly: Double?, limited: Bool, nearLimit: Bool, resetAt: Date?, sessions: Int) {
@@ -658,7 +748,7 @@ public struct SessionCLIAccountInfo: Encodable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, label, priority, active, current, loggedIn, fiveHour, weekly, limited, nearLimit, resetAt, sessions, away
+        case name, label, priority, active, current, loggedIn, fiveHour, weekly, limited, nearLimit, resetAt, sessions, away, main, reserved
     }
 
     /// Every key is always there (null when unknown).
@@ -677,11 +767,45 @@ public struct SessionCLIAccountInfo: Encodable, Sendable, Equatable {
         try c.encode(resetAt, forKey: .resetAt)
         try c.encode(sessions, forKey: .sessions)
         try c.encode(away, forKey: .away)
+        try c.encode(main, forKey: .main)
+        try c.encode(reserved, forKey: .reserved)
     }
 
     /// `ok`, `near`, `limited` or `logged_out`.
     public var stateName: String {
         !loggedIn ? "logged_out" : limited ? "limited" : nearLimit ? "near" : "ok"
+    }
+}
+
+/// `GET`/`POST /v1/cli/accounts/reserve`: the main account's reserve.
+public struct SessionCLIAccountReserve: Encodable, Sendable, Equatable {
+    public var main: String
+    /// 0: off.
+    public var percent: Double
+    public var projects: [String]
+    /// The main account is past the reserve now.
+    public var reserved: Bool
+
+    public init(_ reserve: AccountReserve, reserved: Bool) {
+        main = reserve.mainAccount
+        percent = reserve.percent
+        projects = reserve.projects
+        self.reserved = reserved
+    }
+
+    /// One line for `account list` and `account reserve`.
+    public var text: String {
+        let at = percent > 0 ? "\(Int(percent.rounded()))%" : "off"
+        let names = projects.isEmpty ? "none" : projects.joined(separator: ",")
+        return "Reserve: main \(main), at \(at), projects \(names)" + (reserved ? " (reserved now: other sessions leave it)" : "")
+    }
+
+    /// `--at`: a percent 0-100 or `off` (0). nil: not a valid value.
+    public static func parsePercent(_ raw: String) -> Double? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if value == "off" { return 0 }
+        guard let number = Double(value), number >= 0, number <= 100 else { return nil }
+        return number
     }
 }
 
@@ -705,7 +829,8 @@ extension ClaudeAccounts {
         let rows = accounts.map { info in
             [String(info.priority), info.name, percent(info.fiveHour), percent(info.weekly), info.stateName,
              info.resetAt.map { UsageFormat.countdown(to: $0, now: now) } ?? "-", String(info.sessions),
-             [info.active ? "active" : nil, info.current ? "current" : nil].compactMap { $0 }.joined(separator: ",")]
+             [info.active ? "active" : nil, info.current ? "current" : nil, info.main ? "main" : nil,
+              info.reserved ? "reserved" : nil].compactMap { $0 }.joined(separator: ",")]
         }
         let all = [header] + rows
         let widths = (0..<(header.count - 1)).map { column in all.map { $0[column].count }.max() ?? 0 }

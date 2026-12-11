@@ -219,6 +219,11 @@ final class AppModel {
     @ObservationIgnored private(set) var pendingCompact: Set<UUID> = []
     /// Sessions with a `claudedeck compact` waiting for their turn to end (AppModel+SessionCLICompact).
     @ObservationIgnored var cliCompactsPending: Set<UUID> = []
+    /// Live auto-compact (AppModel+LiveCompact): sessions that fired and wait for their context to
+    /// drop below the threshold, the last turn end checked per session, and reads in flight.
+    @ObservationIgnored var liveCompactDisarmed: Set<UUID> = []
+    @ObservationIgnored var liveCompactCheckedAt: [UUID: Date] = [:]
+    @ObservationIgnored var liveCompactReading: Set<UUID> = []
     /// Sessions `close` has typed `/exit` into and that haven't exited yet (a `send` meanwhile
     /// resumes them afterwards instead of typing onto the exit screen).
     @ObservationIgnored var cliExiting: Set<UUID> = []
@@ -595,6 +600,8 @@ final class AppModel {
             }
             followTranscript(for: id, path: status.transcriptPath)
             if status.event == "SessionStart", status.source == "resume" { afterResume(id, transcript: status.transcriptPath) }
+            // A turn just ended: is the context over the live auto-compact threshold?
+            if !initial, status.event == "Stop", status.state == .idle { checkLiveCompact(id, hook: status) }
         }
         trackInterruptibleWork()
         if initial {
@@ -849,16 +856,18 @@ final class AppModel {
         launchedAt[id] = Date()
         // Pencil MCP first: `--mcp-config` is variadic and the following `--name` ends it.
         let pencil = PencilApp.launchArgs(enabled: deck.settings.pencilMCP)
-        if pencil.isEmpty { pencilSessions.remove(id) } else { pencilSessions.insert(id) }
         let ask = askEnvironment(for: id)
         // `claudedeck new` options (mode, allowed tools, model, effort); `--allowedTools` is
         // variadic too, and `--name` ends it.
         let options = cliLaunchArguments(for: session)
         // The Claude account (AppModel+Accounts): nothing for the default one.
         let accountEnv = accountEnvironment(forLaunch: id, fresh: sid == nil && !continueLatest, cwd: worktreeDir ?? project.path)
-        terminals.start(id: id, cwd: worktreeDir ?? project.path, claudePath: claudePath, args: pencil + options + args,
-                        environment: ask.merging(cliEnv) { $1 }.merging(accountEnv) { $1 }, helper: helper,
-                        helperMeta: ["askToken": ask["CLAUDEDECK_ASK_TOKEN"] ?? "", "pencil": pencil.isEmpty ? "0" : "1",
+        // The project's `preset set --mcp-only` (AppModel+MCPAllowList): only those MCP servers.
+        let mcp = mcpLaunch(for: session, pencil: pencil, cwd: worktreeDir ?? project.path, accountEnv: accountEnv)
+        if mcp.pencil { pencilSessions.insert(id) } else { pencilSessions.remove(id) }
+        terminals.start(id: id, cwd: worktreeDir ?? project.path, claudePath: claudePath, args: mcp.args + options + args,
+                        environment: ask.merging(cliEnv) { $1 }.merging(accountEnv) { $1 }.merging(mcp.environment) { $1 }, helper: helper,
+                        helperMeta: ["askToken": ask["CLAUDEDECK_ASK_TOKEN"] ?? "", "pencil": mcp.pencil ? "1" : "0",
                                      "cliToken": cliEnv[SessionCLI.Env.token] ?? ""])
         deck.updateSession(id) { $0.isOpen = true }
         lastNotified[id] = nil

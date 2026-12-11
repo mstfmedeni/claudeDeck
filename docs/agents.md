@@ -187,6 +187,7 @@ claudedeck app wait done ID [--json]
 claudedeck app wait list [PROJECT] [--on owner|apple|supplier|agent] [--json]
 claudedeck account list|current [--json]
 claudedeck account switch [--to NAME] [--json]
+claudedeck account reserve [--main NAME] [--at PERCENT|off] [--projects A,B] [--json]
 claudedeck status [ID] [--json]
 claudedeck usage [--project ID|NAME|PATH] [--json]
 claudedeck skill setup [--user|--project] [--force]
@@ -295,7 +296,8 @@ token, and the API's token isn't accepted here). Its scopes:
 project (below). `project set --shared` is under `projectStatus` (its own project, or any from a
 coordinator project; see [Shared projects](#shared-standing-agent-projects)).
 
-`account list` and `account current` need `list`; `account switch` needs `account`; `inbox`
+`account list`, `account current` and `account reserve` (show) need `list`; `account switch` and
+`account reserve` with a flag (set) need `account`; `inbox`
 needs `decide` (a terminal a session opened can't run `inbox`, though its `notify` still lands
 in the inbox).
 
@@ -343,7 +345,7 @@ Off, they answer `404 not_found`.
 | POST | `/v1/cli/projects` | `path, name, group, create=1` | start |
 | POST | `/v1/cli/projects/{ref}/sessions` | `name, prompt, worktree, permission_mode, allow, model, effort, skill, account, queue=1` (`allow`: one rule per line) | start |
 | GET | `/v1/cli/presets` | | start |
-| GET/POST | `/v1/cli/projects/{ref}/preset` | POST: `permission_mode, allow, model, effort` or `clear=1` | start |
+| GET/POST | `/v1/cli/projects/{ref}/preset` | POST: `permission_mode, allow, model, effort, add_dir, compact_at, mcp_only` or `clear=1` | start |
 | GET | `/v1/cli/queue` · `/v1/cli/queue/{id}` | | start |
 | POST | `/v1/cli/queue/{id}/cancel` | | start |
 | GET/POST | `/v1/cli/server/{command}` | per command (below) | server |
@@ -888,6 +890,31 @@ would stop its background agents). Without an ID it compacts the caller itself.
   the transcript doesn't keep. Every request, every typed `/compact` and every give-up (the
   session stopped, or the turn didn't end within 30 minutes) is in the agent Activity Log.
 
+#### Live auto-compact
+
+ClaudeDeck also compacts running Claude sessions on its own, to keep their context (and token
+use) small. Each time a session's turn ends (a `Stop` hook, idle), it reads the real context
+size from the transcript (the latest usage, off the main thread; nothing is polled). Over the
+session's threshold:
+
+1. If its folder (the worktree, else the project) has `docs/` or a `HANDOFF.md`, ClaudeDeck types
+   one message asking it to update docs/HANDOFF.md briefly (now, next step, gotchas) and not to
+   start new work, and waits for that turn to end idle (at most 10 minutes; otherwise it gives up).
+2. Then `/compact` and the continue message, exactly as `compact self`.
+
+Once per crossing: a session that fired is checked again only after its context dropped below the
+threshold. Skipped (and checked again at the next turn end) while the session waits on a
+permission or a question, is moving to another account, is already compacting (`claudedeck
+compact`), is having text typed after a resume, has background agents running, is read-only or
+not running. Only Claude sessions; the owner's sessions as well as agent-started ones.
+
+Threshold: the project's preset (`claudedeck preset set PROJECT --compact-at 90k|120000|off`),
+else 90K for the standing agents and service projects (ReleaseGate, DesignGate, IdeaScout, ASO,
+ServerPlan, claudeDeck, AppFactory; by project name, case ignored), else Settings › Sessions ›
+Auto-Compact (`liveCompactTokens`, default 120K; 0 = off, which also turns the built-in 90K off;
+a preset's value still applies). `--compact-at` takes 20K to 1M. Every auto-compact is in the
+Activity Log (`auto-compact · NAME: context 125K > 120K`).
+
 ### Remote Control
 
 Claude Code's Remote Control lets claude.ai/code and the Claude app drive a running session.
@@ -1028,6 +1055,41 @@ scheduled: true}`) and moves the session two seconds later; it is refused for a 
 (`pinned`), an account nobody is logged in on (`not_logged_in`) or one at its limit
 (`account_limited`); without `--to` it picks the first account with room (`no_account` when there
 is none).
+
+#### The main account and its reserve
+
+The main account (the one the Chrome browsers are tied to) is kept for the reserved projects.
+Settings › Accounts: **Main account** (default: the default account), **Reserve the main account
+at N%** (default 90; 0 = off) and **Reserved projects** (comma-separated; default `AppFactory`).
+Old `deck.json` files load with these defaults (`settings.accountReserve`).
+
+- A reserved project (name matched case-insensitively) is pinned to the main account like a
+  project pin: it starts there, and no automatic move (limit, idle, delivery, going back) takes
+  it off; `account switch` is refused (`pinned`). A project's own pin (its Account menu) wins.
+  When the main account itself is used up, its sessions wait for the reset like any pinned one.
+- Past the reserve (the 5-hour or the weekly window at or above the percent), the main account
+  has no room for any other session:
+  - running sessions on it leave by the usual delivery rule: idle, when their next message is
+    about to go in, never mid-turn, blocked on a prompt or within the move cooldown (with
+    *When a session hits the usage limit* = *Switch to another account*);
+  - new sessions (`new --account auto` and default placement) start on the next account with
+    room; a stopped session that belongs there resumes elsewhere (automatic switching on);
+  - sessions moved away don't go back until it is clearly below the reserve (5 points).
+  - An explicit `new --account <main>` is accepted, but it is treated like a choice of a used-up
+    account: with automatic switching it starts elsewhere when another account has room.
+- When no other account has room, nothing changes: sessions stay, and new ones still start on
+  the main account (nobody is stranded).
+
+```sh
+claudedeck account reserve                         # Reserve: main default, at 90%, projects AppFactory
+claudedeck account reserve --at 85 --projects AppFactory,Pappola   # values not given are kept
+claudedeck account reserve --at off                # turns the reserve off (AppFactory stays pinned)
+claudedeck account reserve --main work             # unknown_account for a name not in account list
+```
+
+`account reserve --json`: `{main, percent, projects, reserved}`. `account list` adds the same
+line under the table, marks the main account `main` and, past the reserve, `reserved`
+(`--json`: `main`, `reserved` per account).
 
 ### Decisions for the owner
 
@@ -1309,7 +1371,7 @@ claudedeck new [--project ID|NAME|PATH] [--name NAME] [--prompt TEXT] [--worktre
                [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
                [--skill NAME] [--queue] [--json]
 claudedeck preset show [PROJECT] [--json]
-claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--json]
+claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off] [--json]
 claudedeck preset clear PROJECT
 claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
 ```
@@ -1387,15 +1449,40 @@ Command-line tool; off by default, exit 4 `setting_off`). When it's on there's n
   and resume of the project's Claude sessions, including the owner's and ones started before the
   preset had them (a running session gets them at its next resume or restart; `/add-dir DIR`
   adds one to a running session now). Missing folders are skipped. `400 bad_add_dir`.
+- **New task, new session:** `claudedeck send ID --fresh [--queue] "TASK"` (TASK `-` reads stdin)
+  doesn't type into ID: it starts a new Claude session in ID's project, with ID's launch options
+  (else the preset), and types TASK as its first prompt after one line telling it to report back
+  to the caller (`claudedeck send CALLER --enter -- "…"`). Same endpoint, setting, cap and rate
+  limit as `new` (POST `/v1/cli/projects/self/sessions` with `from=ID`); prints the new id. Use it
+  instead of a plain `send` when the task is unrelated to what ID did: a fresh context costs far
+  fewer tokens than a long one. Without the command: `claudedeck new --project P --prompt - --queue
+  --account auto`.
 - **Presets:** `preset set PROJECT …` keeps options for the sessions `new` starts in PROJECT
   (`self`, an id, a name or a path, as for `new`). `new` uses the preset for every option it
   isn't given: a flag replaces that one field (`--allow` the whole list), and
-  `--permission-mode default` overrides a preset's mode. `set` replaces the whole preset; `clear`
-  removes it; `show` prints one project's (or, without PROJECT, every one). Presets are in
+  `--permission-mode default` overrides a preset's mode. `set` replaces the launch options it is
+  given as a whole and keeps the ones it isn't given (and `--compact-at`, `--mcp-only` when not
+  given); `clear` removes everything; `show` prints one project's (or, without PROJECT, every one). Presets are in
   deck.json (`cliPresets`), apply only to sessions `new` starts (never to the owner's), and the
   preset in effect when the session starts counts (also for a queued one). A preset with
   `bypassPermissions` can only be set while that setting is on. Setting and clearing are in the
   Activity Log.
+- **`--mcp-only NAME,...`** (`preset set`, default off): leaner sessions. From their next start
+  or resume, the project's Claude sessions (the owner's too) run with `claude --strict-mcp-config
+  --mcp-config <file>` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`, so they load only the MCP servers
+  named and no claude.ai connectors (Gmail, Figma, Upwork, …): fewer tool definitions in every
+  turn. ClaudeDeck writes `<app support>/mcp-only/<session id>.json` (mode 0600: server entries
+  may hold secrets) with the servers named, taken from Claude Code's config of the session's
+  account (`.claude.json`: user `mcpServers`, the folder's `.mcp.json`, then
+  `projects[<folder>].mcpServers`, later ones winning). `pencil` / `pencil-desktop`: Pen.app's
+  MCP from Settings › Pencil when that is on (left out when not listed). Names found nowhere are
+  skipped and logged; the servers loaded are in the Activity Log. `asc` is a command-line tool,
+  not an MCP server: nothing to list. `--mcp-only off` goes back to the usual servers; `preset
+  clear` too. **Unverified:** whether `--strict-mcp-config` also leaves out plugin MCP servers
+  and Claude in Chrome (built in, `--chrome`; listing `claude-in-chrome` has no effect unless a
+  server of that name is in the config), whether HTTP servers that use OAuth keep their login
+  when loaded from the generated file, and the connector switch (read from Claude Code's
+  binary, not yet observed in a session). Check `/mcp` in a session after turning it on.
 - **Running cap:** counts only agent-started sessions that are **working**: Claude mid-turn, or a
   terminal's program running, plus any started in the last minute (not reporting yet). One idle at
   its prompt, or waiting on a question or a permission, doesn't take a place (since 0.6.24).

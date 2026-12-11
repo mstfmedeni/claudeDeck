@@ -2691,6 +2691,46 @@
         }
       }
     },
+    "Auto-Compact": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik Compact"
+          }
+        }
+      }
+    },
+    "Live auto-compact: context above %lldK tokens": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canlı otomatik compact: context %lld bin token üstü"
+          }
+        }
+      }
+    },
+    "Live auto-compact: off": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canlı otomatik compact: kapalı"
+          }
+        }
+      }
+    },
+    "When a running session's turn ends over this, it is asked to update docs/HANDOFF.md, then gets /compact and the continue message. Once per crossing. Standing agents (ReleaseGate, DesignGate, IdeaScout, ASO, ServerPlan, claudeDeck, AppFactory) use 90K; a project's preset (claudedeck preset set --compact-at) overrides both.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışan bir oturumun turu bu değerin üstünde biterse önce docs/HANDOFF.md'yi güncellemesi istenir, sonra /compact ve devam mesajı gönderilir. Her aşımda bir kez. Kalıcı ajanlar (ReleaseGate, DesignGate, IdeaScout, ASO, ServerPlan, claudeDeck, AppFactory) 90 bin kullanır; projenin preset'i (claudedeck preset set --compact-at) ikisini de geçersiz kılar."
+          }
+        }
+      }
+    },
     "Compact threshold: context above %lldK tokens": {
       "localizations": {
         "tr": {
@@ -19825,6 +19865,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Başka hesaba geç"
+          }
+        }
+      }
+    },
+    "Main account": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana hesap"
+          }
+        }
+      }
+    },
+    "Reserve the main account at %lld%%": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana hesabı %%%lld'de ayır"
+          }
+        }
+      }
+    },
+    "Reserve the main account: off": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana hesabı ayırma: kapalı"
+          }
+        }
+      }
+    },
+    "Reserved projects": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış projeler"
+          }
+        }
+      }
+    },
+    "Reserved projects (comma-separated) always run on the main account and never move off it automatically. Once its 5-hour or weekly usage passes the reserve, every other session leaves it at its next message and new sessions start elsewhere; when no other account has room, nothing moves. 0 turns the reserve off.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış projeler (virgülle ayrılmış) her zaman ana hesapta çalışır ve oradan kendiliğinden taşınmaz. 5 saatlik veya haftalık kullanım ayırma eşiğini geçince diğer tüm oturumlar bir sonraki mesajlarında ana hesaptan ayrılır, yeni oturumlar başka hesapta başlar; başka hesapta yer yoksa hiçbir şey taşınmaz. 0 ayırmayı kapatır."
           }
         }
       }

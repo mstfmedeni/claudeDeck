@@ -23,7 +23,11 @@ extension SessionCLI {
           A plain terminal next to this session running COMMAND; prints its id.
           One argument is a shell command line ("npm run dev"); several are run as given.
       claudedeck send ID TEXT [--enter|--no-enter] [--json]
+      claudedeck send ID --fresh [--queue] TEXT [--json]
           Types TEXT (- reads stdin) into a terminal this session opened or one beside it.
+          --fresh: a new task gets a new session instead (small context): starts a Claude
+          session in ID's project with ID's options and TEXT as its first prompt, after a line
+          telling it to report back to this session; prints the new id (as new does).
           A Claude session gets it submitted (queued if it's working; --no-enter only types it);
           a plain terminal only with --enter. Another Claude session gets it as a note unless
           the user lets sessions type into Claude (a shared project's sessions always take it,
@@ -86,6 +90,13 @@ extension SessionCLI {
       claudedeck account switch [--to NAME] [--json]
           Moves this session to another account (default: the first with room): it ends and
           resumes the same conversation there a moment after this prints. Nothing else to do.
+      claudedeck account reserve [--json]
+          The main account (the Chrome browsers are tied to it), its reserve percent and the
+          reserved projects that always run on it (default: default account, 90%, AppFactory).
+      claudedeck account reserve [--main NAME] [--at PERCENT|off] [--projects A,B] [--json]
+          Sets them (values not given are kept). Past the reserve (5-hour or weekly window)
+          every other session leaves the main account at its next message and new sessions
+          start elsewhere; when no other account has room nothing moves.
 
     Decisions for the owner (don't wait: the answer comes later as a message). Write them in Turkish:
       claudedeck decide QUESTION [--options "A,B,C"] [--recommend A] [--context TEXT] [--project P]
@@ -173,9 +184,16 @@ extension SessionCLI {
           project's pinned account, else the one new sessions use.
       claudedeck preset show [PROJECT] [--json]
       claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
-                     [--add-dir DIR]...
+                     [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off]
       claudedeck preset clear PROJECT
           Options new uses in PROJECT when it isn't given them (a flag replaces that field).
+          set keeps what it isn't given (launch options as a whole); clear removes everything.
+          --compact-at: live auto-compact for the project's running sessions once their context
+          passes TOKENS (90k, 120000; off: never). Default: Settings (120K), 90K for standing
+          agents (ReleaseGate, DesignGate, IdeaScout, ASO, ServerPlan, claudeDeck, AppFactory).
+          --mcp-only: the project's Claude sessions load only these MCP servers (from Claude
+          Code's config; pencil: Settings > Pencil) and no claude.ai connectors, from their next
+          start or resume; off: the usual servers again.
           --add-dir: a folder passed as claude --add-dir (read and upload from it, e.g. Chrome
           file_upload of a key under ~/Desktop/ProjectDetail/...). A preset's folders apply to
           every start and resume of the project's sessions, also ones started before.
@@ -400,7 +418,8 @@ extension SessionCLI {
               no_account) hint=" (no other account has room; see claudedeck account list)" ;;
               account_limited) hint=" (that account is at its usage limit)" ;;
               not_logged_in) hint=" (nobody is logged in on that account: Settings > Accounts)" ;;
-              pinned) hint=" (this session or its project is pinned to its account)" ;;
+              pinned) hint=" (this session or its project is pinned to its account, or its project is reserved for the main account)" ;;
+              bad_percent) hint=" (--at is a percent 0-100 or off)" ;;
               same_account) hint=" (already on that account)" ;;
               switching) hint=" (already moving)" ;;
               switching_account) hint=" (it is being moved to another account; try again in a moment)" ;;
@@ -567,9 +586,11 @@ extension SessionCLI {
     }
 
     cmd_send() {
-      enter=""; id=""; text=""; have_text=0; options=1
+      enter=""; id=""; text=""; have_text=0; options=1; fresh=0; queue=0
       while [ $# -gt 0 ]; do
         case "$options:$1" in
+          1:--fresh) fresh=1 ;;
+          1:--queue) queue=1 ;;
           1:--enter) enter=1 ;;
           1:--no-enter) enter=0 ;;
           1:--json) json=1 ;;
@@ -588,6 +609,13 @@ extension SessionCLI {
       [ "$have_text" = 1 ] || [ "$enter" = 1 ] || die "send: nothing to send (TEXT, or --enter for Return)"
       [ "$text" = "-" ] && text=$(cat)
       need_session
+      if [ "$fresh" = 1 ]; then
+        # A new task: a new session in ID's project (ID's options), TEXT its first prompt.
+        [ -n "$text" ] || die "send --fresh: needs TEXT (the task)"
+        call "/projects/self/sessions" --data-urlencode "from=$id" --data-urlencode "prompt=$text" \
+          --data-urlencode "queue=$queue" --data-urlencode "format=$(fmt)"
+        finish
+      fi
       call "/sessions/$id/send" --data-urlencode "text=$text" --data-urlencode "enter=$enter" --data-urlencode "format=$(fmt)"
       finish
     }
@@ -1321,9 +1349,15 @@ extension SessionCLI {
       cmd=preset; action=${1:-show}
       [ $# -gt 0 ] && shift
       case "$action" in show|set|clear) ;; *) die "preset: try claudedeck preset show|set|clear PROJECT" ;; esac
-      cmd="preset $action"; project=""; mode=""; allow=""; model=""; effort=""; add_dir=""
+      cmd="preset $action"; project=""; mode=""; allow=""; model=""; effort=""; add_dir=""; compact_at=""; mcp_only=""
       while [ $# -gt 0 ]; do
         if [ "$action" = set ] && launch_option "$@"; then shift "$taken"; continue; fi
+        case "$action:$1" in
+          set:--compact-at) [ $# -ge 2 ] || die "$cmd: --compact-at needs tokens (90k, 120000) or off"; compact_at=$2; shift; shift; continue ;;
+          set:--compact-at=*) compact_at=${1#*=}; shift; continue ;;
+          set:--mcp-only) [ $# -ge 2 ] || die "$cmd: --mcp-only needs server names (a,b) or off"; mcp_only=$2; shift; shift; continue ;;
+          set:--mcp-only=*) mcp_only=${1#*=}; shift; continue ;;
+        esac
         case "$1" in
           --json) json=1 ;;
           -*) die "$cmd: unknown option $1" ;;
@@ -1342,9 +1376,11 @@ extension SessionCLI {
       case "$action" in
         show) call "/projects/$ref/preset" -G --data-urlencode "format=$(fmt)" ;;
         set)
-          [ -n "$mode$allow$model$effort$add_dir" ] || die "preset set: give --permission-mode, --allow, --model, --effort or --add-dir (preset clear removes it)"
+          [ -n "$mode$allow$model$effort$add_dir$compact_at$mcp_only" ] || die "preset set: give --permission-mode, --allow, --model, --effort, --add-dir, --compact-at or --mcp-only (preset clear removes it)"
           call "/projects/$ref/preset" --data-urlencode "permission_mode=$mode" --data-urlencode "allow=$allow" --data-urlencode "add_dir=$add_dir" \
-            --data-urlencode "model=$model" --data-urlencode "effort=$effort" --data-urlencode "format=$(fmt)" ;;
+            --data-urlencode "model=$model" --data-urlencode "effort=$effort" --data-urlencode "compact_at=$compact_at" \
+            --data-urlencode "mcp_only=$mcp_only" \
+            --data-urlencode "format=$(fmt)" ;;
         clear) call "/projects/$ref/preset" --data-urlencode "clear=1" --data-urlencode "format=$(fmt)" ;;
       esac
       finish
@@ -1374,11 +1410,17 @@ extension SessionCLI {
     cmd_account() {
       action=${1:-list}
       [ $# -gt 0 ] && shift
-      to=""
+      to=""; main=""; at=""; projects=""; reserve_set=0
       while [ $# -gt 0 ]; do
         case "$1" in
           --to) [ "$action" = switch ] && [ $# -ge 2 ] || die "account: --to NAME goes with switch"; to=$2; shift ;;
           --to=*) [ "$action" = switch ] || die "account: --to goes with switch"; to=${1#*=} ;;
+          --main) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --main NAME goes with reserve"; main=$2; reserve_set=1; shift ;;
+          --main=*) [ "$action" = reserve ] || die "account: --main goes with reserve"; main=${1#*=}; reserve_set=1 ;;
+          --at) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --at PERCENT|off goes with reserve"; at=$2; reserve_set=1; shift ;;
+          --at=*) [ "$action" = reserve ] || die "account: --at goes with reserve"; at=${1#*=}; reserve_set=1 ;;
+          --projects) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --projects A,B goes with reserve"; projects=$2; reserve_set=1; shift ;;
+          --projects=*) [ "$action" = reserve ] || die "account: --projects goes with reserve"; projects=${1#*=}; reserve_set=1 ;;
           --json) json=1 ;;
           *) die "account $action: unknown argument $1" ;;
         esac
@@ -1390,7 +1432,16 @@ extension SessionCLI {
         list) call /accounts -G --data-urlencode "format=$(fmt)" ;;
         current) call /accounts/current -G --data-urlencode "format=$(fmt)" ;;
         switch) call /accounts/switch --data-urlencode "to=$to" --data-urlencode "format=$(fmt)" ;;
-        *) die "account: try claudedeck account list | current | switch [--to NAME]" ;;
+        reserve)
+          if [ "$reserve_set" = 1 ]; then
+            case "$at" in ""|off|[0-9]|[0-9][0-9]|100) ;; *) die "account reserve: --at is a percent 0-100 or off" ;; esac
+            call /accounts/reserve --data-urlencode "main=$main" --data-urlencode "at=$at" \
+              --data-urlencode "projects=$projects" --data-urlencode "projects_given=$([ -n "$projects" ] && echo 1 || echo 0)" \
+              --data-urlencode "format=$(fmt)"
+          else
+            call /accounts/reserve -G --data-urlencode "format=$(fmt)"
+          fi ;;
+        *) die "account: try claudedeck account list | current | switch [--to NAME] | reserve [--main NAME] [--at PERCENT|off] [--projects A,B]" ;;
       esac
       finish
     }
@@ -1949,6 +2000,7 @@ extension SessionCLI {
     claudedeck open [--split right|left|down|none] [--cwd DIR] [--name NAME] -- COMMAND
                                                    # prints the new terminal's id
     claudedeck send ID "TEXT" [--enter]            # type into a terminal you opened
+    claudedeck send ID --fresh "TASK"              # new task: new session in ID's project, reports back
     claudedeck capture ID [--lines N] [--trim]     # screen + scrollback as text
     claudedeck wait ID [--timeout SECONDS]         # until the command finishes / Claude stops
     claudedeck notify "TEXT"
@@ -2085,6 +2137,8 @@ extension SessionCLI {
     claudedeck new --queue --prompt "…"            # over a limit: prints q_…; `wait q_…` works
     claudedeck wait --all ID1 ID2 [--timeout S]    # or --any: the first one to stop
     claudedeck preset set self --permission-mode acceptEdits --allow "Bash(swift test *)"
+    claudedeck preset set self --compact-at 90k     # live auto-compact earlier (off: never)
+    claudedeck preset set self --mcp-only revenuecat,pencil   # only these MCP servers (off: all)
     claudedeck preset show [PROJECT] · preset clear PROJECT
     claudedeck queue list · queue show QID · queue cancel QID
     ```
@@ -2423,7 +2477,12 @@ extension SessionCLI {
     claudedeck account current                # this session's account
     claudedeck account switch [--to NAME]     # move yourself now (you end and resume there)
     claudedeck new --account NAME|auto ...    # start a session on an account (auto: first with room)
+    claudedeck account reserve [--main NAME] [--at 90|off] [--projects AppFactory,...]   # show / set the main account's reserve
     ```
+
+    - The reserved projects (default AppFactory) always run on the main account (default: the
+      default account). Past its reserve (default 90%, 5-hour or weekly) every other session
+      leaves it at its next message and new sessions start elsewhere, while another account has room.
 
     - In `list --json`, a Claude session at its limit has state `limit_reached` (and
       `limit_resets_at`), or `switching_account` while it moves. `wait` exits 6 only for
