@@ -24,4 +24,10 @@
 
 ## Gotchas
 - The full `swift test` run fails some Remote*/Loopback suites only under parallel load. Run alone, they pass 48/48. This is unrelated to the fix.
-- The version bump has not been applied: `Config/Shared.xcconfig` is still at 0.6.77.
+- 0.6.78 (build 115) was released from tag v0.6.78 (494e29c), but the build may have started before 5f5c401 was merged (not verifiable from the binary).
+
+## claudeDeck lead session (CC6FD2EB), 2026-12-12
+- Released 0.6.77 (live auto-compact, `send --fresh`, `preset set --mcp-only`, `account reserve`, queue watchdog, approval answers resume stopped sessions); reported to AppFactory.
+- Merged to main (494e29c): Owner Inbox badge survives relaunch (`InboxSeenGate`; launch restore no longer marks all read) + inbox list filter All / Waiting on You / Unread / Done (`inbox.filterScope`).
+- Next: another session was running `release.sh` for 0.6.78 at merge time. Once it is published, check its build contains 5f5c401; if not, bump to 0.6.79 (build 116) and release Mac. Then tell the owner (Turkish) and delete the memory note `handoff-2026-12-11`.
+- Gotcha: two sessions release from the same checkout; check `pgrep -fl release.sh` and the appcast version before bumping.
