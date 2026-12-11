@@ -212,6 +212,13 @@ claudedeck skill setup [--user|--project] [--force]
 - **send:** types `TEXT` (`-` reads stdin). Into a Claude session it is submitted (queued while
   Claude works) unless `--no-enter`; into a plain terminal Return is pressed only with `--enter`.
   See the rule below.
+  Queued messages go in one per turn. A queue watchdog checks running Claude sessions with a
+  queue every 15 s: when nothing has gone in for 90 s and the screen shows Claude's prompt box
+  empty with no "esc to interrupt" spinner, it clears the stale "waiting" state and types the next
+  message (a hook still on "running" counts only once it has been silent for 90 s too); when the
+  last message still sits in the box, it presses Return. It never types into a permission prompt,
+  a question or a working session. Each rescue, and each stuck queue it can't rescue, is written
+  to the Activity Log as `queue stuck Ns in <session>: <reason> → …`.
 - **capture:** the screen and up to 1000 lines of scrollback (or `--lines N`, the last N), trailing
   spaces cut; `--trim` also drops blank lines at the top and bottom.
 - **wait:** until the terminal's command finishes, or a Claude session is idle or needs you. A

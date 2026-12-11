@@ -933,6 +933,12 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
         }
     }
 
+    /// The bottom rows of a running terminal's screen as plain text (the queue watchdog).
+    func screenRows(_ id: UUID, count: Int = 16) -> [String]? {
+        guard running.contains(id), let view = views[id] else { return nil }
+        return TerminalCapture.screen(of: view, scrollback: 0).lines.suffix(count).map { $0.map(\.text).joined() }
+    }
+
     /// The start of a message, spaces squeezed, to look for on screen.
     private static func probe(_ text: String) -> String {
         String(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(24))

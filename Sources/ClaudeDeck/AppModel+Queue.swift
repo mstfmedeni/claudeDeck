@@ -28,6 +28,7 @@ extension AppModel {
         }
         // Holds the queue's next message until Claude has taken this one (drainQueues).
         queueAwaiting[id] = Date()
+        queueDelivered(trimmed, into: id)
         terminals.type(trimmed + "\r", into: id)
         markSeen(id)
         queuedMessageTyped(trimmed, into: id)
@@ -54,8 +55,8 @@ extension AppModel {
     }
 
     /// Sends the next queued message of each session whose turn it is. Called on every status
-    /// change; a message that went in holds the next one until Claude starts on it (or 45 s pass,
-    /// in case it never showed as working).
+    /// change and every 15 s (the queue watchdog); a message that went in holds the next one until
+    /// a hook event follows it (or 45 s pass, in case it never showed as working).
     func drainQueues() {
         for session in deck.sessions where !session.queue.isEmpty && session.kind == .claude {
             let id = session.id
@@ -65,7 +66,11 @@ extension AppModel {
             if let launched = launchedAt[id], (hookStatuses[id]?.updatedAt ?? .distantPast) < launched { continue }
             let display = status(of: id).display
             if let sentAt = queueAwaiting[id] {
-                if display.isRunning || display.isBlocked || Date().timeIntervalSince(sentAt) > 45 {
+                // Any hook event after the message went in means Claude took it (or restarted):
+                // a short turn's UserPromptSubmit and Stop can land between two status reads, so
+                // "running" may never be seen and the session is idle again by the next read.
+                let hookSince = (hookStatuses[id]?.updatedAt ?? .distantPast) > sentAt
+                if hookSince || display.isRunning || display.isBlocked || Date().timeIntervalSince(sentAt) > 45 {
                     queueAwaiting[id] = nil
                 } else {
                     continue
@@ -76,6 +81,7 @@ extension AppModel {
             if holdForAccountMove(id) { continue }
             mutate(userInitiated: false) { $0.updateSession(id) { $0.queue.removeFirst() } }
             queueAwaiting[id] = Date()
+            queueDelivered(next.text, into: id)
             if typePrompt(next.text, into: id) == nil {
                 queuedMessageTyped(next.text, into: id)
                 // The first message after a move: typed again if it never shows up (retryKicks).

@@ -73,6 +73,12 @@ final class AppModel {
     /// Prompt queue: a queued message went in at this time; the next waits until Claude has
     /// taken it up (see `drainQueues`).
     @ObservationIgnored var queueAwaiting: [UUID: Date] = [:]
+    /// Prompt queue: when a queued message last went in, and its text (the queue watchdog).
+    @ObservationIgnored var queueDeliveredAt: [UUID: Date] = [:]
+    @ObservationIgnored var queueLastTyped: [UUID: String] = [:]
+    /// The queue head a "stuck" line was already logged for (one line per stuck message).
+    @ObservationIgnored var queueStuckLogged: [UUID: UUID] = [:]
+    @ObservationIgnored var queueWatchdogTask: Task<Void, Never>?
     /// Agents' notes by session (in memory; see AppModel+Agents).
     var agentNotes: [UUID: [AgentNote]] = [:]
     /// Bumped on every change to a session's notes (remotes see it in the snapshot).
@@ -353,6 +359,7 @@ final class AppModel {
         DiskController.shared.start(model: self) // project sizes and finished worktrees
         LoadController.shared.start(model: self) // the Mac's load, every 12 s off the main thread
         startStallWatch() // only checks while the setting is on
+        startQueueWatchdog()
         startRemoteControlWatch() // reads Claude Code's session registry every few seconds
         loadAgentNotes()
         loadDecisions()
@@ -966,6 +973,9 @@ final class AppModel {
         pendingContinue.remove(id)
         usageLimitHits[id] = nil
         pendingKicks[id] = nil
+        // A message typed into the process that just ended can't be taken up any more: without
+        // this, a relaunch within 45 s found it still "awaited" and the queue waited for an event.
+        queueAwaiting[id] = nil
         deliveryMoved.remove(id)
         // On quit, prepareForQuit already recorded which sessions were open and working.
         guard !isQuitting else { return }
