@@ -203,7 +203,12 @@ final class AppModel {
     static let failedStartWindow: TimeInterval = 30
     /// How the last start of a Claude session was asked for, so a start that found no `claude`
     /// (the CLI updating itself) is repeated the same way (MissingClaudeRetry).
-    @ObservationIgnored var lastLaunchRequest: [UUID: (resume: Bool, resumeID: String?, continueLatest: Bool)] = [:]
+    @ObservationIgnored var lastLaunchRequest: [UUID: LaunchRequest] = [:]
+    struct LaunchRequest {
+        var resume: Bool, automatic: Bool, resumeID: String?, continueLatest: Bool
+        /// It was to get the "continue" message (cut off mid-turn): the retry must too.
+        var continues: Bool
+    }
     /// Attempts used for a start that found no `claude`, and when the last one was scheduled
     /// (an old count no longer applies).
     @ObservationIgnored var missingClaudeAttempts: [UUID: (count: Int, at: Date)] = [:]
@@ -864,7 +869,8 @@ final class AppModel {
             pendingContinue.insert(id)
         }
         stopperAtLaunch[id] = session.stoppedBy
-        lastLaunchRequest[id] = (resume, resumeID, continueLatest)
+        lastLaunchRequest[id] = LaunchRequest(resume: resume, automatic: automatic, resumeID: resumeID,
+                                              continueLatest: continueLatest, continues: pendingContinue.contains(id))
         deck.updateSession(id) { $0.busyAtQuit = false; $0.stoppedBy = nil }
         transcriptSignals[id] = nil
         usageLimitHits[id] = nil
@@ -1055,11 +1061,16 @@ final class AppModel {
         logAgent("ClaudeDeck", inbound: false, "claude not found when \(deck.session(id)?.name ?? id.uuidString) started (exit 126/127, CLI updating?): trying again in \(Int(delay)) s (\(attempt + 1)/\(MissingClaudeRetry.delays.count))")
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
+            // The update may have moved it (npm → native installer): look it up again.
+            let found = await Task.detached(operation: { ShellEnvironment.resolveClaude() }).value
             guard let self, !self.isQuitting, let session = self.deck.session(id), !self.terminals.isRunning(id),
                   session.stoppedBy == stopperNow, !self.ownerStops.contains(id) else { return }
-            // The update may have moved it (npm → native installer): look it up again.
-            if let found = await Task.detached(operation: { ShellEnvironment.resolveClaude() }).value { self.claudePath = found }
-            self.launch(id, resume: request.resume, resumeID: request.resumeID, continueLatest: request.continueLatest)
+            if let found { self.claudePath = found }
+            self.cli.processExits[id] = nil
+            // `launch` decides on the "continue" message from this (the failed start cleared it).
+            if request.continues { self.deck.updateSession(id) { $0.busyAtQuit = true } }
+            self.launch(id, resume: request.resume, automatic: request.automatic, resumeID: request.resumeID,
+                        continueLatest: request.continueLatest)
         }
     }
 
