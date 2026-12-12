@@ -129,9 +129,10 @@ extension AppModel {
         deck.session(id).map(\.stoppedBy) ?? deck.tombstone(id)?.stoppedBy
     }
 
-    /// `claude --resume` would find its conversation (a removed one: and its project is still here).
+    /// `claude --resume` would find its conversation (a removed one: and its project is still here),
+    /// or it never started and a start afresh loses nothing.
     func isResumable(_ id: UUID) -> Bool {
-        deck.session(id) != nil ? deck.resumableID(for: id) != nil : deck.tombstoneResumable(id)
+        deck.session(id) != nil ? deck.canResumeOrStart(id) : deck.tombstoneResumable(id)
     }
 
     /// The Mac's load, then the running cap and the rate limit of `key` (the caller; for the
@@ -171,7 +172,8 @@ extension AppModel {
             return .failure(.init(SessionCLI.failure(400, "not_claude", exit: .usage)))
         }
         guard !terminals.isRunning(id) else { return .failure(.init(SessionCLI.failure(409, "running", exit: .failed))) }
-        guard deck.resumableID(for: id) != nil else { return .failure(.init(SessionCLI.failure(409, "not_resumable", exit: .failed))) }
+        // One that never started (its first start found no `claude`) starts afresh: `launch` finds no id to resume.
+        guard deck.canResumeOrStart(id) else { return .failure(.init(SessionCLI.failure(409, "not_resumable", exit: .failed))) }
         if !prompt.isEmpty { queueFirst(prompt, for: id, from: caller) }
         // It picks up with its first message, never the "continue" one a session cut off
         // mid-turn would get.
@@ -216,7 +218,7 @@ extension AppModel {
         if let session = deck.session(id) {
             let running = isRunningForResume(id)
             return SessionCLI.autoResume(enabled: enabled, kind: session.kind, running: running,
-                                         stoppedBy: session.stoppedBy, resumable: deck.resumableID(for: id) != nil,
+                                         stoppedBy: session.stoppedBy, resumable: deck.canResumeOrStart(id),
                                          shared: isSharedTarget(id), byOwner: byOwner,
                                          stoppedOnLimit: !running && stoppedOnLimit(id))
         }

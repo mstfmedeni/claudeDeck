@@ -564,6 +564,19 @@ public struct DeckData: Codable, Sendable, Equatable {
         return sid
     }
 
+    /// A Claude session that never reached Claude's SessionStart (its first start failed, e.g.
+    /// `claude` was missing while the CLI updated itself): no conversation to lose, so "resume"
+    /// starts it afresh.
+    public func neverStarted(_ id: UUID) -> Bool {
+        guard let session = session(id) else { return false }
+        return session.kind == .claude && session.claudeSessionID == nil && session.transcriptPath == nil
+    }
+
+    /// `resumableID`, or a session that never started (resumed by starting it afresh).
+    public func canResumeOrStart(_ id: UUID) -> Bool {
+        resumableID(for: id) != nil || neverStarted(id)
+    }
+
     /// Where the session's Claude transcript is (or would be), from the hook or its folder and id.
     public func transcriptPath(for id: UUID) -> String? {
         guard let session = session(id) else { return nil }

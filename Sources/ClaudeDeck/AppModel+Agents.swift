@@ -487,13 +487,21 @@ extension AppModel {
         guard let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let launched = Date()
         Task { @MainActor [weak self] in
+            var up = false
             for _ in 0..<120 {
-                if let hook = self?.hookStatuses[id], hook.updatedAt >= launched { break }
+                if let hook = self?.hookStatuses[id], hook.updatedAt >= launched { up = true; break }
                 try? await Task.sleep(for: .milliseconds(500))
             }
+            guard let self else { return }
+            self.rememberAgentPrompt(prompt, in: id)
+            // Never came up and isn't running (`claude` missing mid-update, a failed start): the
+            // prompt waits first in its queue for the next start instead of being typed into nothing.
+            if !up, !self.terminals.isRunning(id) {
+                self.mutate(userInitiated: false) { $0.updateSession(id) { $0.queue.insert(QueuedPrompt(text: prompt), at: 0) } }
+                return
+            }
             try? await Task.sleep(for: .seconds(1))
-            self?.rememberAgentPrompt(prompt, in: id)
-            self?.typePrompt(prompt, into: id)
+            self.typePrompt(prompt, into: id)
         }
     }
 }

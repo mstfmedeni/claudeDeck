@@ -201,6 +201,12 @@ final class AppModel {
     /// Which of Claude Code's account dialogs ClaudeDeck last answered, and when (AppModel+AccountDialog).
     @ObservationIgnored var accountDialogAnswered: [UUID: (kind: ClaudeAccountDialog.Kind, at: Date)] = [:]
     static let failedStartWindow: TimeInterval = 30
+    /// How the last start of a Claude session was asked for, so a start that found no `claude`
+    /// (the CLI updating itself) is repeated the same way (MissingClaudeRetry).
+    @ObservationIgnored var lastLaunchRequest: [UUID: (resume: Bool, resumeID: String?, continueLatest: Bool)] = [:]
+    /// Attempts used for a start that found no `claude`, and when the last one was scheduled
+    /// (an old count no longer applies).
+    @ObservationIgnored var missingClaudeAttempts: [UUID: (count: Int, at: Date)] = [:]
 
     @ObservationIgnored let terminals = TerminalRegistry()
     /// The session helper (Settings › Sessions › "Keep sessions running when ClaudeDeck quits").
@@ -323,8 +329,11 @@ final class AppModel {
         self.store = store
         self.deck = store.load()
         terminals.onExit = { [weak self] id, status in
-            if let status { self?.cli.processExits[id] = SessionCLI.exitCode(waitStatus: status) }
-            self?.terminalExited(id)
+            guard let self else { return }
+            if let status { cli.processExits[id] = SessionCLI.exitCode(waitStatus: status) }
+            let ranFor = launchedAt[id].map { Date().timeIntervalSince($0) } ?? .infinity
+            terminalExited(id)
+            if let status, MissingClaudeRetry.isCommandNotFound(waitStatus: status) { retryMissingClaude(id, ranFor: ranFor) }
         }
         terminals.onProgramStatus = { [weak self] id in self?.programStatusChanged(id) }
         terminals.serviceOverride = { [weak self] id in self?.deck.session(id)?.serviceOverride }
@@ -855,6 +864,7 @@ final class AppModel {
             pendingContinue.insert(id)
         }
         stopperAtLaunch[id] = session.stoppedBy
+        lastLaunchRequest[id] = (resume, resumeID, continueLatest)
         deck.updateSession(id) { $0.busyAtQuit = false; $0.stoppedBy = nil }
         transcriptSignals[id] = nil
         usageLimitHits[id] = nil
@@ -1026,6 +1036,31 @@ final class AppModel {
         }
         scheduleSave()
         onCountsChanged?()
+    }
+
+    /// A Claude session that ended at once because `claude` wasn't there (exit 127/126, usually the
+    /// CLI replacing itself): started again the same way once the binary is back, a few times.
+    private func retryMissingClaude(_ id: UUID, ranFor: TimeInterval) {
+        let recent = missingClaudeAttempts[id].flatMap { Date().timeIntervalSince($0.at) < 300 ? $0.count : nil }
+        let attempt = recent ?? 0
+        guard !isQuitting, deck.session(id)?.kind == .claude,
+              let request = lastLaunchRequest[id],
+              let delay = MissingClaudeRetry.delay(attempt: attempt, ranFor: ranFor) else {
+            missingClaudeAttempts[id] = nil
+            return
+        }
+        missingClaudeAttempts[id] = (attempt + 1, Date())
+        // Whoever stops it meanwhile (Stop, a session's close, a remove) wins over the retry.
+        let stopperNow = deck.session(id)?.stoppedBy
+        logAgent("ClaudeDeck", inbound: false, "claude not found when \(deck.session(id)?.name ?? id.uuidString) started (exit 126/127, CLI updating?): trying again in \(Int(delay)) s (\(attempt + 1)/\(MissingClaudeRetry.delays.count))")
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !self.isQuitting, let session = self.deck.session(id), !self.terminals.isRunning(id),
+                  session.stoppedBy == stopperNow, !self.ownerStops.contains(id) else { return }
+            // The update may have moved it (npm → native installer): look it up again.
+            if let found = await Task.detached(operation: { ShellEnvironment.resolveClaude() }).value { self.claudePath = found }
+            self.launch(id, resume: request.resume, resumeID: request.resumeID, continueLatest: request.continueLatest)
+        }
     }
 
     // MARK: Selection

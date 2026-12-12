@@ -642,7 +642,8 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
         if client.isFull { client.forget(info.id) }
         guard helperClients[id] === client,
               PtydLaunchPlan.exitNoticeApplies(noticePID: info.pid, currentPID: helperPIDs[id], retiredPIDs: retired) else { return }
-        helperEnded(id, exitCode: info.exitCode)
+        // A wait status, like a local terminal's (SessionCLI.exitCode and MissingClaudeRetry decode it).
+        helperEnded(id, exitCode: MissingClaudeRetry.waitStatus(code: info.exitCode, signal: info.exitSignal))
     }
 
     private func helperEnded(_ id: UUID, exitCode: Int32?) {
