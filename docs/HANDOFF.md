@@ -27,7 +27,6 @@
 - 0.6.78 (build 115) was released from tag v0.6.78 (494e29c), but the build may have started before 5f5c401 was merged (not verifiable from the binary).
 
 ## claudeDeck lead session (CC6FD2EB), 2026-12-12
-- Released 0.6.77 (live auto-compact, `send --fresh`, `preset set --mcp-only`, `account reserve`, queue watchdog, approval answers resume stopped sessions); reported to AppFactory.
-- Merged to main (494e29c): Owner Inbox badge survives relaunch (`InboxSeenGate`; launch restore no longer marks all read) + inbox list filter All / Waiting on You / Unread / Done (`inbox.filterScope`).
-- Next: another session was running `release.sh` for 0.6.78 at merge time. Once it is published, check its build contains 5f5c401; if not, bump to 0.6.79 (build 116) and release Mac. Then tell the owner (Turkish) and delete the memory note `handoff-2026-12-11`.
-- Gotcha: two sessions release from the same checkout; check `pgrep -fl release.sh` and the appcast version before bumping.
+- Released 0.6.79 (116): Mac (appcast 0b24349) + iOS uploaded to TestFlight. Contains the inbox badge fix (`InboxSeenGate`) + inbox list filter, and the account-dialog fix. 0.6.78 was published by the other session without the inbox fix; 0.6.79 supersedes it. Owner told (inbox m_3ed63c9921).
+- Open: owner asked how to integrate Claude Duet. Answered (inbox m_77cc771f6d): Duet has no inbound API; quick path = mirror Owner Inbox posts/decisions to Slack or Gmail so Duet surfaces them (~0.5 day); full path = remote MCP connector for ClaudeDeck (2-3 days, needs Duet custom-connector support, unverified). Waiting for owner: Slack or Gmail? Don't build before he answers.
+- Gotcha: two sessions release from this checkout; check `pgrep -fl release.sh` and the appcast before bumping.
