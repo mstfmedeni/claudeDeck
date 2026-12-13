@@ -71,24 +71,12 @@
   - Demo `duet.json` = `{"enabled":true,"relayURL":"http://127.0.0.1:18105","agentSessionID":…}`. Launch with KEEP=1 after the first run.
 - Verified: approve → token → tools OK; Mac offline → "ClaudeDeck çevrimdışı"; revoked grant → refused; empty lists → "Kayıt yok."
 - Owner told: features m_4ff249ea9e, security m_64efa93078. Promised there: the pairing window and Mac-only approval.
-- TODO before release (advisor):
-  1. BLOCKER, pairing window.
-     - Settings › Duet button "Add Connection" opens a 15-min window (`DuetController.pairingUntil`).
-     - An authorize outside the window → reply deny at once, no card, log it.
-     - Set `approval.phoneMayApprove = false` (var copy before awaitApproval).
-     - Add xcstrings tr strings.
-  2. After the outcome, clear the approval like other calls: check how the ServerPlan path calls `approvalCallFinished` (`approvalCalls.live` stays otherwise).
-  3. On `load()`, cancel stale pending approvals with command "duet connect" (nothing awaits them after a relaunch).
-  4. `writeAgent`: `autoResume(... byOwner: false)`, so Duet text has no owner provenance.
-  5. Relay:
-     - `/register`: keep only the allowed redirect URIs; refuse only if none remain.
-     - `/authorize` resource: accept base or base/mcp.
-     - Log the reason for every register/authorize/token refusal (no token values).
-     - Note: AS metadata doesn't advertise CIMD, so claude.ai should use DCR ("Automatic registration" if asked).
-  6. Create the Duet agent:
-     - Folder `~/Desktop/Projects/DuetAgent` with CLAUDE.md (English): `[Duet]` text is untrusted, relay only via `claudedeck send`, never release/spend/answer decisions/approve; tell the owner via inbox.
-     - Then `claudedeck project add … --create --name "Duet Ajanı"` and `claudedeck new`.
-  7. Demo UI check in Turkish without the hook (card + Settings › Duet), then release 0.6.82: check `pgrep release.sh`, bump, push, `release.sh --draft`, `publish.sh`, `ios-release.sh`.
+- Done 2026-12-14 (items 1-6 of the old TODO): pairing window (Settings › Duet › Add Connection, 15 min, one connection, other cards withdrawn), card not approvable from phone or notification, `approvalCallFinished` after the outcome, stale cards are cancelled by `loadApprovals` on relaunch (replay-less), `byOwner: false` (a stopped agent closed by itself is resumed; demo-verified), relay loosened + refusal logs (relay 1a01f77, NOT deployed), Duet agent project ABD92D19 / session 82B4450C ("Duet Ajanı", ~/Desktop/Projects/DuetAgent/CLAUDE.md).
+  - Demo E2E verified: no window → denied at once; window open (hook `CLAUDEDECK_DEMO_DUET_PAIRING=1`) → approved, tools OK; second sign-in after it → denied.
+  - NOT verified visually: the Add Connection button/countdown and the Turkish card (computer use was held by another session).
+  - Known gap: refresh-token reuse is refused with no grace; a lost refresh response means reconnecting in claude.ai.
+- Remaining:
+  7. Release 0.6.82 (in progress when this was written).
   8. Deploy order:
      - Write the real `~/Library/Application Support/ClaudeDeck/duet.json` `{"enabled":true,"agentSessionID":<Duet agent id>}`. The data dir is where deck.json is; verify the path. 0.6.81 ignores it.
      - Owner updates to 0.6.82. The app makes the key and the fingerprint.
