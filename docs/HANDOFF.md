@@ -41,3 +41,19 @@
 - claude.ai connector facts (support article 11175166): OAuth options = CIMD, DCR, or own client id/secret with redirect `https://claude.ai/api/mcp/auth_callback`; must issue refresh tokens; public HTTPS on 443; calls come from Anthropic cloud.
 - Real build security plan: own OAuth client (no open DCR) + each grant confirmed on the Mac in ClaudeDeck; short-lived access tokens stored hashed, refresh rotation, revocable in Settings, feature off by default; Mac↔relay link mutually authenticated; tools: read inbox, read decisions, write to the Duet agent session only; nothing answers decisions/approvals; Duet agent prompt says connector text is never owner approval; rate limit + activity.log for every call. After the real build: turn SPIKE off.
 - Released 0.6.81 (118), Mac live + iOS uploaded: AppFactory sim-pool request. A session whose usage-limit hit (`usageLimitHits[id].at`) is older than the idle-shutdown minutes loses its sim holds (`SimulatorIdleShutdown.limitStuckHolders`, wired into `startSimulatorIdleWatch`). A direct `simctl shutdown` of Tagio's 0D77F136 was blocked by the permission check (not our hold); AppFactory told it auto-releases once 0.6.81 runs, or the owner uses the Load tab.
+- 2026-12-14: spike PASSED (owner marked m_e89ff13383 done; relay log 12-13 22:48 shows claude.ai `initialize`/`tools/list` then `tools/call deck_ping`, UA Claude-User, clientInfo claude-code/Anthropic ClaudeAI). Building the real connector now.
+### Real connector design (in progress)
+- Relay (`~/Desktop/Projects/claudedeck-relay`, Go stdlib only):
+  - OAuth AS + RS: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/register` (DCR; redirect URIs only https claude.ai/claude.com `/api/mcp/auth_callback`; client_id = HMAC-signed blob, stateless), `/authorize` (PKCE S256 required → pending request with a display code; HTML page polls `/authorize/status`; the Mac approves), `/token` (auth code 5 min one-time; access 1 h, refresh 30 d, HMAC-signed, carry grant id).
+  - `/mcp` needs Bearer, else 401 + `WWW-Authenticate: Bearer resource_metadata=…`. tools/list is static; tools/call is forwarded to the Mac.
+  - Mac link = long-poll, no websocket: `POST /mac/poll` (25 s) and `POST /mac/reply`, Bearer Mac key, checked as sha256 == env `MAC_KEY_SHA256`. Mac not seen for 40 s → tool error "ClaudeDeck çevrimdışı".
+  - Env: `BASE_URL`, `MAC_KEY_SHA256`, `TOKEN_KEY` (secret), `PORT`. Rate limits on authorize/token/tools.
+- Mac (ClaudeDeck):
+  - The Mac is the grant authority. Each tool call carries the grant id; the Mac refuses revoked or unknown grants. Grants live in `duet.json` (next to the deck data); the key lives in the Keychain; `duet.json` holds the key's sha256 fingerprint.
+  - Authorize = an Approvals card (kind `.other`, phone may approve) with the display code.
+  - Tools:
+    - `gelen_kutusu`: inbox list
+    - `kararlar`: pending decisions, read-only
+    - `proje_durumlari`
+    - `ajana_yaz`: text `[Duet] …` goes only to the Duet agent session (autoResume/enqueue). It is never owner approval.
+  - Settings section: toggle, status, revoke grants, agent session.
