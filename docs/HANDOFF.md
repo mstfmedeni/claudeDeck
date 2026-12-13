@@ -76,7 +76,7 @@
   - NOT verified visually: the Add Connection button/countdown and the Turkish card (computer use was held by another session).
   - Known gap: refresh-token reuse is refused with no grace; a lost refresh response means reconnecting in claude.ai.
 - Remaining:
-  7. 0.6.82 released (Mac + iOS upload). Real duet.json written (agent 82B4450C). Waiting for the owner to update; watcher `scripts/check-fingerprint.sh` (relay repo) under watch-loop.
+  7. 0.6.82 released; owner updated. Relay deployed (#1418, commit 1a01f77, real TOKEN_KEY secret + MAC_KEY_SHA256 + BASE_URL, SPIKE=0 is ignored by the full build); /health mac:true. Owner steps posted m_43f2c922b7 (needs-action). Watcher: relay `scripts/check-signin.sh` under watch-loop. Next: on CHANGED read the refusal reason, fix, redeploy; on approve, check a tool call works and close m_43f2c922b7.
   8. Deploy order:
      - Write the real `~/Library/Application Support/ClaudeDeck/duet.json` `{"enabled":true,"agentSessionID":<Duet agent id>}`. The data dir is where deck.json is; verify the path. 0.6.81 ignores it.
      - Owner updates to 0.6.82. The app makes the key and the fingerprint.
