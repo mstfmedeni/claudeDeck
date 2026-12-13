@@ -76,7 +76,7 @@
   - NOT verified visually: the Add Connection button/countdown and the Turkish card (computer use was held by another session).
   - Known gap: refresh-token reuse is refused with no grace; a lost refresh response means reconnecting in claude.ai.
 - Remaining:
-  7. Release 0.6.82 (in progress when this was written).
+  7. 0.6.82 released (Mac + iOS upload). Real duet.json written (agent 82B4450C). Waiting for the owner to update; watcher `scripts/check-fingerprint.sh` (relay repo) under watch-loop.
   8. Deploy order:
      - Write the real `~/Library/Application Support/ClaudeDeck/duet.json` `{"enabled":true,"agentSessionID":<Duet agent id>}`. The data dir is where deck.json is; verify the path. 0.6.81 ignores it.
      - Owner updates to 0.6.82. The app makes the key and the fingerprint.
