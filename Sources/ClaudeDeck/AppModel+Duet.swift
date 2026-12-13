@@ -35,6 +35,8 @@ final class DuetController {
         }
         if config.enabled, key() == nil { _ = rotateKey() }
         if config.enabled { start() }
+        // Demo copies only (E2E): start with the Add Connection window open.
+        if AppModel.isDemo, ProcessInfo.processInfo.environment["CLAUDEDECK_DEMO_DUET_PAIRING"] == "1" { openPairing() }
     }
 
     private func save() {
