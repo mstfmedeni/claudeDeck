@@ -29,4 +29,15 @@ public enum SimulatorIdleShutdown {
         guard minutes > 0 else { return [] }
         return free.filter { now.timeIntervalSince(unheldSince[$0.udid] ?? now) >= Double(minutes) * 60 }.map(\.udid)
     }
+
+    /// Sessions whose simulators go back to the pool: stuck on a usage limit (hit at the given
+    /// time) for at least `minutes`. They can't use a booted device while they wait (a weekly
+    /// limit can last days) and re-acquire on resume. 0 minutes turns it off, like the idle shutdown.
+    public static func limitStuckHolders(holders: Set<UUID>, limitHitAt: [UUID: Date], now: Date, minutes: Int) -> [UUID] {
+        guard minutes > 0 else { return [] }
+        return holders.filter { id in
+            guard let at = limitHitAt[id] else { return false }
+            return now.timeIntervalSince(at) >= Double(minutes) * 60
+        }.sorted { $0.uuidString < $1.uuidString }
+    }
 }

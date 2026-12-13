@@ -38,4 +38,15 @@ import Testing
         _ = SimulatorIdleShutdown.due(booted: held, unheldSince: &since, now: t0 + 8 * 60, minutes: 10)
         #expect(SimulatorIdleShutdown.due(booted: free, unheldSince: &since, now: t0 + 12 * 60, minutes: 10).isEmpty)
     }
+
+    @Test func limitStuckHoldersGiveTheirDevicesBack() {
+        let now = Date()
+        let stuck = UUID(), fresh = UUID(), working = UUID(), notHolding = UUID()
+        let hits: [UUID: Date] = [stuck: now.addingTimeInterval(-11 * 60), fresh: now.addingTimeInterval(-2 * 60),
+                                  notHolding: now.addingTimeInterval(-60 * 60)]
+        let holders: Set<UUID> = [stuck, fresh, working]
+        #expect(SimulatorIdleShutdown.limitStuckHolders(holders: holders, limitHitAt: hits, now: now, minutes: 10) == [stuck])
+        #expect(SimulatorIdleShutdown.limitStuckHolders(holders: holders, limitHitAt: hits, now: now, minutes: 0).isEmpty)
+    }
 }
+

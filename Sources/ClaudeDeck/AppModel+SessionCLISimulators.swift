@@ -79,6 +79,13 @@ extension AppModel {
                 let minutes = self.deck.settings.simulatorsIdleShutdownMinutes
                 let sims = SimulatorsController.shared
                 if minutes > 0 {
+                    // Holders stuck on a usage limit give their devices back first (re-acquired on resume).
+                    let stuck = SimulatorIdleShutdown.limitStuckHolders(
+                        holders: Set(self.simHolds.holds.map(\.session)),
+                        limitHitAt: self.usageLimitHits.mapValues(\.at), now: Date(), minutes: minutes)
+                    for id in stuck where !self.simHolds.held(by: id).isEmpty {
+                        self.releaseSimulators(of: id, reason: "the session is waiting on a usage limit")
+                    }
                     await sims.reloadList()
                     // Fresh `uses` (which session processes use which device).
                     await sims.sampleForRemote(model: self, every: .seconds(50))
