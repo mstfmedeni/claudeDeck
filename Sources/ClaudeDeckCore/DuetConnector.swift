@@ -134,6 +134,8 @@ public enum DuetConnector {
     public static let maxReplyText = 12000
     /// The relay waits 10 minutes for an authorize answer; a later yes is useless.
     public static let authorizeWindow: TimeInterval = 10 * 60
+    /// How long "Add Connection" accepts a new sign-in.
+    public static let pairingWindow: TimeInterval = 15 * 60
 
     public static func trimmedRelay(_ relay: String) -> String {
         var s = relay.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -22,7 +22,7 @@ struct DuetSettingsSection: View {
         } header: {
             Text("Claude Duet")
         } footer: {
-            Text("Add the URL in claude.ai › Settings › Connectors › Add custom connector. Every sign-in waits for your approval in Approvals. The connector reads the inbox, pending decisions and project statuses and can write to the Duet agent; it can't answer decisions or approve anything. ClaudeDeck connects out to the relay: nothing on this Mac is reachable from outside.")
+            Text("Add the URL in claude.ai › Settings › Connectors › Add custom connector. Every sign-in needs Add Connection below and your approval on this Mac. The connector reads the inbox, pending decisions and project statuses and can write to the Duet agent; it can't answer decisions or approve anything. ClaudeDeck connects out to the relay: nothing on this Mac is reachable from outside.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 
@@ -35,7 +35,7 @@ struct DuetSettingsSection: View {
             }
         }
 
-        Section("Connections") {
+        Section {
             if duet.config.grants.isEmpty {
                 Text("No connections yet.").foregroundStyle(.secondary)
             }
@@ -49,6 +49,27 @@ struct DuetSettingsSection: View {
                     Button("Revoke", role: .destructive) { duet.revoke(grant.id) }
                 }
             }
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                if let until = duet.pairingUntil, until > context.date {
+                    HStack {
+                        Label {
+                            Text("Waiting for a sign-in · \(Duration.seconds(until.timeIntervalSince(context.date)).formatted(.time(pattern: .minuteSecond)))")
+                        } icon: {
+                            Image(systemName: "link.badge.plus")
+                        }
+                        .foregroundStyle(.mint)
+                        Spacer()
+                        Button("Stop") { duet.closePairing() }
+                    }
+                } else {
+                    Button("Add Connection") { duet.openPairing() }
+                        .disabled(!duet.config.enabled)
+                }
+            }
+        } header: {
+            Text("Connections")
+        } footer: {
+            Text("Press Add Connection before adding the connector in claude.ai: for 15 minutes one sign-in may ask, and you approve it here on the Mac. Outside that window sign-ins are refused without a card.")
         }
 
         Section("Relay") {

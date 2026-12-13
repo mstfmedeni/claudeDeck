@@ -18,6 +18,9 @@ final class DuetController {
     private(set) var config = DuetConfig()
     private(set) var state: LinkState = .off
     private(set) var lastPoll: Date?
+    /// Sign-in requests are only shown while this is in the future ("Add Connection" in
+    /// Settings › Duet); outside it they're refused at once, with no card.
+    private(set) var pairingUntil: Date?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored weak var model: AppModel?
 
@@ -60,6 +63,18 @@ final class DuetController {
     func setAgentSession(_ id: UUID?) {
         config.agentSessionID = id
         save()
+    }
+
+    var isPairing: Bool { (pairingUntil ?? .distantPast) > Date() }
+
+    /// Opens the window in which a new claude.ai sign-in may raise an approval card.
+    func openPairing() {
+        pairingUntil = Date().addingTimeInterval(DuetConnector.pairingWindow)
+        model?.logAgent("Duet", inbound: false, "add-connection window open for \(Int(DuetConnector.pairingWindow / 60)) minutes")
+    }
+
+    func closePairing() {
+        pairingUntil = nil
     }
 
     func revoke(_ grantID: String) {
@@ -182,9 +197,16 @@ final class DuetController {
     private func authorize(_ item: DuetRelayRequest, key: String) async {
         guard let model, let code = item.code else { return }
         let client = item.clientName?.isEmpty == false ? item.clientName! : "claude.ai"
-        let approval = model.makeApproval(UUID(), kind: .other, command: "duet connect", target: code,
+        guard isPairing else {
+            model.logAgent("Duet", inbound: true, "sign-in request \(code) from \(client) refused: no add-connection window open", ok: false)
+            _ = await reply(.authorize(item.id, grant: nil), key: key)
+            return
+        }
+        var approval = model.makeApproval(UUID(), kind: .other, command: "duet connect", target: code,
                                           summary: DuetConnector.approvalSummary(code: code, client: client),
                                           title: String(localized: "Duet wants to connect to ClaudeDeck · \(code)"))
+        // A new connection is approved on the Mac only, never from the paired phone.
+        approval.phoneMayApprove = false
         model.logAgent("Duet", inbound: true, "sign-in request \(code) from \(client): waiting for the owner")
         // The relay gives up after 10 minutes: withdraw the card then.
         let expiry = Task { [weak model] in
@@ -200,6 +222,8 @@ final class DuetController {
         }
         let approved = await model.awaitApproval(approval)
         expiry.cancel()
+        // Nothing replays a Duet card: settle it like a finished gated call.
+        model.approvalCallFinished(approval.id, AgentHTTPResponse(status: approved ? 200 : 403, body: Data()), line: nil)
         guard approved else {
             _ = await reply(.authorize(item.id, grant: nil), key: key)
             return
@@ -207,6 +231,8 @@ final class DuetController {
         let grant = DuetGrant(id: DuetConnector.newGrantID(), client: client, code: code, createdAt: Date())
         config.grants.append(grant)
         save()
+        // One window, one connection.
+        closePairing()
         if await reply(.authorize(item.id, grant: grant.id), key: key) {
             model.logAgent("Duet", inbound: false, "sign-in \(code) approved: connection \(grant.id.prefix(10))")
         } else {
@@ -265,7 +291,7 @@ final class DuetController {
         if model.terminals.isRunning(id) {
             model.enqueue(id, text: message)
         } else {
-            switch model.autoResume(id, text: message, caller: nil, callerName: "Duet", what: "Duet message", byOwner: true) {
+            switch model.autoResume(id, text: message, caller: nil, callerName: "Duet", what: "Duet message", byOwner: false) {
             case .resumed, .queued: break
             case .notResumed(let why):
                 model.enqueue(id, text: message)

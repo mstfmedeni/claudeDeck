@@ -27822,12 +27822,12 @@
         }
       }
     },
-    "Add the URL in claude.ai › Settings › Connectors › Add custom connector. Every sign-in waits for your approval in Approvals. The connector reads the inbox, pending decisions and project statuses and can write to the Duet agent; it can't answer decisions or approve anything. ClaudeDeck connects out to the relay: nothing on this Mac is reachable from outside.": {
+    "Add the URL in claude.ai › Settings › Connectors › Add custom connector. Every sign-in needs Add Connection below and your approval on this Mac. The connector reads the inbox, pending decisions and project statuses and can write to the Duet agent; it can't answer decisions or approve anything. ClaudeDeck connects out to the relay: nothing on this Mac is reachable from outside.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adresi claude.ai › Ayarlar › Bağlayıcılar › Özel bağlayıcı ekle'ye gir. Her oturum açma Onaylar'da senin onayını bekler. Bağlayıcı gelen kutusunu, bekleyen kararları ve proje durumlarını okur ve Duet ajanına yazabilir; karar veremez, hiçbir şeyi onaylayamaz. ClaudeDeck aktarıcıya kendisi bağlanır: bu Mac'e dışarıdan erişilemez."
+            "value": "Adresi claude.ai › Ayarlar › Bağlayıcılar › Özel bağlayıcı ekle'ye gir. Her giriş için aşağıdan Bağlantı Ekle'ye basman ve bu Mac'te onaylaman gerekir. Bağlayıcı gelen kutusunu, bekleyen kararları ve proje durumlarını okur, Duet ajanına yazabilir; kararları yanıtlayamaz, hiçbir şeyi onaylayamaz. ClaudeDeck aktarıcıya kendisi bağlanır: bu Mac'e dışarıdan erişilemez."
           }
         }
       }
@@ -28018,6 +28018,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktarıcı anahtarı reddetti (parmak izi aktarıcıya girilmemiş olabilir)"
+          }
+        }
+      }
+    },
+    "Waiting for a sign-in · %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giriş bekleniyor · %@"
+          }
+        }
+      }
+    },
+    "Add Connection": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlantı Ekle"
+          }
+        }
+      }
+    },
+    "Press Add Connection before adding the connector in claude.ai: for 15 minutes one sign-in may ask, and you approve it here on the Mac. Outside that window sign-ins are refused without a card.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlayıcıyı claude.ai'de eklemeden önce Bağlantı Ekle'ye bas: 15 dakika boyunca bir giriş isteği gelebilir ve onu burada, Mac'te onaylarsın. Bu sürenin dışında giriş istekleri kart açılmadan reddedilir."
           }
         }
       }
