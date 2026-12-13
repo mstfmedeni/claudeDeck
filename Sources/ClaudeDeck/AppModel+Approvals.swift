@@ -130,7 +130,8 @@ extension AppModel {
         if approve {
             let allowed = switch from {
             case "mac": true
-            case "notification": !approval.isPurchase
+            // A Duet sign-in is approved on its card only, where the code can be compared.
+            case "notification": !approval.isPurchase && approval.command != DuetConnector.approvalCommand
             case "phone": approval.phoneMayApprove
             default: false
             }

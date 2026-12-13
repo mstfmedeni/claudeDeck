@@ -133,6 +133,8 @@ public enum DuetConnector {
     /// What one tool answer may hold (the rest is cut with a note).
     public static let maxReplyText = 12000
     /// The relay waits 10 minutes for an authorize answer; a later yes is useless.
+    /// The `command` of a Duet sign-in approval.
+    public static let approvalCommand = "duet connect"
     public static let authorizeWindow: TimeInterval = 10 * 60
     /// How long "Add Connection" accepts a new sign-in.
     public static let pairingWindow: TimeInterval = 15 * 60

@@ -204,7 +204,7 @@ final class DuetController {
             _ = await reply(.authorize(item.id, grant: nil), key: key)
             return
         }
-        var approval = model.makeApproval(UUID(), kind: .other, command: "duet connect", target: code,
+        var approval = model.makeApproval(UUID(), kind: .other, command: DuetConnector.approvalCommand, target: code,
                                           summary: DuetConnector.approvalSummary(code: code, client: client),
                                           title: String(localized: "Duet wants to connect to ClaudeDeck · \(code)"))
         // A new connection is approved on the Mac only, never from the paired phone.
@@ -233,8 +233,11 @@ final class DuetController {
         let grant = DuetGrant(id: DuetConnector.newGrantID(), client: client, code: code, createdAt: Date())
         config.grants.append(grant)
         save()
-        // One window, one connection.
+        // One window, one connection: other cards from this window are withdrawn.
         closePairing()
+        for other in model.approvals.pending where other.command == DuetConnector.approvalCommand && other.id != approval.id {
+            _ = model.approvals.cancel(other.id, from: "duet")
+        }
         if await reply(.authorize(item.id, grant: grant.id), key: key) {
             model.logAgent("Duet", inbound: false, "sign-in \(code) approved: connection \(grant.id.prefix(10))")
         } else {
@@ -290,18 +293,19 @@ final class DuetController {
             return ("Duet ajanı seçilmemiş (ClaudeDeck › Ayarlar › Duet).", true)
         }
         let message = DuetConnector.agentMessage(text)
+        model.logAgent("Duet", inbound: true, "ajana_yaz → \(session.name) · " + String(text.prefix(80)))
         if model.terminals.isRunning(id) {
             model.enqueue(id, text: message)
-        } else {
-            switch model.autoResume(id, text: message, caller: nil, callerName: "Duet", what: "Duet message", byOwner: false) {
-            case .resumed, .queued: break
-            case .notResumed(let why):
-                model.enqueue(id, text: message)
-                model.logAgent("Duet", inbound: true, "message for \(session.name) queued (not resumed: \(why))")
-            }
+            return ("İletildi: \(session.name)", false)
         }
-        model.logAgent("Duet", inbound: true, "ajana_yaz → \(session.name) · " + String(text.prefix(80)))
-        return ("İletildi: \(session.name)", false)
+        switch model.autoResume(id, text: message, caller: nil, callerName: "Duet", what: "Duet message", byOwner: false) {
+        case .resumed, .queued:
+            return ("İletildi: \(session.name) (oturum yeniden başlatılıyor)", false)
+        case .notResumed(let why):
+            model.enqueue(id, text: message)
+            model.logAgent("Duet", inbound: true, "message for \(session.name) queued (not resumed: \(why))", ok: false)
+            return ("Sıraya alındı: \(session.name) şu an kapalı ve kendiliğinden başlatılamadı; açıldığında okuyacak.", false)
+        }
     }
 }
 
