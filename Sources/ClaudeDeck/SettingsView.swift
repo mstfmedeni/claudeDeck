@@ -5,14 +5,14 @@ import SwiftUI
 /// The Settings window's categories, listed in its sidebar.
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case general, sidebar, sessions, accounts, terminals, notifications
-    case agents, resources, remote, serverPlan, simulators, iCloud, claudeCode
+    case agents, resources, remote, duet, serverPlan, simulators, iCloud, claudeCode
 
     /// The selected category (window UI state; the demo keeps its own).
     static let storageKey = "settings.category"
 
     /// The first group of the sidebar; integrations follow in a second group.
     static let basics: [SettingsCategory] = [.general, .sidebar, .sessions, .accounts, .terminals, .notifications]
-    static let integrations: [SettingsCategory] = [.agents, .resources, .remote, .serverPlan, .simulators, .iCloud, .claudeCode]
+    static let integrations: [SettingsCategory] = [.agents, .resources, .remote, .duet, .serverPlan, .simulators, .iCloud, .claudeCode]
 
     var id: Self { self }
 
@@ -27,6 +27,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .agents: "Agents"
         case .resources: "Resources"
         case .remote: "Remote"
+        case .duet: "Duet"
         case .serverPlan: "ServerPlan"
         case .simulators: "Simulators"
         case .iCloud: "iCloud"
@@ -45,6 +46,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .agents: "cpu"
         case .resources: "gauge.with.dots.needle.67percent"
         case .remote: "iphone.radiowaves.left.and.right"
+        case .duet: "bubble.left.and.text.bubble.right"
         case .serverPlan: "server.rack"
         case .simulators: "iphone"
         case .iCloud: "icloud"
@@ -62,6 +64,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .agents: .purple
         case .resources: .pink
         case .remote: .teal
+        case .duet: .mint
         case .serverPlan: .indigo
         case .simulators: .cyan
         case .claudeCode: .brown
@@ -136,6 +139,7 @@ struct SettingsView: View {
         case .agents: AgentsSettingsSection()
         case .resources: ResourcesSettingsSection()
         case .remote: RemoteSettingsSection()
+        case .duet: DuetSettingsSection()
         case .serverPlan: ServerPlanSettingsSection()
         case .simulators: SimulatorSettingsSection()
         case .iCloud: iCloudPane

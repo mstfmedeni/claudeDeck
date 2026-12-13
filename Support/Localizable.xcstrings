@@ -27821,6 +27821,206 @@
           }
         }
       }
+    },
+    "Add the URL in claude.ai › Settings › Connectors › Add custom connector. Every sign-in waits for your approval in Approvals. The connector reads the inbox, pending decisions and project statuses and can write to the Duet agent; it can't answer decisions or approve anything. ClaudeDeck connects out to the relay: nothing on this Mac is reachable from outside.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresi claude.ai › Ayarlar › Bağlayıcılar › Özel bağlayıcı ekle'ye gir. Her oturum açma Onaylar'da senin onayını bekler. Bağlayıcı gelen kutusunu, bekleyen kararları ve proje durumlarını okur ve Duet ajanına yazabilir; karar veremez, hiçbir şeyi onaylayamaz. ClaudeDeck aktarıcıya kendisi bağlanır: bu Mac'e dışarıdan erişilemez."
+          }
+        }
+      }
+    },
+    "Claude Duet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Duet"
+          }
+        }
+      }
+    },
+    "Connected %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlandı: %@"
+          }
+        }
+      }
+    },
+    "Connected %@ · last used %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlandı: %@ · son kullanım %@"
+          }
+        }
+      }
+    },
+    "Connected to the relay": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcıya bağlı"
+          }
+        }
+      }
+    },
+    "Connector URL": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlayıcı adresi"
+          }
+        }
+      }
+    },
+    "Duet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet"
+          }
+        }
+      }
+    },
+    "Duet Agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet ajanı"
+          }
+        }
+      }
+    },
+    "Duet connector": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet bağlayıcısı"
+          }
+        }
+      }
+    },
+    "Duet wants to connect to ClaudeDeck · %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet ClaudeDeck'e bağlanmak istiyor · %@"
+          }
+        }
+      }
+    },
+    "Key fingerprint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anahtar parmak izi"
+          }
+        }
+      }
+    },
+    "Messages go to": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajların gideceği oturum"
+          }
+        }
+      }
+    },
+    "New Relay Key…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni aktarıcı anahtarı…"
+          }
+        }
+      }
+    },
+    "No connections yet.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz bağlantı yok."
+          }
+        }
+      }
+    },
+    "No relay key or relay address": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcı anahtarı ya da adresi yok"
+          }
+        }
+      }
+    },
+    "Relay": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcı"
+          }
+        }
+      }
+    },
+    "Relay answered %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcı %lld döndürdü"
+          }
+        }
+      }
+    },
+    "Revoke": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İptal et"
+          }
+        }
+      }
+    },
+    "The relay must then get the new fingerprint (MAC_KEY_SHA256)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardından aktarıcıya yeni parmak izi girilmeli (MAC_KEY_SHA256)"
+          }
+        }
+      }
+    },
+    "The relay refused the key (fingerprint not set on the relay?)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktarıcı anahtarı reddetti (parmak izi aktarıcıya girilmemiş olabilir)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

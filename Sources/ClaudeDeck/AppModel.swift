@@ -149,6 +149,8 @@ final class AppModel {
     @ObservationIgnored var inboxTurnsRead: [UUID: String] = [:]
     /// Approvals sessions wait on (ServerPlan gates, domain purchases; AppModel+Approvals.swift).
     let approvals = ApprovalQueue()
+    /// The Duet connector (AppModel+Duet.swift).
+    let duet = DuetController()
     /// The `claudedeck server` calls behind them and `approval wait`'s long polls.
     let approvalCalls = ApprovalCalls()
     /// An agent signed itself up through the local API and waits for approval (a notification).
@@ -380,6 +382,8 @@ final class AppModel {
         installAskScript()
         installCLIScript() // only while the command-line tool is on
         loadSimulatorHolds()
+        duet.model = self
+        duet.load()
         startSimulatorPoolPruning() // after the holds of gone sessions are dropped
         DiskController.shared.start(model: self) // project sizes and finished worktrees
         LoadController.shared.start(model: self) // the Mac's load, every 12 s off the main thread
