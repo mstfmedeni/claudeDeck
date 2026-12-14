@@ -107,3 +107,4 @@
 - Release 0.6.86 (Mac draft+publish+iOS upload) started in the background; check its result, then post a short inbox note for m_87fbd88ffb.
 - 0.6.86 released (Mac appcast dba54e1, iOS uploaded). Owner told m_a940ab92e1.
 - NEW TASK (owner, 2026-12-15): Antigravity CLI (`agy`) sessions, sub-agents both ways, its limits. Plan: docs/antigravity-plan.md. Waiting: owner signs in to agy (inbox note). Start with step 1 (session kind) now.
+- Duet first tool use: watcher stopped for compaction; check later: grep -i duet ~/Library/Application\ Support/ClaudeDeck/activity.log | tail
