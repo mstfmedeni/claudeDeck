@@ -38,8 +38,31 @@ final class FixedGridTerminalView: TerminalView {
         if !bytes.isEmpty { send(data: bytes[...]) }
     }
 
+    /// The keyboard asked for before it was needed; built when the terminal takes the keyboard.
+    private var pendingKeyboard: (TerminalKeyboardChoice, () -> Void)?
+
     /// The quick-key bar, and the ClaudeDeck keyboard in place of the system one when chosen.
+    /// Built lazily: a `.keyboard` UIInputView made inside a SwiftUI update (makeUIView while
+    /// iPadOS restores a terminal at launch) makes UIKit set up its keyboard window, which
+    /// re-enters the SwiftUI update and hung the app until the launch watchdog killed it.
     func installKeyboard(_ choice: TerminalKeyboardChoice, onToggle: @escaping () -> Void) {
+        guard isFirstResponder else {
+            pendingKeyboard = (choice, onToggle)
+            return
+        }
+        pendingKeyboard = nil
+        buildKeyboard(choice, onToggle: onToggle)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        if let (choice, onToggle) = pendingKeyboard {
+            pendingKeyboard = nil
+            buildKeyboard(choice, onToggle: onToggle)
+        }
+        return super.becomeFirstResponder()
+    }
+
+    private func buildKeyboard(_ choice: TerminalKeyboardChoice, onToggle: @escaping () -> Void) {
         let bar = QuickKeysBar(state: quickKeys, send: { [weak self] in self?.sendQuickKey($0) }, choice: choice,
                                onToggleChoice: onToggle, onHide: { [weak self] in _ = self?.resignFirstResponder() })
         if let accessory = inputAccessoryView as? QuickKeyAccessory {
@@ -811,7 +834,9 @@ struct SessionDetailView: View {
     }
 
     private var terminal: some View {
+        KeyboardWindowGate {
             RemoteTerminalRepresentable(sessionID: sessionID, store: store, keyboardToggle: keyboardToggle, keyboardChoice: keyboardChoice, copyRequest: copyRequest, fitToScreen: fitToScreen, fontSize: $terminalFont)
+        }
                 .overlay {
                     if let message = overlayMessage {
                         VStack(spacing: 8) {
@@ -859,4 +884,36 @@ enum TerminalFont {
     static let standard: Double = 11
     static let range: ClosedRange<Double> = 5...24
     static func step(_ size: Double, by delta: Double) -> Double { min(max(size + delta, range.lowerBound), range.upperBound) }
+}
+
+/// Shows its content only once UIKit's keyboard window exists. A terminal makes `.keyboard`
+/// input views (SwiftTerm's accessory, the quick-key bar); the first one made inside a SwiftUI
+/// update (a terminal restored at launch on iPad) makes UIKit create that window there, which
+/// re-enters the update and hung the launch until the watchdog killed the app. The window is
+/// made outside any update first, on the next main-queue turn.
+struct KeyboardWindowGate<Content: View>: View {
+    @ViewBuilder var content: Content
+    // Every gate waits one main-queue turn: the keyboard window is per scene (iPad windows).
+    @State private var ready = false
+
+    var body: some View {
+        if ready {
+            content
+        } else {
+            Color.clear.onAppear {
+                DispatchQueue.main.async {
+                    KeyboardWindowPrewarm.run()
+                    ready = true
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+enum KeyboardWindowPrewarm {
+    /// Making a `.keyboard` UIInputView sets up the scene's keyboard window (UITextEffectsWindow).
+    static func run() {
+        _ = UIInputView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), inputViewStyle: .keyboard)
+    }
 }
