@@ -135,6 +135,10 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     case sessionStarted(sessionID: UUID)
     /// Remote → host: a plain terminal in a project, optionally running `command`.
     case startShell(projectID: UUID, command: String?)
+    /// Remote → host: a terminal running a coding agent other than Claude (`RemoteTerminalAgent.id`,
+    /// e.g. "antigravity"), typing `prompt` as its first task. Hosts with `Feature.terminalAgents`;
+    /// answered with `sessionStarted`.
+    case startAgent(projectID: UUID, agent: String, prompt: String?)
     /// Remote → host: the project's past Claude conversations (like the Mac's Resume window).
     case pastConversationsRequest(projectID: UUID)
     case pastConversations(projectID: UUID, items: [RemotePastConversation])
@@ -430,6 +434,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
     /// The Portfolio: app cards, "Waiting on you" and the overdue count (hosts with
     /// `Feature.portfolio`).
     public var portfolio: RemotePortfolio?
+    /// Coding agents other than Claude installed on the host, with their quota when known (hosts
+    /// with `Feature.terminalAgents`).
+    public var terminalAgents: [RemoteTerminalAgent]?
 
     public enum Feature {
         /// `sendPromptWithFiles` (phone) and `pasteFiles` (another Mac).
@@ -519,7 +526,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         /// `portfolio` in the snapshot; `portfolioNote`, `portfolioWaitDone`; the daily digest's
         /// push carries `portfolio`.
         public static let portfolio = "portfolio"
-        public static let all: Set<String> = [projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// `terminalAgents` in the snapshot, `RemoteSession.terminalAgent`, `startAgent`.
+        public static let terminalAgents = "terminalAgents"
+        public static let all: Set<String> = [terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,
@@ -767,6 +776,9 @@ public struct RemoteSession: Codable, Sendable, Equatable, Identifiable {
     /// True while Claude Code's Remote Control is on in this session (hosts with
     /// `Feature.remoteControl`; nil otherwise, so older remotes see nothing new).
     public var remoteControl: Bool?
+    /// The coding agent a terminal runs (`RemoteTerminalAgent.id`, e.g. "antigravity"; hosts with
+    /// `Feature.terminalAgents`). `kind` stays "terminal", so older remotes show a terminal.
+    public var terminalAgent: String?
 
     public static let terminalKind = "terminal"
     public static let claudeKind = "claude"
@@ -798,6 +810,42 @@ public struct RemoteSession: Codable, Sendable, Equatable, Identifiable {
     public var attentionKey: String? {
         guard needsAttention else { return nil }
         return "\(state.rawValue)|\(updatedAt?.timeIntervalSince1970 ?? 0)"
+    }
+}
+
+/// A coding agent other than Claude the host can run in a terminal (`RemoteSnapshot.terminalAgents`).
+public struct RemoteTerminalAgent: Codable, Sendable, Equatable, Identifiable {
+    /// One of its quota groups (Antigravity: "Gemini", "Claude/GPT"), used percent 0…100.
+    public struct Quota: Codable, Sendable, Equatable, Identifiable {
+        public var name: String
+        public var fiveHour: Double?
+        public var fiveHourResetsAt: Date?
+        public var week: Double?
+        public var weekResetsAt: Date?
+        public var id: String { name }
+
+        public init(name: String, fiveHour: Double? = nil, fiveHourResetsAt: Date? = nil, week: Double? = nil, weekResetsAt: Date? = nil) {
+            self.name = name
+            self.fiveHour = fiveHour
+            self.fiveHourResetsAt = fiveHourResetsAt
+            self.week = week
+            self.weekResetsAt = weekResetsAt
+        }
+    }
+
+    /// "antigravity".
+    public var id: String
+    /// "Antigravity".
+    public var name: String
+    /// nil while unknown (not fetched yet, signed out).
+    public var quotas: [Quota]?
+
+    public static let antigravity = "antigravity"
+
+    public init(id: String, name: String, quotas: [Quota]? = nil) {
+        self.id = id
+        self.name = name
+        self.quotas = quotas
     }
 }
 

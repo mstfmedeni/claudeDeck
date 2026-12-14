@@ -795,6 +795,20 @@ final class RemoteStore {
         _ = send(.startShell(projectID: projectID, command: text.isEmpty ? nil : text))
     }
 
+    /// Starts a coding agent other than Claude (`RemoteTerminalAgent.id`) in a terminal on the Mac.
+    func startAgent(_ agent: String, in projectID: UUID, prompt: String, from scene: UUID? = nil) {
+        guard snapshot?.supports(RemoteSnapshot.Feature.terminalAgents) == true else { return }
+        startingScene = scene
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = send(.startAgent(projectID: projectID, agent: agent, prompt: text.isEmpty ? nil : text))
+    }
+
+    /// Antigravity, when the Mac has it installed (and says so).
+    var antigravity: RemoteTerminalAgent? {
+        guard snapshot?.supports(RemoteSnapshot.Feature.terminalAgents) == true else { return nil }
+        return snapshot?.terminalAgents?.first { $0.id == RemoteTerminalAgent.antigravity }
+    }
+
     /// The project's past conversations, by project (filled by the Mac's answer).
     private(set) var pastConversations: [UUID: [RemotePastConversation]] = [:]
 

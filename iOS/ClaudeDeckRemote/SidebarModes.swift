@@ -63,7 +63,7 @@ struct SessionRail: View {
                                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(color, lineWidth: 1.5))
                                     .overlay {
                                         if session.state == .shell {
-                                            Image(systemName: "apple.terminal").font(.system(size: 12))
+                                            Image(systemName: session.terminalIcon).font(.system(size: 12))
                                         } else {
                                             Text(SidebarInitials.of(session.project, or: session.name))
                                                 .font(.system(size: 11, weight: .semibold))

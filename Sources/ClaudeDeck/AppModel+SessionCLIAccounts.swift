@@ -48,7 +48,9 @@ extension AppModel {
     func cliAccounts(_ caller: UUID, json: Bool) -> AgentHTTPResponse {
         let infos = cliAccountInfos(caller: caller)
         let away = ClaudeAccounts.awayText(infos.flatMap(\.away))
-        let text = ClaudeAccounts.listText(infos) + "\n" + currentReserve.text + (away.isEmpty ? "" : "\n\n" + away)
+        // Antigravity's quota under the Claude accounts (text only; --json stays the accounts array).
+        let agy = antigravityUsage.usage.map { "\n\n" + $0.listLine() } ?? ""
+        let text = ClaudeAccounts.listText(infos) + "\n" + currentReserve.text + (away.isEmpty ? "" : "\n\n" + away) + agy
         return SessionCLI.answer(200, infos, text: text, exit: .ok, json: json)
     }
 

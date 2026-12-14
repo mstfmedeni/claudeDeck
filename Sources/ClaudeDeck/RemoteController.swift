@@ -488,6 +488,15 @@ final class RemoteController {
                     return id
                 }
             }
+            server.onStartAgent = { [weak self] projectID, agentID, prompt in
+                MainActor.assumeIsolated {
+                    guard let model = self?.model, model.deck.project(projectID) != nil,
+                          case .success(let agent?) = TerminalAgent.parse(agentID) else { return nil }
+                    let id = model.newAgentSession(in: projectID, agent: agent, prompt: prompt, select: false)
+                    self?.publishSnapshot()
+                    return id
+                }
+            }
             server.onPastConversations = { [weak self] projectID, reply in
                 MainActor.assumeIsolated {
                     guard let path = self?.model?.deck.project(projectID)?.path else { reply([]); return }
@@ -844,6 +853,18 @@ final class RemoteController {
                                          week: usage.sevenDay?.usedPercent, weekResetsAt: usage.sevenDay?.resetsAt,
                                          account: model.hasOtherAccounts ? model.accountLabel(model.shownUsageAccount) : nil)
         }
+        if model.antigravityInstalled {
+            let quotas = model.antigravityUsage.usage?.groups.map { group -> RemoteTerminalAgent.Quota in
+                let fiveHour = group.buckets.first { $0.window == "5h" }
+                let week = group.buckets.first { $0.window == "weekly" }
+                return RemoteTerminalAgent.Quota(name: group.shortName,
+                                                 fiveHour: fiveHour?.usageWindow?.usedPercent, fiveHourResetsAt: fiveHour?.resetsAt,
+                                                 week: week?.usageWindow?.usedPercent, weekResetsAt: week?.resetsAt)
+            }
+            snapshot.terminalAgents = [RemoteTerminalAgent(id: RemoteTerminalAgent.antigravity, name: TerminalAgent.antigravity.displayName, quotas: quotas)]
+        } else {
+            snapshot.terminalAgents = []
+        }
         snapshot.addresses = hostAddresses.filter { $0 != "127.0.0.1" }
         snapshot.addressesOrdered = model.deck.settings.remoteAddresses.isEmpty ? nil : true
         snapshot.homePath = FileManager.default.homeDirectoryForCurrentUser.path
@@ -886,6 +907,7 @@ final class RemoteController {
                 permissionStamp: model.pendingPermissionStamp(session.id)?.timeIntervalSince1970
             )
             remote.kind = session.kind == .shell ? RemoteSession.terminalKind : RemoteSession.claudeKind
+            remote.terminalAgent = session.terminalAgent?.rawValue
             remote.queue = session.queue.isEmpty ? nil : session.queue
             remote.notesRevision = model.agentNotesRevision[session.id]
             if model.remoteControlOn.contains(session.id) { remote.remoteControl = true }

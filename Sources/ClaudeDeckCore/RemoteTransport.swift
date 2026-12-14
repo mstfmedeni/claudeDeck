@@ -343,6 +343,7 @@ public final class RemoteServer: @unchecked Sendable {
     public var onStartSession: ((_ projectID: UUID, _ prompt: String?) -> UUID?)?
     public var onStopSession: ((UUID) -> Void)?
     public var onStartShell: ((_ projectID: UUID, _ command: String?) -> UUID?)?
+    public var onStartAgent: ((_ projectID: UUID, _ agent: String, _ prompt: String?) -> UUID?)?
     public var onPastConversations: ((_ projectID: UUID, _ reply: @escaping @Sendable ([RemotePastConversation]) -> Void) -> Void)?
     public var onResumeConversation: ((_ projectID: UUID, _ conversationID: String) -> UUID?)?
     public var onInterrupt: ((UUID) -> Void)?
@@ -641,6 +642,10 @@ public final class RemoteServer: @unchecked Sendable {
                 }
             case .startShell(let projectID, let command):
                 if let id = onStartShell?(projectID, command.map { String($0.prefix(2_000)) }) {
+                    peer.channel.send(.sessionStarted(sessionID: id))
+                }
+            case .startAgent(let projectID, let agent, let prompt):
+                if let id = onStartAgent?(projectID, agent, prompt.map { String($0.prefix(20_000)) }) {
                     peer.channel.send(.sessionStarted(sessionID: id))
                 }
             case .pastConversationsRequest(let projectID):

@@ -58,6 +58,19 @@ public struct AntigravityUsage: Codable, Sendable, Equatable {
         self.fetchedAt = fetchedAt
     }
 
+    /// One line for `claudedeck account list`: "Antigravity (agy): Gemini weekly 30% · 5h 12%; Claude/GPT …".
+    public func listLine() -> String {
+        let parts = groups.map { group -> String in
+            let windows = group.buckets.compactMap { bucket -> String? in
+                guard let used = bucket.usedPercent else { return nil }
+                let window = bucket.window == "weekly" ? "weekly" : bucket.window
+                return "\(window) \(used)%"
+            }
+            return group.shortName + " " + (windows.isEmpty ? "?" : windows.joined(separator: " · "))
+        }
+        return "Antigravity (agy): " + (parts.isEmpty ? "no quota" : parts.joined(separator: "; "))
+    }
+
     /// Parses `agy usage --json`. nil when it isn't a successful usage answer (e.g. signed out).
     public static func parse(_ data: Data, now: Date = Date()) -> AntigravityUsage? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

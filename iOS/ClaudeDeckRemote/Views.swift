@@ -484,6 +484,9 @@ struct SessionListView: View {
             } else if let usage = store.snapshot?.usage {
                 UsageRow(usage: usage)
             }
+            if let antigravity = store.antigravity, let quotas = antigravity.quotas, !quotas.isEmpty {
+                AgentQuotaRow(agent: antigravity, quotas: quotas)
+            }
             if let plan = store.serverPlan { ServersRow(plan: plan) }
             if let simulators = store.simulators { SimulatorsRow(simulators: simulators) }
             // A Mac that sends approvals / decisions: always the rows, so they (and their history)
@@ -568,7 +571,7 @@ struct SessionListView: View {
                             let terminal = session.isTerminal
                             HStack {
                                 if terminal {
-                                    Image(systemName: "apple.terminal").listFont(.caption).foregroundStyle(.secondary)
+                                    Image(systemName: session.terminalIcon).listFont(.caption).foregroundStyle(.secondary)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(session.name).listFont(.body).lineLimit(1)
@@ -667,6 +670,12 @@ struct SessionListView: View {
                         newSessionRequest = NewSessionRequest(project: nil, kind: .terminal)
                     } label: { Label("New Terminal…", systemImage: "apple.terminal") }
                         .disabled(store.projects.isEmpty)
+                    if store.antigravity != nil {
+                        Button {
+                            newSessionRequest = NewSessionRequest(project: nil, kind: .antigravity)
+                        } label: { Label("New Antigravity Session…", systemImage: "atom") }
+                            .disabled(store.projects.isEmpty)
+                    }
                     if store.snapshot?.supports(RemoteSnapshot.Feature.addProject) == true {
                         Button { showAddProject = true } label: { Label("Add Project…", systemImage: "folder.badge.plus") }
                     }
@@ -760,7 +769,7 @@ extension SessionListView {
     func resumeButtons(_ closed: [RemoteSession]) -> some View {
         ForEach(closed) { session in
             Button { store.resumeSession(session.id, from: sceneID) } label: {
-                Label(session.name, systemImage: session.isTerminal ? "apple.terminal" : "play")
+                Label(session.name, systemImage: session.isTerminal ? session.terminalIcon : "play")
             }
         }
     }
@@ -788,6 +797,12 @@ extension SessionListView {
         Button {
             newSessionRequest = NewSessionRequest(project: projectID, kind: .terminal)
         } label: { Label("New Terminal with Command…", systemImage: "bolt") }
+        if store.antigravity != nil {
+            Divider()
+            Button {
+                newSessionRequest = NewSessionRequest(project: projectID, kind: .antigravity)
+            } label: { Label("New Antigravity Session…", systemImage: "atom") }
+        }
     }
 
     /// The Mac's project menu, as far as the other Mac can be asked to.
@@ -889,7 +904,7 @@ struct ProjectRow: View {
                     Section("Resume") {
                         ForEach(resumable) { session in
                             Button { store.resumeSession(session.id, from: sceneID) } label: {
-                                if session.isTerminal { Label(session.name, systemImage: "apple.terminal") } else { Text(session.name) }
+                                if session.isTerminal { Label(session.name, systemImage: session.terminalIcon) } else { Text(session.name) }
                             }
                         }
                     }
@@ -1199,6 +1214,45 @@ struct UsageRow: View {
     }
 }
 
+/// A non-Claude agent's quota (Antigravity: Gemini, Claude/GPT), the tighter window of each group.
+struct AgentQuotaRow: View {
+    let agent: RemoteTerminalAgent
+    let quotas: [RemoteTerminalAgent.Quota]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(agent.name, systemImage: "atom").listFont(.caption2).foregroundStyle(.secondary)
+            ForEach(quotas) { quota in
+                if let (value, reset) = Self.tightest(quota) {
+                    HStack(spacing: 8) {
+                        Text(quota.name).listFont(.caption).frame(width: 76, alignment: .leading).lineLimit(1)
+                        ProgressView(value: min(max(value, 0), 100), total: 100)
+                            .tint(value >= 90 ? .red : value >= 70 ? .orange : .green)
+                        Text("\(Int(value.rounded()))%").listFont(.caption, monospacedDigit: true).frame(width: 40, alignment: .trailing)
+                        if let reset {
+                            Text(reset, style: .relative).listFont(.caption2).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The fuller of the 5-hour and weekly windows: what limits it now.
+    static func tightest(_ quota: RemoteTerminalAgent.Quota) -> (Double, Date?)? {
+        let windows = [(quota.fiveHour, quota.fiveHourResetsAt), (quota.week, quota.weekResetsAt)]
+            .compactMap { value, reset in value.map { ($0, reset) } }
+        return windows.max { $0.0 < $1.0 }
+    }
+}
+
+extension RemoteSession {
+    /// The symbol for a terminal: Antigravity's atom, or a plain terminal.
+    var terminalIcon: String { terminalAgent == RemoteTerminalAgent.antigravity ? "atom" : "apple.terminal" }
+}
+
 /// What the New Session sheet opens with.
 struct NewSessionRequest: Identifiable {
     let id = UUID()
@@ -1218,7 +1272,7 @@ struct NewSessionView: View {
     @State private var kind: Kind
     @State private var command = ""
 
-    enum Kind { case claude, terminal }
+    enum Kind { case claude, terminal, antigravity }
 
     init(initialProject: UUID? = nil, initialKind: Kind = .claude) {
         self.initialProject = initialProject
@@ -1245,9 +1299,17 @@ struct NewSessionView: View {
             Picker("Type", selection: $kind) {
                 Text("Claude").tag(Kind.claude)
                 Text("Terminal").tag(Kind.terminal)
+                if store.antigravity != nil || kind == .antigravity { Text("Antigravity").tag(Kind.antigravity) }
             }
             .pickerStyle(.segmented)
-            if kind == .claude {
+            if kind == .antigravity {
+                Section {
+                    TextField("What should Antigravity do? (optional)", text: $prompt, axis: .vertical)
+                        .lineLimit(3...8)
+                } footer: {
+                    Text("Starts Google Antigravity (agy) in a terminal in the project folder on the Mac.")
+                }
+            } else if kind == .claude {
                 Section {
                     TextField("What should Claude do? (optional)", text: $prompt, axis: .vertical)
                         .lineLimit(3...8)
@@ -1298,7 +1360,11 @@ struct NewSessionView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Start") {
                     if let projectID {
-                        if kind == .claude { store.startSession(in: projectID, prompt: prompt, from: sceneID) } else { store.startShell(in: projectID, command: command, from: sceneID) }
+                        switch kind {
+                        case .claude: store.startSession(in: projectID, prompt: prompt, from: sceneID)
+                        case .terminal: store.startShell(in: projectID, command: command, from: sceneID)
+                        case .antigravity: store.startAgent(RemoteTerminalAgent.antigravity, in: projectID, prompt: prompt, from: sceneID)
+                        }
                     }
                     dismiss()
                 }
@@ -1333,6 +1399,9 @@ struct SessionRow: View {
                 } else {
                     Circle().fill(program.map { ProgramStyle.color($0, custom: customColors) } ?? SessionStyle.color(session.state, custom: customColors))
                         .frame(width: 9, height: 9)
+                }
+                if session.terminalAgent != nil {
+                    Image(systemName: session.terminalIcon).listFont(.caption).foregroundStyle(.secondary)
                 }
                 Text(session.name).listFont(.body, weight: .medium).lineLimit(1)
                 if session.remoteControl == true {
