@@ -432,6 +432,25 @@ extension AppModel {
         showMainWindow()
     }
 
+    /// An OwnerLink (`claudedeck://inbox|decision|wait/<id>`, or a bare id ⌘-clicked): the inbox at
+    /// the message, Your Decisions at the decision, the Portfolio at the wait's app.
+    func open(_ link: OwnerLink) {
+        switch link {
+        case .inbox(let id):
+            showOwnerInbox(scrollTo: inbox.messages.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }?.id ?? id)
+        case .decision(let id):
+            showDecisions(decisions.decisions.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }?.id ?? id)
+        case .wait(let id):
+            if let card = portfolioCardID(forWait: id) {
+                showPortfolio()
+                portfolioUI.filter = .apps
+                portfolioUI.selected = card
+            } else {
+                showPortfolio(waitingOnYou: true)
+            }
+        }
+    }
+
     /// "This Project" mustn't hide an entry asked for from elsewhere (a notification, the open
     /// list): it switches to every project when the entry belongs to another one.
     func revealOutsideCurrentProject(_ entry: String) {

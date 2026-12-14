@@ -133,10 +133,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         widget.publishQuit()
     }
 
-    /// `claudedeck://session/<uuid>` from the desktop widget, `claudedeck://pair?…` from a host Mac.
+    /// `claudedeck://session/<uuid>` from the desktop widget, `claudedeck://pair?…` from a host Mac,
+    /// `claudedeck://inbox|decision|wait/<id>` (OwnerLink) from a link anywhere.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            if url.host() == "pair" { model.remote.confirmPairing(link: url.absoluteString) } else { WidgetBridge.handle(url, model: model) }
+            if let link = OwnerLink(url: url) {
+                model.open(link)
+            } else if url.host() == "pair" { model.remote.confirmPairing(link: url.absoluteString) } else { WidgetBridge.handle(url, model: model) }
         }
     }
 

@@ -91,6 +91,15 @@ extension RemoteStore {
         portfolioUI.showRequest = InboxShowRequest()
     }
 
+    /// `claudedeck://inbox|decision|wait/<id>` or a tapped id: the inbox at the message, Your
+    /// Decisions at the decision, Waiting on you for a wait.
+    func open(_ link: OwnerLink) {
+        switch link {
+        case .inbox(let id), .decision(let id): openPortfolioRef(id)
+        case .wait: openPortfolio(waiting: true)
+        }
+    }
+
     /// A wait's decision (Your Decisions, at it) or inbox message (the inbox, at it).
     func openPortfolioRef(_ ref: String) {
         portfolioUI.detail = nil

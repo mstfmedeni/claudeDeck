@@ -242,7 +242,7 @@ struct DecisionCardPhone: View {
     /// `**bold**`, `code` and links of a decision's context; plain text if it doesn't parse.
     static func markdown(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        return OwnerLink.linkify((try? AttributedString(markdown: text, options: options)) ?? AttributedString(text))
     }
 
 
@@ -268,6 +268,11 @@ struct DecisionCardPhone: View {
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard let link = OwnerLink(url: url) else { return .systemAction }
+                        store.open(link)
+                        return .handled
+                    })
             }
             if let sending {
                 Label("Sending “\(sending)”…", systemImage: "paperplane").font(.subheadline).foregroundStyle(.secondary)

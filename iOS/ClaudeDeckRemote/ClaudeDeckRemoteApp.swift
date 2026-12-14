@@ -13,7 +13,9 @@ struct ClaudeDeckRemoteApp: App {
             RootView(windowSession: $session)
                 .environment(delegate.store)
                 .onOpenURL { url in
-                    if ScreenTab.isScreenLink(url) {
+                    if let link = OwnerLink(url: url) {
+                        delegate.store.open(link)
+                    } else if ScreenTab.isScreenLink(url) {
                         delegate.store.screenRequest = ScreenRequest(url: nil)
                     } else if ScreenTab.isVNCLink(url) {
                         delegate.store.screenRequest = ScreenRequest(url: url)

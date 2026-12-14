@@ -353,6 +353,7 @@ final class AppModel {
             self.openMainWindow?()
             EditorOpener.openDefault(url, model: self)
         }
+        terminals.onOwnerLink = { [weak self] link in self?.open(link) }
         terminals.transcriptPath = { [weak self] id in self?.deck.transcriptPath(for: id) }
         terminals.onHelperStarted = { [weak self] id, info, instance in self?.helperSessionStarted(id, info, instance: instance) }
         // Clicking into a pane's terminal focuses that session.

@@ -143,17 +143,33 @@ extension AppModel {
         return filter
     }
 
-    /// Where a new message goes by default: the selected session under "This Project", else the
-    /// coordinator project's first Claude session, else the last one written to, else the
-    /// selected one.
+    /// The selected session's project's Claude session: the selected one if it is a Claude
+    /// session, else the project's first one.
+    var inboxCurrentProjectTarget: UUID? {
+        guard let selected = selectedSessionID, let session = deck.session(selected) else { return nil }
+        if session.kind == .claude { return selected }
+        return deck.sessions.first { $0.kind == .claude && $0.projectID == session.projectID }?.id
+    }
+
+    /// Where a new message goes by default: the current project's Claude session under "This
+    /// Project", else the coordinator project's first Claude session, else the last one written
+    /// to, else the selected one.
     var defaultInboxTarget: UUID? {
         let claude = deck.sessions.filter { $0.kind == .claude }
-        // "This Project": the conversation is the selected session's, so is the reply.
-        if inboxUI.followCurrentProject, let selected = selectedSessionID, claude.contains(where: { $0.id == selected }) { return selected }
+        // "This Project": the conversation is the selected session's project, so is the reply.
+        if inboxUI.followCurrentProject, let current = inboxCurrentProjectTarget { return current }
         if let coordinator = claude.first(where: { deck.project($0.projectID)?.isCoordinator == true }) { return coordinator.id }
         if let last = inboxUI.lastTarget, claude.contains(where: { $0.id == last }) { return last }
         if let selected = selectedSessionID, claude.contains(where: { $0.id == selected }) { return selected }
         return claude.first?.id
+    }
+
+    /// This Project ⇄ All Projects, or the current project changed under "This Project": the
+    /// recipient becomes the current project's Claude session (owner, 2026-12-15).
+    func inboxScopeChanged(followToggled: Bool) {
+        guard followToggled || inboxUI.followCurrentProject else { return }
+        guard let current = inboxCurrentProjectTarget else { return }
+        inboxUI.target = current
     }
 
     var inboxTarget: UUID? {
@@ -211,19 +227,24 @@ struct InboxComposer: View {
     var body: some View {
         let ui = model.inboxUI
         VStack(alignment: .leading, spacing: 6) {
-            if let id = ui.replyTo, let message = model.inbox.message(id) {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
-                    Text("Replying to \(message.session.isEmpty ? message.project : message.session): \(message.title)")
-                        .font(.callout).lineLimit(1)
-                    Spacer()
-                    Button { ui.replyTo = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.borderless)
-                        .help("Cancel the reply")
+            Group {
+                if let id = ui.replyTo, let message = model.inbox.message(id) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
+                        Text("Replying to \(message.session.isEmpty ? message.project : message.session): \(message.title)")
+                            .font(.callout).lineLimit(1)
+                        Spacer()
+                        Button { ui.replyTo = nil } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless)
+                            .help("Cancel the reply")
+                    }
+                } else {
+                    targetPicker
                 }
-            } else {
-                targetPicker
             }
+            // Also while replying: the recipient is ready when the reply is cancelled.
+            .onChange(of: model.inboxUI.followCurrentProject) { model.inboxScopeChanged(followToggled: true) }
+            .onChange(of: model.inboxCurrentProject) { model.inboxScopeChanged(followToggled: false) }
             if let error = ui.sendError {
                 Text(error).font(.caption).foregroundStyle(.red)
             }

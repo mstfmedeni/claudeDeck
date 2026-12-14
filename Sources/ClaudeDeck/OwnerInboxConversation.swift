@@ -675,6 +675,7 @@ struct InboxRowView: View {
 /// An inbox text's markdown at the inbox's size: headings, paragraphs (line breaks kept),
 /// lists, quotes, tables and quiet code blocks with a copy button on hover.
 struct InboxMarkdownView: View {
+    @Environment(AppModel.self) private var model
     let markdown: String
     let size: Double
     /// Long texts (InboxMarkdown.isLong) show their first blocks and Show More.
@@ -702,6 +703,12 @@ struct InboxMarkdownView: View {
             }
         }
         .textSelection(.enabled)
+        // Inbox, decision and wait ids open here, not through Launch Services (another copy).
+        .environment(\.openURL, OpenURLAction { url in
+            guard let link = OwnerLink(url: url) else { return .systemAction }
+            model.open(link)
+            return .handled
+        })
     }
 
     @ViewBuilder
@@ -753,7 +760,7 @@ struct InboxMarkdownView: View {
 
     static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        return OwnerLink.linkify((try? AttributedString(markdown: text, options: options)) ?? AttributedString(text))
     }
 }
 

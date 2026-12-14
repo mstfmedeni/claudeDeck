@@ -715,6 +715,11 @@ struct InboxMarkdownPhone: View {
             }
         }
         .textSelection(.enabled)
+        .environment(\.openURL, OpenURLAction { url in
+            guard let link = OwnerLink(url: url) else { return .systemAction }
+            store.open(link)
+            return .handled
+        })
         .alert(runTarget.map { String(localized: "Run in \($0.name)?") } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
             if let runTarget, let lines = confirming {
                 Button("Run It") {
@@ -732,20 +737,20 @@ struct InboxMarkdownPhone: View {
     private func view(for block: InboxMarkdown.Block) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(ChatEntryView.markdown(text))
+            Text(OwnerLink.linkify(ChatEntryView.markdown(text)))
                 .font(level == 1 ? .title3.weight(.bold) : level == 2 ? .headline : .subheadline.weight(.semibold))
                 .padding(.top, 3)
         case .paragraph(let text):
-            Text(ChatEntryView.markdown(text)).font(.body)
+            Text(OwnerLink.linkify(ChatEntryView.markdown(text))).font(.body)
         case .bullet(let depth, let marker, let text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(verbatim: marker).foregroundStyle(.secondary)
-                Text(ChatEntryView.markdown(text))
+                Text(OwnerLink.linkify(ChatEntryView.markdown(text)))
             }
             .font(.body)
             .padding(.leading, CGFloat(depth) * 16)
         case .quote(let text):
-            Text(ChatEntryView.markdown(text))
+            Text(OwnerLink.linkify(ChatEntryView.markdown(text)))
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .padding(.leading, 10)

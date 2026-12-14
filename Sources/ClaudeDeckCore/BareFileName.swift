@@ -8,6 +8,11 @@ public enum BareFileName {
     /// the cell after a wide character is ""). Surrounding quotes, brackets and trailing
     /// punctuation are dropped. Nil unless the token has a slash or a dotted extension.
     public static func token(inCells cells: [String], column: Int) -> String? {
+        word(inCells: cells, column: column).flatMap(fileName(from:))
+    }
+
+    /// The whitespace-delimited word around `column`, as shown (punctuation kept).
+    public static func word(inCells cells: [String], column: Int) -> String? {
         guard cells.indices.contains(column) else { return nil }
         func isPart(_ cell: String) -> Bool {
             cell.isEmpty || !cell.allSatisfy { $0.isWhitespace || $0 == "\0" }
@@ -18,7 +23,7 @@ public enum BareFileName {
         var start = col, end = col
         while start > 0, isPart(cells[start - 1]) { start -= 1 }
         while end + 1 < cells.count, isPart(cells[end + 1]) { end += 1 }
-        return fileName(from: cells[start...end].joined())
+        return cells[start...end].joined()
     }
 
     /// `word` without wrapping punctuation, if it looks like a file name or path.

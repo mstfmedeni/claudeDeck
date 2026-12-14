@@ -148,6 +148,11 @@ extension AppModel {
         Portfolio.appCards(projects: deck.projects, groups: deck.groups, book: portfolio)
     }
 
+    /// The project of the app card that holds wait `id`.
+    func portfolioCardID(forWait id: String) -> UUID? {
+        portfolioCards.first { $0.waits.contains { $0.id.caseInsensitiveCompare(id) == .orderedSame } }?.projectID
+    }
+
     func portfolioCard(_ project: Project) -> PortfolioApp {
         var app = portfolio.app(project.id) ?? PortfolioApp(projectID: project.id, project: project.name)
         app.project = project.name

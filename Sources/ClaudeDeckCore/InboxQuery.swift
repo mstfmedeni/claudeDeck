@@ -118,14 +118,14 @@ public enum InboxQuery {
         return words.allSatisfy { folded.contains($0) }
     }
 
-    /// The text a search looks in: a message's title and body, an answer's or reply's text (with
-    /// its message's title), a decision's question, context, options and answer.
+    /// The text a search looks in: a message's id, title and body, an answer's or reply's text
+    /// (with its message's id and title), a decision's id, question, context, options and answer.
     public static func searchText(_ entry: InboxTimelineEntry) -> String {
         switch entry {
-        case .message(let message): [message.title, message.body, message.session, message.project].joined(separator: "\n")
-        case .reply(let message, let reply): [message.title, reply.text].joined(separator: "\n")
+        case .message(let message): [message.id, message.title, message.body, message.session, message.project].joined(separator: "\n")
+        case .reply(let message, let reply): [message.id, message.title, reply.text].joined(separator: "\n")
         case .decision(let decision):
-            ([decision.question, decision.context ?? "", decision.answer ?? "", decision.project] + decision.options).joined(separator: "\n")
+            ([decision.id, decision.question, decision.context ?? "", decision.answer ?? "", decision.project] + decision.options).joined(separator: "\n")
         }
     }
 

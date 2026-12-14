@@ -165,14 +165,23 @@ final class DeckTerminalView: LocalProcessTerminalView {
         super.mouseDragged(with: event)
     }
 
+    /// ⌘-click on an inbox, decision or wait id (`m_…`, `claudedeck://inbox/m_…`): open it here.
+    var onOwnerLink: ((OwnerLink) -> Void)?
+
     /// ⌘-click on a file name SwiftTerm didn't detect as a link (Claude's `[file] promo.mp4`):
-    /// look the name up in the session folder, the transcript and the project's files.
+    /// look the name up in the session folder, the transcript and the project's files. An owner
+    /// id or `claudedeck://` link under the click opens in the app instead.
     override func mouseUp(with event: NSEvent) {
         openedLink = false
         super.mouseUp(with: event)
         let flags = event.modifierFlags
         guard flags.contains(.command), !openedLink, !dragged, event.clickCount == 1,
-              let name = fileName(at: convert(event.locationInWindow, from: nil)) else { return }
+              let word = word(at: convert(event.locationInWindow, from: nil)) else { return }
+        if let link = OwnerLink(word: word) {
+            onOwnerLink?(link)
+            return
+        }
+        guard let name = BareFileName.fileName(from: word) else { return }
         let dirs = [TerminalLink.directory(fromHostURI: getTerminal().hostCurrentDirectory), workingDirectory].compactMap { $0 }
         let folder = workingDirectory
         let transcript = transcriptPath?()
@@ -185,8 +194,8 @@ final class DeckTerminalView: LocalProcessTerminalView {
         }
     }
 
-    /// The file-name-like token under `point` in the visible screen, joined across wrapped rows.
-    private func fileName(at point: NSPoint) -> String? {
+    /// The word under `point` in the visible screen, joined across wrapped rows.
+    private func word(at point: NSPoint) -> String? {
         let terminal = getTerminal()
         guard terminal.cols > 0, terminal.rows > 0 else { return nil }
         // SwiftTerm's cell size isn't public; its optimal frame is cols × rows cells plus the scroller.
@@ -216,7 +225,7 @@ final class DeckTerminalView: LocalProcessTerminalView {
         for r in first...last {
             all += cells(r == row ? line : terminal.getLine(row: r)!)
         }
-        return BareFileName.token(inCells: all, column: (row - first) * terminal.cols + col)
+        return BareFileName.word(inCells: all, column: (row - first) * terminal.cols + col)
     }
 
     /// Trackpad pinch zooms all terminals.
@@ -539,6 +548,7 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
         view.onFocus = { [weak self] in self?.onFocus?(id) }
         view.onMagnify = { [weak self] step in self?.onZoom?(step) }
         view.onOpenFile = { [weak self] url in self?.onOpenFile?(url) }
+        view.onOwnerLink = { [weak self] link in self?.onOwnerLink?(link) }
         view.transcriptPath = { [weak self] in self?.transcriptPath?(id) }
         view.workingDirectory = cwd
         view.isClaude = isClaude
@@ -868,6 +878,7 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
         view.onFocus = { [weak self] in self?.onFocus?(id) }
         view.onMagnify = { [weak self] step in self?.onZoom?(step) }
         view.onOpenFile = { [weak self] url in self?.onOpenFile?(url) }
+        view.onOwnerLink = { [weak self] link in self?.onOwnerLink?(link) }
         view.transcriptPath = { [weak self] in self?.transcriptPath?(id) }
         view.workingDirectory = cwd
         view.isClaude = false
@@ -1019,6 +1030,8 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
     @ObservationIgnored var onZoom: ((CGFloat) -> Void)?
     /// ⌘⌥-click on a file path in a terminal.
     @ObservationIgnored var onOpenFile: ((URL) -> Void)?
+    /// ⌘-click on an inbox, decision or wait id in a terminal.
+    @ObservationIgnored var onOwnerLink: ((OwnerLink) -> Void)?
     /// A session's Claude transcript file, if known.
     @ObservationIgnored var transcriptPath: ((UUID) -> String?)?
 

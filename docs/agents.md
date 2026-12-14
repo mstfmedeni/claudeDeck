@@ -1203,6 +1203,25 @@ claudedeck inbox done m_0123456789        # prints "done m_0123456789"
 claudedeck inbox mirror on                # this session's answers to the owner's turns go to the inbox
 ```
 
+#### Links to a message, a decision or a wait
+
+Write the id, or the link, wherever the owner reads it:
+
+| What | Link |
+|---|---|
+| Owner Inbox message | `claudedeck://inbox/m_0123456789` |
+| Decision | `claudedeck://decision/d_0123456789` |
+| Portfolio wait | `claudedeck://wait/w_0123456789` |
+
+- **In the Mac's Owner Inbox, decision cards and Portfolio texts, and on the phone:** a bare id
+  (`m_…`, `d_…`, `w_…`, also in `code`) is a link already.
+- **In a terminal:** ⌘-click the id or the link.
+- **Anywhere else** (Notes, Safari, `open claudedeck://inbox/m_…`): the link opens the message,
+  Your Decisions at the decision, or the Portfolio at the wait's app (Waiting on you on the phone).
+- **The inbox search** (⌘F) also matches ids.
+- **Push notifications** are plain text, so links in them don't open. Tapping the notification
+  opens its own message or decision.
+
 Long status messages (summaries, commands the owner has to run, drafts, approvals) get lost in a
 terminal's scrollback. A session posts them to the **Owner Inbox** instead: one conversation
 the owner reads and answers on the Mac. **Write it in Turkish** (the owner reads it); the
