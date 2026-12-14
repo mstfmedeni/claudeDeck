@@ -2535,7 +2535,7 @@ extension SessionCLI {
     resumed session (or another one) can pick up from them.
 
     ```sh
-    claudedeck account list [--json]          # name, 5h %, weekly %, limited, reset, priority, active/current
+    claudedeck account list [--json]          # name, 5h %, weekly %, limited, reset, priority, active/current; text adds the Antigravity quota
     claudedeck account current                # this session's account
     claudedeck account switch [--to NAME]     # move yourself now (you end and resume there)
     claudedeck new --account NAME|auto ...    # start a session on an account (auto: first with room)

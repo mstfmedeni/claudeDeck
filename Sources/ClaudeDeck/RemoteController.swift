@@ -170,6 +170,8 @@ final class RemoteController {
         // A note came, was answered or went: the snapshot says so, and a phone with that
         // conversation open fetches the page with the notes at once.
         model.onAgentNotesChanged = { [weak self] in self?.publishSnapshot() }
+        // Antigravity's quota was read: the phones' quota row.
+        model.antigravityUsage.onChange = { [weak self] in self?.publishSnapshot() }
         // A decision asked or answered: the phones' lists; a new one is also pushed.
         let previousDecisions = model.onDecisionsChanged
         model.onDecisionsChanged = { [weak self] added in
@@ -490,7 +492,7 @@ final class RemoteController {
             }
             server.onStartAgent = { [weak self] projectID, agentID, prompt in
                 MainActor.assumeIsolated {
-                    guard let model = self?.model, model.deck.project(projectID) != nil,
+                    guard let model = self?.model, model.deck.project(projectID) != nil, model.antigravityInstalled,
                           case .success(let agent?) = TerminalAgent.parse(agentID) else { return nil }
                     let id = model.newAgentSession(in: projectID, agent: agent, prompt: prompt, select: false)
                     self?.publishSnapshot()

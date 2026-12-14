@@ -10,6 +10,8 @@ final class AntigravityUsageMonitor {
     private(set) var lastError: String?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var running = false
+    /// After each successful read (the phones' snapshot carries the quota).
+    @ObservationIgnored var onChange: (() -> Void)?
 
     static let interval: TimeInterval = 600
 
@@ -37,6 +39,7 @@ final class AntigravityUsageMonitor {
             if let data, let parsed = AntigravityUsage.parse(data) {
                 usage = parsed
                 lastError = nil
+                onChange?()
             } else {
                 lastError = String(localized: "Couldn't read Antigravity usage (signed in?)")
             }
