@@ -567,8 +567,9 @@ final class RemoteController {
             server.onResumeSession = { [weak self] id in
                 MainActor.assumeIsolated {
                     guard let model = self?.model, let session = model.deck.session(id), !model.terminals.isRunning(id) else { return }
-                    // A stopped terminal starts again like the Mac's Reopen: its folder, its command.
-                    model.launch(id, resume: session.kind == .claude && model.canResume(id))
+                    // A stopped terminal starts again like the Mac's Reopen: its folder, its command
+                    // (an agent terminal continues its last conversation).
+                    model.launch(id, resume: session.terminalAgent != nil || (session.kind == .claude && model.canResume(id)))
                     self?.publishSnapshot()
                 }
             }

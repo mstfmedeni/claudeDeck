@@ -379,7 +379,8 @@ struct ExitedBar: View {
             if session.kind == .shell {
                 Text("Terminal closed").foregroundStyle(.secondary)
                 Spacer()
-                Button("Reopen") { model.launch(session.id, resume: false) }
+                // An agent terminal (agy) continues its last conversation.
+                Button("Reopen") { model.launch(session.id, resume: session.terminalAgent != nil) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             } else {

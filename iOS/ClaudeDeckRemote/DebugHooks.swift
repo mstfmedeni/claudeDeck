@@ -6,6 +6,7 @@ import UIKit
 /// `tmp/debug/` drive the app and `tmp/debug/remote.txt` reports its state.
 ///   agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
+///   agy.txt (a prompt: Antigravity in the first project) ·
 ///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
 ///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
 @MainActor
@@ -164,6 +165,9 @@ final class DebugHooks {
             } else if file == "start.txt", let prompt = try? String(contentsOf: url, encoding: .utf8), let project = store.projects.first {
                 try? FileManager.default.removeItem(at: url)
                 store.startSession(in: project.id, prompt: prompt)
+            } else if file == "agy.txt", let prompt = try? String(contentsOf: url, encoding: .utf8), let project = store.projects.first {
+                try? FileManager.default.removeItem(at: url)
+                store.startAgent(RemoteTerminalAgent.antigravity, in: project.id, prompt: prompt)
             } else if file == "shell.txt", let command = try? String(contentsOf: url, encoding: .utf8), let project = store.projects.first {
                 try? FileManager.default.removeItem(at: url)
                 store.startShell(in: project.id, command: command)
@@ -292,8 +296,9 @@ final class DebugHooks {
             }
             lines.append("  activity \(details.activity.count): \(details.activity.prefix(3).map { "\($0.agent): \($0.summary)" })")
         }
+        lines.append("terminalAgents: \(store.snapshot?.terminalAgents?.map { "\($0.id) quotas=\($0.quotas?.map { "\($0.name):\($0.fiveHour ?? -1)/\($0.week ?? -1)" } ?? [])" } ?? []) antigravity=\(store.antigravity != nil)")
         for session in store.snapshot?.sessions ?? [] {
-            lines.append("  \(session.id.uuidString) \(session.name) \(session.state.rawValue) stamp=\(session.permissionStamp.map { String($0) } ?? "-") unseen=\(session.unseen)"
+            lines.append("  \(session.id.uuidString) \(session.name) \(session.state.rawValue) kind=\(session.kind ?? "-") agent=\(session.terminalAgent ?? "-") stamp=\(session.permissionStamp.map { String($0) } ?? "-") unseen=\(session.unseen)"
                 + (store.program(of: session).map { " program=\($0.state)\($0.exitCode.map { ":\($0)" } ?? "")" } ?? ""))
         }
         if let dashboard = store.dashboard {
