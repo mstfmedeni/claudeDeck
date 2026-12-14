@@ -129,6 +129,13 @@ public struct DeckSession: Codable, Identifiable, Sendable, Equatable {
     /// Claude sessions: who ended its process last (`claudedeck close` or the owner); nil once it
     /// runs again. Only sessions a session closed resume on their own for a message or an answer.
     public var stoppedBy: SessionStopper?
+    /// Shell sessions that run a coding agent CLI other than Claude (TerminalAgent.swift). Older
+    /// versions read such a session as a plain terminal.
+    public var agent: TerminalAgent?
+    /// Agent sessions: the options it was started with, used again on every start.
+    public var agentOptions: TerminalAgentOptions?
+    /// Agent sessions: the agent's conversation id, when known (resumes that conversation).
+    public var agentConversationID: String?
 
     public init(id: UUID = UUID(), projectID: UUID, name: String, kind: SessionKind = .claude, claudeSessionID: String? = nil,
                 createdAt: Date = Date(), lastActivityAt: Date? = nil, isOpen: Bool = true, worktreeName: String? = nil) {
@@ -178,7 +185,13 @@ public struct DeckSession: Codable, Identifiable, Sendable, Equatable {
         accountPinned = (try? c.decodeIfPresent(Bool.self, forKey: .accountPinned)) ?? false
         accountChoice = try? c.decodeIfPresent(String.self, forKey: .accountChoice)
         stoppedBy = try? c.decodeIfPresent(SessionStopper.self, forKey: .stoppedBy)
+        agent = try? c.decodeIfPresent(TerminalAgent.self, forKey: .agent)
+        agentOptions = try? c.decodeIfPresent(TerminalAgentOptions.self, forKey: .agentOptions)
+        agentConversationID = try? c.decodeIfPresent(String.self, forKey: .agentConversationID)
     }
+
+    /// A terminal running a coding agent (`agent` set on a shell session).
+    public var terminalAgent: TerminalAgent? { kind == .shell && serverPlanTerminal == nil ? agent : nil }
 }
 
 /// The server a ServerPlan terminal session connects to.
@@ -547,6 +560,26 @@ public struct DeckData: Codable, Sendable, Equatable {
         return session
     }
 
+    /// A terminal that runs a coding agent (TerminalAgent.swift), named "<project> · <Agent>".
+    public mutating func addAgentSession(to projectID: UUID, agent: TerminalAgent, name: String? = nil,
+                                         options: TerminalAgentOptions? = nil) -> DeckSession? {
+        guard let project = projects.first(where: { $0.id == projectID }) else { return nil }
+        var session = DeckSession(projectID: projectID, name: name ?? nextAgentName(agent, for: project), kind: .shell)
+        session.agent = agent
+        session.agentOptions = options.flatMap { $0.isEmpty ? nil : $0 }
+        sessions.append(session)
+        return session
+    }
+
+    public func nextAgentName(_ agent: TerminalAgent, for project: Project) -> String {
+        let taken = Set(sessions.filter { $0.projectID == project.id }.map(\.name))
+        let base = "\(project.name) · \(agent.displayName)"
+        if !taken.contains(base) { return base }
+        var n = 2
+        while taken.contains("\(base) \(n)") { n += 1 }
+        return "\(base) \(n)"
+    }
+
     public func nextSessionName(for project: Project) -> String {
         let taken = Set(sessions.filter { $0.projectID == project.id }.map(\.name))
         if !taken.contains(project.name) { return project.name }
@@ -649,6 +682,8 @@ public struct DeckData: Codable, Sendable, Equatable {
     /// Whether a plain terminal shows its program's status: its own switch, else the global default.
     public func showsProgramStatus(_ id: UUID) -> Bool {
         guard let session = session(id), session.kind == .shell else { return false }
+        // An agent's status is its program status: always on.
+        if session.terminalAgent != nil { return true }
         return session.showProgramStatus ?? settings.terminalProgramStatus
     }
 

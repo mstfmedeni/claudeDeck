@@ -108,3 +108,9 @@
 - 0.6.86 released (Mac appcast dba54e1, iOS uploaded). Owner told m_a940ab92e1.
 - NEW TASK (owner, 2026-12-15): Antigravity CLI (`agy`) sessions, sub-agents both ways, its limits. Plan: docs/antigravity-plan.md. Waiting: owner signs in to agy (inbox note). Start with step 1 (session kind) now.
 - Duet first tool use: watcher stopped for compaction; check later: grep -i duet ~/Library/Application\ Support/ClaudeDeck/activity.log | tail
+- 2026-12-15 later (uncommitted until noted): Antigravity step 1+2 built.
+  - `TerminalAgent` (Core, TerminalAgent.swift): agy session = `.shell` + `DeckSession.agent`, Program Status forced, `AGY_CLI_OSC7501=on`, shell types `agy …`; first prompt via file; restart `--continue` unless another agy terminal runs in the folder. Menus: File › New Antigravity Session, project menu. `claudedeck new --agent antigravity`, `claudedeck agy run|usage|models` (script-only, default --mode auto). `wait` = `SessionCLI.agentProgress`. Agent terminals get full CLI scopes (can start Claude).
+  - Owner signed in (m_3fda58758f done; Google AI Ultra). Real agy verified headless: text, image analysis, image generation (needs --mode auto), audio transcription, video analysis. Video generation untested.
+  - Skill ~/.claude/skills/antigravity-subagent, pointer in ~/.claude/CLAUDE.md, ~/.gemini/GEMINI.md (claudedeck usage for agy).
+  - Owner asks (same day): sidebar search (built: `SidebarSearch` Core + field above the list, ⌥⌘F, Return opens first) and "Waiting for You" as a badge row with a popover (built).
+  - Next: demo check (tools/demo.sh has CLAUDEDECK_AGY_PATH stand-in tools/demo-agy.sh), commit, step 3 usage view (`agy usage --json` shape in docs/antigravity-plan.md), phone (agent kind on the wire + New Antigravity), release 0.6.87.

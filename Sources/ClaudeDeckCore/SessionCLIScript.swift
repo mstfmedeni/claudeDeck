@@ -182,6 +182,14 @@ extension SessionCLI {
           instead; prints a queue id (q_...). Without it an overloaded Mac refuses: overloaded.
           --account: the Claude account (account list); auto: the first with room. Default: the
           project's pinned account, else the one new sessions use.
+          --agent antigravity: an Antigravity CLI (agy) terminal instead of Claude, with TEXT as
+          its first prompt; --model, --effort and --permission-mode (acceptEdits, plan, auto,
+          bypassPermissions) go to agy. wait, capture and send work on it; its status is agy's own.
+      claudedeck agy run --prompt TEXT|- [--cwd DIR] [--model M] [--effort L] [--mode MODE] [--timeout S] [--json]
+          Runs one Antigravity (agy -p) task here, without a session, and prints its answer.
+          For what Claude can't do: image or video generation, image/video/audio analysis.
+          --mode: default auto (headless agy refuses tools that would ask). --timeout: seconds
+          (default 600; exit 3 when it runs out). agy usage | agy models: its quota and models.
       claudedeck preset show [PROJECT] [--json]
       claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
                      [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off]
@@ -1307,10 +1315,12 @@ extension SessionCLI {
     }
 
     cmd_new() {
-      cmd=new; project=self; name=""; prompt=""; worktree=""; mode=""; allow=""; model=""; effort=""; add_dir=""; skill=""; queue=0; account=""
+      cmd=new; project=self; name=""; prompt=""; worktree=""; mode=""; allow=""; model=""; effort=""; add_dir=""; skill=""; queue=0; account=""; agent=""
       while [ $# -gt 0 ]; do
         if launch_option "$@"; then shift "$taken"; continue; fi
         case "$1" in
+          --agent) [ $# -ge 2 ] || die "new: --agent needs claude or antigravity"; agent=$2; shift ;;
+          --agent=*) agent=${1#*=} ;;
           --skill) [ $# -ge 2 ] || die "new: --skill needs a skill name"; skill=$2; shift ;;
           --skill=*) skill=${1#*=} ;;
           --queue) queue=1 ;;
@@ -1335,14 +1345,62 @@ extension SessionCLI {
       skill=${skill#/}
       case "$skill" in *[!A-Za-z0-9._:-]*) die "new: --skill is a skill name (letters, digits, . _ - and plugin:name)" ;; esac
       case "$account" in *[!a-z0-9-]*) die "new: --account is an account name (see claudedeck account list) or auto" ;; esac
+      case "$agent" in ""|claude|antigravity|agy) ;; *) die "new: --agent is claude or antigravity" ;; esac
       ref=$(project_ref "$project")
       need_session
       call "/projects/$ref/sessions" --data-urlencode "name=$name" --data-urlencode "prompt=$prompt" \
         --data-urlencode "worktree=$worktree" --data-urlencode "permission_mode=$mode" --data-urlencode "allow=$allow" \
         --data-urlencode "add_dir=$add_dir" \
         --data-urlencode "model=$model" --data-urlencode "effort=$effort" --data-urlencode "skill=$skill" \
-        --data-urlencode "queue=$queue" --data-urlencode "account=$account" --data-urlencode "format=$(fmt)"
+        --data-urlencode "queue=$queue" --data-urlencode "account=$account" --data-urlencode "agent=$agent" --data-urlencode "format=$(fmt)"
       finish
+    }
+
+    cmd_agy() {
+      action=${1:-help}
+      [ $# -gt 0 ] && shift
+      agy_bin=${CLAUDEDECK_AGY_PATH:-}
+      if [ -z "$agy_bin" ]; then
+        agy_bin=$(command -v agy 2>/dev/null || true)
+        for p in /opt/homebrew/bin/agy /usr/local/bin/agy "$HOME/.local/bin/agy"; do
+          [ -n "$agy_bin" ] && break
+          [ -x "$p" ] && agy_bin=$p
+        done
+      fi
+      [ -n "$agy_bin" ] || die "agy: the Antigravity CLI isn't installed (brew install --cask antigravity-cli)" 1
+      case "$action" in
+        run)
+          prompt=""; cwd=""; model=""; effort=""; mode=""; timeout=600; json=0
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --prompt) [ $# -ge 2 ] || die "agy run: --prompt needs text (- reads stdin)"; prompt=$2; shift ;;
+              --prompt=*) prompt=${1#*=} ;;
+              --cwd) [ $# -ge 2 ] || die "agy run: --cwd needs a folder"; cwd=$2; shift ;;
+              --model) [ $# -ge 2 ] || die "agy run: --model needs a model (agy models)"; model=$2; shift ;;
+              --effort) [ $# -ge 2 ] || die "agy run: --effort needs a level"; effort=$2; shift ;;
+              --mode) [ $# -ge 2 ] || die "agy run: --mode is accept-edits, auto or plan"; mode=$2; shift ;;
+              --timeout) [ $# -ge 2 ] || die "agy run: --timeout needs seconds"; timeout=$2; shift ;;
+              --json) json=1 ;;
+              *) die "agy run: unknown argument $1" ;;
+            esac
+            shift
+          done
+          [ "$prompt" = "-" ] && prompt=$(cat)
+          [ -n "$prompt" ] || die "agy run: give --prompt TEXT (or - for stdin)"
+          case "$timeout" in ''|*[!0-9]*) die "agy run: --timeout is whole seconds" ;; esac
+          case "$mode" in ""|accept-edits|auto|plan) ;; *) die "agy run: --mode is accept-edits, auto or plan" ;; esac
+          [ -z "$cwd" ] || cd "$cwd" || die "agy run: no folder $cwd"
+          set -- -p "$prompt" --print-timeout "${timeout}s"
+          [ -n "$model" ] && set -- "$@" --model "$model"
+          [ -n "$effort" ] && set -- "$@" --effort "$effort"
+          # Headless agy refuses tool calls that would ask; auto lets image generation and edits run.
+          set -- "$@" --mode "${mode:-auto}"
+          if [ "$json" = 1 ]; then set -- "$@" --output-format json; else set -- "$@" --output-format text; fi
+          AGY_CLI_OSC7501=off exec "$agy_bin" "$@" ;;
+        usage) exec "$agy_bin" usage "$@" ;;
+        models) exec "$agy_bin" models "$@" ;;
+        *) die "agy: try claudedeck agy run --prompt TEXT|- [--cwd DIR] [--model M] [--effort L] [--mode M] [--timeout S] [--json], agy usage, agy models" ;;
+      esac
     }
 
     cmd_preset() {
@@ -1949,6 +2007,7 @@ extension SessionCLI {
       projects) cmd_projects "$@" ;;
       project) cmd_project "$@" ;;
       new) cmd_new "$@" ;;
+      agy) cmd_agy "$@" ;;
       preset) cmd_preset "$@" ;;
       queue) cmd_queue "$@" ;;
       server) cmd_server "$@" ;;
@@ -2135,6 +2194,7 @@ extension SessionCLI {
     claudedeck new --permission-mode acceptEdits --allow "Bash(npm test *)" --allow Edit \
       --model sonnet --effort high --skill review --prompt "the cart module"
     claudedeck new --queue --prompt "…"            # over a limit: prints q_…; `wait q_…` works
+    claudedeck new --agent antigravity --prompt -  # an Antigravity (agy) session instead of Claude
     claudedeck wait --all ID1 ID2 [--timeout S]    # or --any: the first one to stop
     claudedeck preset set self --permission-mode acceptEdits --allow "Bash(swift test *)"
     claudedeck preset set self --compact-at 90k     # live auto-compact earlier (off: never)

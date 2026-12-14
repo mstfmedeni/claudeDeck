@@ -22,6 +22,8 @@ struct ClaudeDeckApp: App {
                     .keyboardShortcut("t")
                 Button("New Terminal") { delegate.model.newShellInSelectedProject() }
                     .keyboardShortcut("t", modifiers: [.command, .option])
+                Button("New Antigravity Session") { delegate.model.newAgentInSelectedProject(.antigravity) }
+                    .disabled(!delegate.model.antigravityInstalled)
                 Divider()
                 OpenAutomationsButton(model: delegate.model) // Automations tab
                 Button("GitHub Inbox…") { delegate.model.showInbox() }

@@ -103,6 +103,13 @@ extension AppModel {
             prompt = SessionCLI.freshPrompt(prompt, callerName: callerName, caller: caller)
         }
         guard prompt.count <= SessionCLI.maxText else { return SessionCLI.failure(400, "too_long", exit: .usage) }
+        switch TerminalAgent.parse(form["agent"] ?? "") {
+        case .failure: return SessionCLI.failure(400, "unknown_agent", exit: .usage)
+        case .success(let agent?):
+            guard fresh == nil else { return SessionCLI.failure(400, "not_claude", exit: .usage) }
+            return cliNewAgentSession(caller, agent: agent, project: project, name: name, prompt: prompt, form: form, json: json)
+        case .success(nil): break
+        }
         let worktree = (form["worktree"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !worktree.isEmpty {
             guard DeckData.isValidWorktreeName(worktree) else { return SessionCLI.failure(400, "bad_worktree", exit: .usage) }

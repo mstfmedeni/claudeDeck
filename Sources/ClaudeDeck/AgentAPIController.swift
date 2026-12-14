@@ -125,7 +125,7 @@ final class AgentAPIController {
         model.deck.projects.map { project in
             AgentProjectInfo(id: project.id, name: project.name, path: project.path, sessions: model.deck.sessions(in: project.id).map { session in
                 let status = model.status(of: session.id)
-                return AgentSessionInfo(id: session.id, name: session.name, kind: session.kind == .shell ? "terminal" : "claude",
+                return AgentSessionInfo(id: session.id, name: session.name, kind: session.cliKind,
                                         state: AppModel.stateName(status.display), detail: status.detail, updatedAt: status.updatedAt)
             })
         }

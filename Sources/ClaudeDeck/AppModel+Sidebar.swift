@@ -91,3 +91,37 @@ extension AppModel {
         sidebarReveal = SidebarReveal(id: id, nonce: (sidebarReveal?.nonce ?? 0) + 1)
     }
 }
+
+// MARK: Search
+
+extension AppModel {
+    /// Sessions, then projects without a matching session, for the sidebar's search field.
+    func sidebarSearchResults(_ query: String) -> [UUID] {
+        let words = SidebarSearch.words(query)
+        guard !words.isEmpty else { return [] }
+        let groups = Dictionary(uniqueKeysWithValues: deck.groups.map { ($0.id, $0.name) })
+        let candidates = deck.sessions.map { session -> SidebarSearch.Candidate in
+            let project = deck.project(session.projectID)
+            let texts = [session.name, project?.name, project?.groupID.flatMap { groups[$0] },
+                         session.terminalAgent?.displayName, session.worktreeName].compactMap { $0 }
+            return SidebarSearch.Candidate(id: session.id, texts: texts, isOpen: terminals.isRunning(session.id),
+                                           lastActivity: session.lastActivityAt ?? session.createdAt)
+        }
+        let sessions = SidebarSearch.results(query, in: candidates)
+        let withSessions = Set(sessions.compactMap { deck.session($0)?.projectID })
+        let projects = deck.projects.filter { project in
+            !withSessions.contains(project.id)
+                && SidebarSearch.matches(words, texts: [project.name, project.groupID.flatMap { groups[$0] }].compactMap { $0 })
+        }.map(\.id)
+        return sessions + projects
+    }
+
+    func openSidebarSearchResult(_ id: UUID) {
+        if deck.session(id) != nil {
+            revealInSidebar(id)
+            focusTerminal(of: id)
+        } else if deck.project(id) != nil {
+            openProject(id)
+        }
+    }
+}

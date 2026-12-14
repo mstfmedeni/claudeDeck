@@ -248,6 +248,10 @@ final class AppModel {
     @ObservationIgnored var cliExiting: Set<UUID> = []
     /// Automatically resumed sessions that get the "continue" message once resumed (and compacted).
     @ObservationIgnored private(set) var pendingContinue: Set<UUID> = []
+    /// The Antigravity account's quota (`agy usage --json`), polled while agy is installed.
+    let antigravityUsage = AntigravityUsageMonitor()
+    /// Agent terminals (TerminalAgent.swift): the first prompt, given to the agent at its next start.
+    @ObservationIgnored var pendingAgentPrompts: [UUID: String] = [:]
     // MARK: Remote Control (AppModel+RemoteControl) — begin
     /// Running Claude sessions whose Claude Code Remote Control is on (its session registry).
     var remoteControlOn: Set<UUID> = []
@@ -399,6 +403,7 @@ final class AppModel {
         loadAccountLimits()
         usage.onUpdate = { [weak self] in self?.accountUsageUpdated(ClaudeAccounts.defaultID) }
         usage.start()
+        antigravityUsage.start()
         syncAccountMonitors() // nothing without other accounts
         startAccountWatch() // limits, continues and moves between accounts (AppModel+UsageLimit)
         trackMenuBarCounts()
@@ -844,9 +849,14 @@ final class AppModel {
             cli.restarted(id)
             // A terminal given an account (the login terminal Settings › Accounts opens) runs `claude` on it.
             let accountEnv = ClaudeAccounts.environment(for: deck.settings.account(session.account))
+            let agentEnv = session.terminalAgent?.environment ?? [:]
             terminals.startShell(id: id, cwd: folder ?? project.path, programStatus: deck.showsProgramStatus(id),
-                                 environment: cliEnv.merging(accountEnv) { $1 }, helper: helper, helperMeta: ["cliToken": cliEnv[SessionCLI.Env.token] ?? ""])
-            if let command = session.startupCommand?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty {
+                                 environment: cliEnv.merging(accountEnv) { $1 }.merging(agentEnv) { $1 },
+                                 helper: helper, helperMeta: ["cliToken": cliEnv[SessionCLI.Env.token] ?? ""])
+            let typed = session.terminalAgent.map { agentCommand(for: session, agent: $0, resume: resume, cwd: folder ?? project.path) }
+                ?? session.startupCommand
+            if session.terminalAgent != nil { launchedAt[id] = Date() }
+            if let command = typed?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty {
                 // Typed like the user would once the shell had a moment to load its rc files
                 // (the pty buffers it meanwhile), so it lands in history and Ctrl+C keeps the shell.
                 Task { @MainActor in
@@ -915,7 +925,7 @@ final class AppModel {
         if info.meta["pencil"] == "1" { pencilSessions.insert(id) } else { pencilSessions.remove(id) }
         // The claudedeck token it was started with (the process still has it in its environment).
         if let token = info.meta["cliToken"], !token.isEmpty, deck.settings.sessionCLIEnabled {
-            cli.adopt(token, for: id, scopes: SessionCLI.scopes(openedBy: session.openedBy, kind: session.kind))
+            cli.adopt(token, for: id, scopes: SessionCLI.scopes(openedBy: session.openedBy, kind: session.kind, agent: session.terminalAgent != nil))
         }
         terminals.attachHelper(id, cwd: session.workingDirectory ?? project.path, isClaude: session.kind == .claude,
                                client: client, readOnly: readOnly, known: info)

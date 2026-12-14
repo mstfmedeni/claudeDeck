@@ -11,6 +11,9 @@ struct SidebarView: View {
     /// Bumped when a session row goes away: the list is rebuilt instead of reshaped (see `list`).
     @State private var rebuild = 0
     @AppStorage(SidebarStyle.densityKey) private var density = 0
+    /// The search field above the list: while it has text, the list shows the matches instead.
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         let latest = model.sidebarLayout(filter: filter)
@@ -40,6 +43,12 @@ struct SidebarView: View {
                     guard let request else { return }
                     reveal(request.id, proxy: proxy, latest: latest)
                 }
+        }
+        .overlay {
+            if !SidebarSearch.words(query).isEmpty {
+                SidebarSearchResults(query: query) { query = "" }
+                    .sidebarStyle(scale: textScale, density: density)
+            }
         }
         .safeAreaInset(edge: .top, spacing: 0) { filterBar }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -91,6 +100,7 @@ struct SidebarView: View {
                 LoadTray()
                     .sidebarStyle(scale: textScale, density: density)
                 UsageMeterFooter()
+                AntigravityUsageFooter()
                 footer
             }
             .animation(.snappy(duration: 0.3), value: waiting.isEmpty)
@@ -190,6 +200,46 @@ struct SidebarView: View {
     }
 
     private var filterBar: some View {
+        VStack(spacing: 0) {
+            searchField
+            attentionPicker
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search sessions and projects", text: $query)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onExitCommand { query = ""; searchFocused = false }
+                .onSubmit {
+                    // Return opens the first match.
+                    if let first = model.sidebarSearchResults(query).first { model.openSidebarSearchResult(first); query = "" }
+                }
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Clear the search")
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .background {
+            // ⌥⌘F: to the search field from anywhere in the window.
+            Button("") { searchFocused = true }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+                .hidden()
+        }
+        .help("Search sessions and projects by name, group or agent (⌥⌘F)")
+    }
+
+    private var attentionPicker: some View {
         let counts = model.sidebarCounts
         return Picker("Show", selection: Binding(
             get: { filter },
@@ -468,7 +518,8 @@ struct CompactProjectRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if session.kind == .shell {
-                        Image(systemName: "apple.terminal").sidebarFont(.caption).foregroundStyle(.secondary)
+                        Image(systemName: session.terminalAgent?.systemImage ?? "apple.terminal").sidebarFont(.caption).foregroundStyle(.secondary)
+                            .help(session.terminalAgent?.displayName ?? "")
                     }
                     Text(project.name).fontWeight(.medium).lineLimit(1)
                     if let extra = Self.extraName(session: session.name, project: project.name) {
@@ -528,12 +579,13 @@ struct CompactProjectRow: View {
     }
 }
 
-/// The waiting tray docked at the bottom of the sidebar: sessions that need the user, with
-/// the permission buttons. Collapsible; scrolls on its own beyond `maxHeight`.
+/// "Waiting for you" at the bottom of the sidebar: one row with a count, like Decisions and the
+/// inbox; the sessions (with their permission buttons) open in a popover beside the sidebar, so
+/// the list above never loses room to them.
 struct WaitingTray: View {
-    @AppStorage("sidebar.trayCollapsed", store: .windowState) private var collapsed = false
     let sessions: [DeckSession]
     let maxHeight: CGFloat
+    @State private var showList = false
     @State private var contentHeight: CGFloat = 0
     @Environment(AppModel.self) private var model
 
@@ -541,40 +593,40 @@ struct WaitingTray: View {
         let blocked = sessions.contains { model.status(of: $0.id).display.isBlocked }
         VStack(spacing: 0) {
             Divider()
-            Button {
-                withAnimation(.snappy(duration: 0.25)) { collapsed.toggle() }
-            } label: {
+            Button { showList.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "bell.badge.fill")
                         .foregroundStyle(blocked ? StatusStyle.blocked : StatusStyle.idle)
-                    Text("Waiting for you · \(sessions.count)").sidebarFont(.callout, weight: .semibold)
+                    Text("Waiting for You").sidebarFont(.callout, weight: .semibold)
                     Spacer()
-                    Image(systemName: "chevron.down")
-                        .sidebarFont(.caption, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(collapsed ? 180 : 0))
+                    Text("\(sessions.count)").sidebarFont(.caption, weight: .bold).monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 1)
+                        .background(blocked ? StatusStyle.blocked : StatusStyle.idle, in: Capsule())
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 14)
             .sidebarRowPadding(7)
-            .help("Next session waiting for you: ⌘J")
-            if !collapsed {
+            .help("Sessions waiting for you; next one: ⌘J")
+            .popover(isPresented: $showList, arrowEdge: .trailing) {
                 ScrollView {
                     VStack(spacing: 2) {
-                        ForEach(sessions) { WaitingRow(session: $0) }
+                        ForEach(sessions) { session in
+                            WaitingRow(session: session) { showList = false }
+                        }
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 6)
+                    .padding(8)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(max(contentHeight, 1), max(maxHeight, 80)))
+                .frame(width: 340, height: min(max(contentHeight, 1), 560))
+                .environment(model)
             }
+            .onChange(of: sessions.isEmpty) { _, empty in if empty { showList = false } }
         }
         .background(.bar)
-        .animation(.snappy(duration: 0.25), value: sessions.map(\.id))
     }
 }
 
@@ -582,6 +634,8 @@ struct WaitingTray: View {
 struct WaitingRow: View {
     @Environment(AppModel.self) private var model
     let session: DeckSession
+    /// Called after a click opened the session (the popover closes); not for its buttons.
+    var onOpen: (() -> Void)? = nil
 
     var body: some View {
         let status = model.status(of: session.id)
@@ -616,7 +670,10 @@ struct WaitingRow: View {
         )
         .flashOnStateChange(status.display)
         .contentShape(Rectangle())
-        .onTapGesture { model.revealInSidebar(session.id) }
+        .onTapGesture {
+            model.revealInSidebar(session.id)
+            onOpen?()
+        }
         .contextMenu { SessionMenu(session: session) }
         .onDrag {
             model.draggedSessionID = session.id
@@ -638,7 +695,8 @@ struct SessionRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if session.kind == .shell {
-                        Image(systemName: "apple.terminal").sidebarFont(.caption).foregroundStyle(.secondary)
+                        Image(systemName: session.terminalAgent?.systemImage ?? "apple.terminal").sidebarFont(.caption).foregroundStyle(.secondary)
+                            .help(session.terminalAgent?.displayName ?? "")
                     }
                     Text(session.name).lineLimit(1)
                     if let worktree = session.worktreeName {
@@ -1081,6 +1139,12 @@ struct NewSessionItems: View {
             Label("New Terminal", systemImage: "apple.terminal")
         }
         Button {
+            model.newAgentSession(in: project.id, agent: .antigravity)
+        } label: {
+            Label("New Antigravity Session", systemImage: TerminalAgent.antigravity.systemImage)
+        }
+        .disabled(!model.antigravityInstalled)
+        Button {
             if let command = TextPrompt.ask(title: String(localized: "Command to run on open"), placeholder: "yarn start") {
                 model.newCommandShell(in: project.id, command: command)
             }
@@ -1136,5 +1200,58 @@ struct SimulatorsTray: View {
         let count = String(localized: "\(booted.count) running")
         guard total > 0 else { return count }
         return count + " · " + ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .memory)
+    }
+}
+
+
+/// The sidebar while its search field has text: matching sessions (running first, then recent)
+/// and projects whose name matches. A click opens it and clears the search.
+struct SidebarSearchResults: View {
+    @Environment(AppModel.self) private var model
+    let query: String
+    let done: () -> Void
+
+    var body: some View {
+        let results = model.sidebarSearchResults(query)
+        List {
+            if results.isEmpty {
+                Text("No session or project matches").font(.callout).foregroundStyle(.tertiary)
+            }
+            ForEach(results, id: \.self) { id in
+                Group {
+                    if let session = model.deck.session(id) {
+                        resultRow(session)
+                    } else if let project = model.deck.project(id) {
+                        Label(project.name, systemImage: "folder").lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    model.openSidebarSearchResult(id)
+                    done()
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private func resultRow(_ session: DeckSession) -> some View {
+        let status = model.status(of: session.id)
+        let project = model.deck.project(session.projectID)?.name ?? ""
+        return HStack(spacing: 8) {
+            StatusDot(display: status.display, unseen: model.isUnseenIdle(session.id))
+            if session.kind == .shell {
+                Image(systemName: session.terminalAgent?.systemImage ?? "apple.terminal").sidebarFont(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.name).lineLimit(1)
+                if !session.name.hasPrefix(project) {
+                    Text(project).sidebarFont(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            RowTime(date: status.updatedAt)
+        }
+        .contextMenu { SessionMenu(session: session) }
     }
 }

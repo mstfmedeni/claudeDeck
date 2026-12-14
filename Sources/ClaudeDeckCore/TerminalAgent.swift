@@ -1,0 +1,212 @@
+import Foundation
+
+/// A coding agent CLI other than Claude Code that runs in a ClaudeDeck terminal (docs/antigravity-plan.md).
+///
+/// Such a session is stored as a `.shell` session with `DeckSession.agent` set, so versions that
+/// don't know the agent read it as a plain terminal instead of failing to decode the deck. Its
+/// status comes from the program's own OSC 7501 reports (ProgramStatus.swift): Program Status is
+/// always on for it. The agent runs as a command in the terminal's login shell, so the terminal
+/// stays usable when the agent exits.
+public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
+    /// Google Antigravity CLI (`agy`).
+    case antigravity
+
+    /// The name the UI shows.
+    public var displayName: String {
+        switch self {
+        case .antigravity: "Antigravity"
+        }
+    }
+
+    /// The command looked up on the login shell's PATH.
+    public var executable: String {
+        switch self {
+        case .antigravity: "agy"
+        }
+    }
+
+    /// SF Symbol for the sidebar and menus.
+    public var systemImage: String {
+        switch self {
+        case .antigravity: "atom"
+        }
+    }
+
+    /// A path that replaces `executable` (`CLAUDEDECK_AGY_PATH`: demo mode and tests use a stand-in).
+    public var executableOverride: String? {
+        let key: String
+        switch self {
+        case .antigravity: key = "CLAUDEDECK_AGY_PATH"
+        }
+        let value = ProcessInfo.processInfo.environment[key] ?? ""
+        return value.isEmpty ? nil : value
+    }
+
+    /// The wire name (`claudedeck new --agent NAME`, `list` output).
+    public var cliName: String { rawValue }
+
+    /// Environment the terminal gets: `agy` reports its status over OSC 7501 even where it can't
+    /// tell the terminal supports it.
+    public var environment: [String: String] {
+        switch self {
+        case .antigravity: ["AGY_CLI_OSC7501": "on"]
+        }
+    }
+
+    /// Parses `--agent NAME`; "claude" and "" are not terminal agents (nil, no error).
+    public static func parse(_ text: String) -> Result<TerminalAgent?, AgentNameError> {
+        let name = text.trimmingCharacters(in: .whitespaces).lowercased()
+        if name.isEmpty || name == "claude" { return .success(nil) }
+        if name == "agy" || name == "gemini" { return .success(.antigravity) }
+        guard let agent = TerminalAgent(rawValue: name) else { return .failure(AgentNameError(name: name)) }
+        return .success(agent)
+    }
+
+    public struct AgentNameError: Error, Equatable, Sendable {
+        public var name: String
+    }
+
+    /// The command typed into the terminal's shell to start the agent.
+    /// - `resume`: continue the conversation it had (`conversationID`, else the latest one in the folder).
+    /// - `promptFile`: a file holding the first prompt; read (and removed) by the shell before the
+    ///   agent starts, so no prompt text is typed into the terminal.
+    public func command(options: TerminalAgentOptions = .init(), resume: Bool = false, conversationID: String? = nil,
+                        promptFile: String? = nil, executablePath: String? = nil) -> String {
+        var parts = [executablePath.map(Self.quote) ?? executable]
+        switch self {
+        case .antigravity:
+            if let conversationID, !conversationID.isEmpty {
+                parts += ["--conversation", Self.quote(conversationID)]
+            } else if resume {
+                parts.append("--continue")
+            }
+            if let model = options.model { parts += ["--model", Self.quote(model)] }
+            if let effort = options.effort { parts += ["--effort", Self.quote(effort)] }
+            if let mode = options.mode { parts += ["--mode", Self.quote(mode)] }
+            if options.skipPermissions { parts.append("--dangerously-skip-permissions") }
+            if let promptFile {
+                let file = Self.quote(promptFile)
+                parts += ["-i", "\"$(cat \(file); rm -f \(file))\""]
+            }
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// The headless run (`claudedeck agy run`): one prompt, the answer on stdout.
+    public func headlessArguments(prompt: String, options: TerminalAgentOptions = .init(), timeoutSeconds: Int? = nil) -> [String] {
+        switch self {
+        case .antigravity:
+            var args = ["-p", prompt, "--output-format", "text"]
+            if let model = options.model { args += ["--model", model] }
+            if let effort = options.effort { args += ["--effort", effort] }
+            if let mode = options.mode { args += ["--mode", mode] }
+            if options.skipPermissions { args.append("--dangerously-skip-permissions") }
+            if let timeoutSeconds, timeoutSeconds > 0 { args += ["--print-timeout", "\(timeoutSeconds)s"] }
+            return args
+        }
+    }
+
+    /// POSIX single-quoting for a word typed into the shell.
+    public static func quote(_ word: String) -> String {
+        if !word.isEmpty, word.allSatisfy({ $0.isLetter || $0.isNumber || "-_./:=@%+,".contains($0) }), word.allSatisfy(\.isASCII) {
+            return word
+        }
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}
+
+/// Launch options for a terminal agent (`claudedeck new --agent … --model … --effort … --mode …`),
+/// kept on the session so a restart uses them again.
+public struct TerminalAgentOptions: Codable, Sendable, Equatable {
+    public var model: String?
+    public var effort: String?
+    /// `agy --mode`: accept-edits, auto or plan.
+    public var mode: String?
+    public var skipPermissions: Bool
+
+    public init(model: String? = nil, effort: String? = nil, mode: String? = nil, skipPermissions: Bool = false) {
+        self.model = model
+        self.effort = effort
+        self.mode = mode
+        self.skipPermissions = skipPermissions
+    }
+
+    public var isEmpty: Bool { model == nil && effort == nil && mode == nil && !skipPermissions }
+
+    public static let modes = ["accept-edits", "auto", "plan"]
+    public static let efforts = ["none", "low", "medium", "high", "xhigh", "max"]
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        model = try? c.decodeIfPresent(String.self, forKey: .model)
+        effort = try? c.decodeIfPresent(String.self, forKey: .effort)
+        mode = try? c.decodeIfPresent(String.self, forKey: .mode)
+        skipPermissions = (try? c.decodeIfPresent(Bool.self, forKey: .skipPermissions)) ?? false
+    }
+}
+
+extension SessionCLI {
+    /// `new --agent`: `permission_mode` (acceptEdits → accept-edits, plan, auto, bypassPermissions →
+    /// skip permissions), `model`, `effort`. Claude-only options (`allow`, `add_dir`) are refused.
+    public static func agentOptions(_ form: [String: String]) -> Result<TerminalAgentOptions, LaunchRefusal> {
+        func value(_ key: String) -> String? {
+            let text = (form[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+        if value("allow") != nil { return .failure(.badAllow) }
+        if value("add_dir") != nil { return .failure(.badAddDir) }
+        var options = TerminalAgentOptions()
+        if let mode = value("permission_mode") {
+            switch mode.lowercased() {
+            case "default", "manual": break
+            case "acceptedits", "accept-edits": options.mode = "accept-edits"
+            case "plan": options.mode = "plan"
+            case "auto", "dontask": options.mode = "auto"
+            case "bypasspermissions": options.skipPermissions = true
+            default: return .failure(.badPermissionMode)
+            }
+        }
+        if let model = value("model") {
+            guard isValidModel(model) else { return .failure(.badModel) }
+            options.model = model
+        }
+        if let effort = value("effort") {
+            guard TerminalAgentOptions.efforts.contains(effort.lowercased()) else { return .failure(.badEffort) }
+            options.effort = effort.lowercased()
+        }
+        return .success(options)
+    }
+}
+
+extension SessionCLI {
+    /// How long after a start or a `send` an agent terminal counts as working before its program
+    /// has said so (it may report idle for a moment before it takes the prompt up).
+    public static let agentStartGrace: TimeInterval = 15
+
+    /// `wait`/`list` for an agent terminal: the agent runs in the foreground all the time, so only
+    /// its own status (OSC 7501) tells working from waiting. No report (idle) means its turn ended.
+    public static func agentProgress(running: Bool, program: ProgramStatus?, launchedAt: Date?, sentAt: Date?,
+                                     processExit: Int32?, now: Date = Date()) -> Progress {
+        guard running else {
+            if let processExit { return processExit == 0 ? .finished(0) : .failed(processExit) }
+            return .stopped
+        }
+        let recent = [launchedAt, sentAt].compactMap { $0 }.max().map { now.timeIntervalSince($0) < agentStartGrace } ?? false
+        switch program?.state {
+        case .blocked?: return .blocked(blockedState)
+        case .working?, .service?: return .running
+        case _ where recent: return .running
+        case .failed?: return .failed(program?.exitCode ?? 1)
+        case .finished?, nil: return .finished(nil)
+        }
+    }
+}
+
+extension DeckSession {
+    /// The kind `claudedeck list`/`status` and the agent API report: "claude", "terminal", or the
+    /// agent's name ("antigravity") for an agent terminal.
+    public var cliKind: String {
+        if let agent = terminalAgent { return agent.cliName }
+        return kind == .shell ? "terminal" : "claude"
+    }
+}

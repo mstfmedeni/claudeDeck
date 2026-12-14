@@ -234,3 +234,91 @@ enum UsageSummary {
         return parts.joined(separator: ", ")
     }
 }
+
+/// Sidebar footer, under the Claude meters: Antigravity's quota (the tighter bucket of each model
+/// group), when agy is installed and signed in. Click for details.
+struct AntigravityUsageFooter: View {
+    @Environment(AppModel.self) private var model
+    @State private var showDetails = false
+
+    var body: some View {
+        if let usage = model.antigravityUsage.usage {
+            Button { showDetails.toggle() } label: {
+                VisibleTimeline(every: 30) { now in
+                    VStack(spacing: 3) {
+                        Text("Antigravity").font(.caption2).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ForEach(usage.groups, id: \.name) { group in
+                            if let window = group.tightest?.usageWindow {
+                                AgentUsageRow(label: group.shortName, window: window, now: now)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            .background(.bar)
+            .help("Antigravity (agy) quota — click for details")
+            .popover(isPresented: $showDetails, arrowEdge: .trailing) {
+                AntigravityUsageDetails().environment(model)
+            }
+        }
+    }
+}
+
+private struct AgentUsageRow: View {
+    let label: String
+    let window: UsageWindow
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label).lineLimit(1).frame(width: 62, alignment: .leading).foregroundStyle(.secondary)
+            UsageBar(window: window)
+            Text(UsageFormat.percent(window)).monospacedDigit().frame(width: 34, alignment: .trailing)
+            if let reset = window.resetsAt {
+                Text(UsageFormat.countdown(to: reset, now: now))
+                    .monospacedDigit().foregroundStyle(.secondary)
+                    .frame(width: 50, alignment: .trailing)
+            }
+        }
+        .font(.caption2)
+    }
+}
+
+struct AntigravityUsageDetails: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VisibleTimeline(every: 30) { now in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Antigravity Usage").font(.headline)
+                if let usage = model.antigravityUsage.usage {
+                    ForEach(usage.groups, id: \.name) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(group.name).font(.subheadline.weight(.semibold))
+                            ForEach(group.buckets, id: \.id) { bucket in
+                                if let window = bucket.usageWindow {
+                                    AgentUsageRow(label: bucket.window == "5h" ? String(localized: "5 hours") : String(localized: "Week"),
+                                                  window: window, now: now)
+                                }
+                            }
+                        }
+                    }
+                    Text("Updated \(usage.fetchedAt.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let error = model.antigravityUsage.lastError {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Refresh") { model.antigravityUsage.refresh() }
+            }
+            .padding()
+            .frame(width: 300)
+        }
+    }
+}

@@ -118,7 +118,10 @@ public enum SessionCLI {
     /// Claude sessions only: the owner's own plain terminals don't rename projects.
     public static let claudeOnlyScopes: Set<Scope> = [.projectRename]
 
-    public static func scopes(openedBy: UUID?, kind: SessionKind = .claude) -> Set<Scope> {
+    /// An agent terminal (`agent`, TerminalAgent.swift) is an agent like a Claude session: it may
+    /// start and message sessions even when another session started it.
+    public static func scopes(openedBy: UUID?, kind: SessionKind = .claude, agent: Bool = false) -> Set<Scope> {
+        if agent { return fullScopes.subtracting(claudeOnlyScopes) }
         guard openedBy == nil else { return openedScopes }
         return kind == .claude ? fullScopes : fullScopes.subtracting(claudeOnlyScopes)
     }

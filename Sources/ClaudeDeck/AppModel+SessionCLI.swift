@@ -29,7 +29,7 @@ extension AppModel {
     /// (also on PATH; Claude Code's Bash tool may reset PATH, the absolute path stays).
     func cliEnvironment(for id: UUID) -> [String: String] {
         guard deck.settings.sessionCLIEnabled, let session = deck.session(id) else { return [:] }
-        let token = cli.token(for: id, scopes: SessionCLI.scopes(openedBy: session.openedBy, kind: session.kind))
+        let token = cli.token(for: id, scopes: SessionCLI.scopes(openedBy: session.openedBy, kind: session.kind, agent: session.terminalAgent != nil))
         let bin = cliScriptURL.deletingLastPathComponent().path
         let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         return [
@@ -195,7 +195,7 @@ extension AppModel {
         let panes = deck.visiblePanes
         let infos = deck.sessions.map { session in
             let status = status(of: session.id)
-            return SessionCLIInfo(id: session.id, name: session.name, kind: session.kind == .shell ? "terminal" : "claude",
+            return SessionCLIInfo(id: session.id, name: session.name, kind: session.cliKind,
                                   state: cliState(session), detail: status.detail, projectId: session.projectID,
                                   project: deck.project(session.projectID)?.name ?? "", pane: panes.firstIndex(of: session.id).map { $0 + 1 },
                                   isSelf: session.id == caller, openedBySelf: session.openedBy == caller, openedBy: session.openedBy,
@@ -229,7 +229,7 @@ extension AppModel {
 
     /// `claudedeck status ID`: state, who started it, the stall watch, the simulators it holds.
     private func cliStatus(_ session: DeckSession, json: Bool) -> AgentHTTPResponse {
-        let info = SessionCLIStatus(id: session.id, name: session.name, kind: session.kind == .shell ? "terminal" : "claude",
+        let info = SessionCLIStatus(id: session.id, name: session.name, kind: session.cliKind,
                                     state: cliState(session), detail: status(of: session.id).detail,
                                     project: deck.project(session.projectID)?.name ?? "", startedBy: session.startedBy,
                                     stall: stallStatus(session.id), simulators: simHolds.held(by: session.id).map(\.udid),
@@ -435,6 +435,10 @@ extension AppModel {
             if accountSwitchPending(id) { return .running }
             if usageLimitHits[id] != nil, terminals.isRunning(id) { return .limited(usageLimitReset(for: id)) }
             return SessionCLI.claudeProgress(state: Self.stateName(status(of: id).display), updatedAt: hookStatuses[id]?.updatedAt, sentAt: cli.sentAt[id])
+        }
+        if session.terminalAgent != nil {
+            return SessionCLI.agentProgress(running: terminals.isRunning(id), program: terminals.programStatuses[id],
+                                            launchedAt: launchedAt[id], sentAt: cli.sentAt[id], processExit: cli.processExits[id])
         }
         if let file = cli.exitFiles[id], let text = try? String(contentsOf: file, encoding: .utf8),
            let code = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) {

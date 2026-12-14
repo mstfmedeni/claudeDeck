@@ -38,3 +38,17 @@ Claude da alt ajan olarak verebilmeli, limitleri görmeliyim."
 ## Order
 Kind + terminal + status (1) → CLI new/run + skill (2) → usage (3, after the owner signs in).
 Effort: ~2 days.
+
+## Update 2026-12-15 (owner signed in; Google AI Ultra)
+- `agy usage --json`: `command.data.groups[]` (`Gemini Models`, `Claude and GPT models`), each with
+  `buckets[]` {`id` (gemini-weekly, gemini-5h, 3p-weekly, 3p-5h), `name`, `window` (weekly|5h),
+  `remaining_fraction` (0…1, absent when unknown), `reset_time` (ISO, absent when unused)}.
+- `agy models`: gemini-4-neon/carbon/hydrogen (low…xhigh), orchestrators, claude-opus/sonnet-5-5.
+- Owner: Antigravity takes what Claude can't do: image/video generation, image/video/audio
+  analysis. The binary has `generate_image` / image_generation and transcription; Veo traces.
+  Step 2 verifies each with a headless `agy -p` run and the sub-agent skill routes media work to it.
+- Step 1 design (built): an agy session is a `.shell` session with `DeckSession.agent = antigravity`
+  (older versions read a plain terminal), Program Status forced on, `AGY_CLI_OSC7501=on`, the
+  shell types `agy …` (first prompt via `-i "$(cat file; rm -f file)"`), restart = `--continue`
+  unless another agy terminal runs in the same folder. `claudedeck new --agent antigravity`.
+  `wait` uses `SessionCLI.agentProgress` (agy's own status). Demo: `CLAUDEDECK_AGY_PATH` → tools/demo-agy.sh.

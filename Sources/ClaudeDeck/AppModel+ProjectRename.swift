@@ -128,7 +128,7 @@ extension AppModel {
         let name = (form["name"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let folder = form["folder"] == "1"
         let running = deck.sessions(in: project.id).filter { terminals.isRunning($0.id) }.map {
-            SessionCLI.RunningSession(id: $0.id, name: $0.name, kind: $0.kind == .shell ? "terminal" : "claude")
+            SessionCLI.RunningSession(id: $0.id, name: $0.name, kind: $0.cliKind)
         }
         switch SessionCLI.projectRenameCheck(callerProject: deck.project(session.projectID), name: name, running: running) {
         case .notCoordinator:
