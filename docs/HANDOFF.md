@@ -88,3 +88,9 @@
      - Deploy and check `/health` for `mac:true`.
      - Owner: delete "ClaudeDeck test", add `https://deck.codemagnet.co/mcp` (OAuth), press "Bağlantı ekle" in Settings › Duet first, approve the card on the Mac.
 - 0.6.81 follow-up (low): the limit-stuck release ignores `inUse`. The limit hit is cleared when the session works again (AppModel+UsageLimit.swift:152), so the risk is low.
+
+## Screen sharing upstream (2026-12-14)
+- Owner: VNC keeps freezing/blanking. Upstream (nekohasekai/open-screen-sharing) has 51 commits after our base 7c4db1a0 (inbox m_8510e3d528).
+- Quick fix shipped first: fork branch `claudedeck-vnc-fixes` (7df426d) = our db31aa8 + cherry-picks 50325d5, 2826cd6, 9c7a7d6 (HP video freeze after resolution change), e11ca1a. Submodule moved there; ClaudeDeckRemote 0.6.83 (120) via ios-release.sh.
+- Full merge still open (assistive-ball toolbar, portrait trackpad, Duo, sing-ffi build): trial merge has 8 conflicted files (multiple addresses overlap ours). Scratch clone at scratchpad/oss. Waiting for the owner's go.
+- Owner screenshot (iPad, 21:28): "The Mac isn't taking keys" warning on session D9736B28 "/" (process alive, no dropped-input notice on the Mac), and the terminal accessory key row overlapping the sidebar text. Not investigated yet.
