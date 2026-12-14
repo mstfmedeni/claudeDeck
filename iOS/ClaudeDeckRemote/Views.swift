@@ -450,10 +450,10 @@ struct SessionListView: View {
     @Environment(\.sceneID) private var sceneID
     @Binding var selection: UUID?
     @State private var showSettings = false
-    @State private var showNewSession = false
+    /// The New Session sheet's request: its kind and project travel with it, so the sheet never
+    /// opens with a stale kind (a separate @State read only inside `.sheet` could be the old one).
+    @State private var newSessionRequest: NewSessionRequest?
     /// The project the New Session sheet starts on (a pinned project's row).
-    @State private var newSessionProject: UUID?
-    @State private var newSessionKind = NewSessionView.Kind.claude
     @State private var browsingProject: RemoteProject?
     @State private var renamingProject: RemoteProject?
     @State private var renameText = ""
@@ -660,15 +660,11 @@ struct SessionListView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        newSessionKind = .claude
-                        newSessionProject = nil
-                        showNewSession = true
+                        newSessionRequest = NewSessionRequest(project: nil, kind: .claude)
                     } label: { Label("New Session…", systemImage: "plus.bubble") }
                         .disabled(store.projects.isEmpty)
                     Button {
-                        newSessionKind = .terminal
-                        newSessionProject = nil
-                        showNewSession = true
+                        newSessionRequest = NewSessionRequest(project: nil, kind: .terminal)
                     } label: { Label("New Terminal…", systemImage: "apple.terminal") }
                         .disabled(store.projects.isEmpty)
                     if store.snapshot?.supports(RemoteSnapshot.Feature.addProject) == true {
@@ -696,7 +692,7 @@ struct SessionListView: View {
             case "agents": selection = MacScreen.agents
             case "approvals": selection = MacScreen.approvals
             case "load": selection = MacScreen.load
-            case "newsession": newSessionProject = nil; newSessionKind = .claude; showNewSession = true
+            case "newsession": newSessionRequest = NewSessionRequest(project: nil, kind: .claude)
             default: debugSheet = DebugSheet(id: screen)
             }
         }
@@ -717,7 +713,9 @@ struct SessionListView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFiles = false } } }
             }
         }
-        .sheet(isPresented: $showNewSession) { NavigationStack { NewSessionView(initialProject: newSessionProject, initialKind: newSessionKind) } }
+        .sheet(item: $newSessionRequest) { request in
+            NavigationStack { NewSessionView(initialProject: request.project, initialKind: request.kind) }
+        }
         .sheet(isPresented: $showAddProject) {
             NavigationStack {
                 FolderPickerView(path: "", title: String(localized: "Add Project")) { showAddProject = false }
@@ -781,18 +779,14 @@ extension SessionListView {
             Label("New Session", systemImage: "plus.bubble")
         }
         Button {
-            newSessionKind = .claude
-            newSessionProject = projectID
-            showNewSession = true
+            newSessionRequest = NewSessionRequest(project: projectID, kind: .claude)
         } label: { Label("Resume Previous Conversation…", systemImage: "clock.arrow.circlepath") }
         Divider()
         Button { store.startShell(in: projectID, command: "", from: sceneID) } label: {
             Label("New Terminal", systemImage: "apple.terminal")
         }
         Button {
-            newSessionKind = .terminal
-            newSessionProject = projectID
-            showNewSession = true
+            newSessionRequest = NewSessionRequest(project: projectID, kind: .terminal)
         } label: { Label("New Terminal with Command…", systemImage: "bolt") }
     }
 
@@ -1205,6 +1199,13 @@ struct UsageRow: View {
     }
 }
 
+/// What the New Session sheet opens with.
+struct NewSessionRequest: Identifiable {
+    let id = UUID()
+    var project: UUID?
+    var kind: NewSessionView.Kind
+}
+
 /// Start a Claude session (new, or resuming a past conversation) or a terminal in one of the Mac's projects.
 struct NewSessionView: View {
     @Environment(RemoteStore.self) private var store
@@ -1214,10 +1215,16 @@ struct NewSessionView: View {
     var initialKind = Kind.claude
     @State private var projectID: UUID?
     @State private var prompt = ""
-    @State private var kind = Kind.claude
+    @State private var kind: Kind
     @State private var command = ""
 
     enum Kind { case claude, terminal }
+
+    init(initialProject: UUID? = nil, initialKind: Kind = .claude) {
+        self.initialProject = initialProject
+        self.initialKind = initialKind
+        _kind = State(initialValue: initialKind)
+    }
 
     var body: some View {
         Form {
@@ -1299,10 +1306,7 @@ struct NewSessionView: View {
             }
         }
         .onAppear {
-            if projectID == nil {
-                projectID = initialProject
-                kind = initialKind
-            }
+            if projectID == nil { projectID = initialProject }
         }
     }
 }
