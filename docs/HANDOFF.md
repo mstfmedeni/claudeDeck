@@ -114,3 +114,4 @@
   - Skill ~/.claude/skills/antigravity-subagent, pointer in ~/.claude/CLAUDE.md, ~/.gemini/GEMINI.md (claudedeck usage for agy).
   - Owner asks (same day): sidebar search (built: `SidebarSearch` Core + field above the list, ⌥⌘F, Return opens first) and "Waiting for You" as a badge row with a popover (built).
   - Next: demo check (tools/demo.sh has CLAUDEDECK_AGY_PATH stand-in tools/demo-agy.sh), commit, step 3 usage view (`agy usage --json` shape in docs/antigravity-plan.md), phone (agent kind on the wire + New Antigravity), release 0.6.87.
+- Duet: first real tool calls 2026-12-14 22:24 UTC (kararlar, proje_durumlari, gelen_kutusu). Duet item closed.
