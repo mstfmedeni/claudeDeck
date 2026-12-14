@@ -115,3 +115,6 @@
   - Owner asks (same day): sidebar search (built: `SidebarSearch` Core + field above the list, ⌥⌘F, Return opens first) and "Waiting for You" as a badge row with a popover (built).
   - Next: demo check (tools/demo.sh has CLAUDEDECK_AGY_PATH stand-in tools/demo-agy.sh), commit, step 3 usage view (`agy usage --json` shape in docs/antigravity-plan.md), phone (agent kind on the wire + New Antigravity), release 0.6.87.
 - Duet: first real tool calls 2026-12-14 22:24 UTC (kararlar, proje_durumlari, gelen_kutusu). Duet item closed.
+- Committed a003dc5 + 390e2fd (0.6.87, 124). Demo E2E verified via the demo's CLI: `new --agent antigravity --prompt` → list kind antigravity, running → wait finished, prompt file removed; `send --enter` → running → finished. Sidebar search / waiting popover / usage footer NOT checked on screen (demo and real app share a bundle id; don't drive it with computer use).
+- 0.6.87 Mac release started (release.sh --draft && publish.sh, log scratchpad/release-087.log). iOS unchanged, not uploaded.
+- Next: inbox note to owner (Antigravity done + how; search; waiting popover), project status; then phone: agent kind on the wire + New Antigravity Session on the phone, Antigravity usage on the phone; `account list` Antigravity line.
