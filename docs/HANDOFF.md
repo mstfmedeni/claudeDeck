@@ -125,3 +125,8 @@
 - 0.6.88 LIVE (Mac appcast 2bebb79; iOS 0.6.88 uploaded). E2E passed (fork, demo host + sim phone): quota on phone, start from phone with prompt, resume with --continue (fix 0f28c9b, also Mac Reopen), account list line. DebugHooks `agy.txt` hook added. Owner told via inbox. Antigravity request DONE.
 - Leftover cosmetic: the agy launch line shows `^[[200~…^[[201~` (command typed before the shell is ready; same as startupCommand). Optional: capture agy conversation id; video generation untested.
 - 0.6.89: agy terminals default --mode auto + per-run trusted folder via --settings (owner: permission prompt every time). AppFactory briefed on Antigravity uses.
+- 0.6.89 LIVE (Mac only; iOS unchanged at 0.6.88). Owner told m_02eeca262c; status "0.6.89 yayında". AppFactory briefed (agy uses, DesignGate still required).
+- State: no open task. Antigravity request fully done (Mac + phone + quota + no trust prompt + auto mode).
+- Optional later: agy launch line shows `^[[200~…^[[201~` (typed before shell ready); capture agy conversation id; video generation untested.
+- Older open items unchanged: owner to confirm iPad 0.6.85+ opens; iPad accessory key row overlap; send refused silently during permission prompt (RemoteStore.swift:1142); upstream screen-sharing merge / Tailscale-only warning undecided.
+- Gotcha: agy `--settings '{"trustedWorkspaces":[cwd]}'` is session-only (verified the settings file unchanged); test agy interactively via scratchpad ptyrun.py (python pty), not stdin=/dev/null.
