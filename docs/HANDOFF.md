@@ -127,6 +127,7 @@
 - 0.6.89: agy terminals default --mode auto + per-run trusted folder via --settings (owner: permission prompt every time). AppFactory briefed on Antigravity uses.
 - 0.6.89 LIVE (Mac only; iOS unchanged at 0.6.88). Owner told m_02eeca262c; status "0.6.89 yayında". AppFactory briefed (agy uses, DesignGate still required).
 - State: no open task. Antigravity request fully done (Mac + phone + quota + no trust prompt + auto mode).
+- 0.6.90 (2026-12-16): agy terminals show 'Your turn' (not 'Terminal' + the launch command) when agy stops reporting; `programIdleSince` in TerminalRegistry, `agentStatus(of:)` in AppModel, debounced (3 s) turn-ended notice. Not yet seen on the owner's real agy session; if agy reports 'idle' only between steps, watch for flapping.
 - Optional later: agy launch line shows `^[[200~…^[[201~` (typed before shell ready); capture agy conversation id; video generation untested.
 - Older open items unchanged: owner to confirm iPad 0.6.85+ opens; iPad accessory key row overlap; send refused silently during permission prompt (RemoteStore.swift:1142); upstream screen-sharing merge / Tailscale-only warning undecided.
 - Gotcha: agy `--settings '{"trustedWorkspaces":[cwd]}'` is session-only (verified the settings file unchanged); test agy interactively via scratchpad ptyrun.py (python pty), not stdin=/dev/null.
