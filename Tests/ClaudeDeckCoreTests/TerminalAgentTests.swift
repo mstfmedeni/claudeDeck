@@ -47,7 +47,7 @@ import Testing
         let options = try SessionCLI.agentOptions(["permission_mode": "acceptEdits", "model": "gemini-3-pro", "effort": "max"]).get()
         #expect(options == TerminalAgentOptions(model: "gemini-3-pro", effort: "max", mode: "accept-edits"))
         #expect(try SessionCLI.agentOptions(["permission_mode": "bypassPermissions"]).get().skipPermissions)
-        #expect(try SessionCLI.agentOptions(["permission_mode": "default"]).get().isEmpty)
+        #expect(try SessionCLI.agentOptions(["permission_mode": "default"]).get().mode == TerminalAgentOptions.askMode)
         if case .success = SessionCLI.agentOptions(["allow": "Bash(*)"]) { Issue.record("allow is Claude only") }
         if case .success = SessionCLI.agentOptions(["permission_mode": "yolo"]) { Issue.record("unknown mode") }
     }
@@ -131,5 +131,18 @@ import Testing
         #expect(try run(["agy", "run", "--prompt", "x", "--timeout", "1m"]).code == 2)
         #expect(try run(["agy", "nope"]).code == 2)
         #expect(try run(["agy", "usage", "--json"]).out.hasPrefix("usage|--json|"))
+    }
+
+    @Test func autoModeByDefaultAndTheFolderTrusted() {
+        #expect(TerminalAgentOptions().withDefaultMode.mode == "auto")
+        #expect(TerminalAgentOptions(mode: "plan").withDefaultMode.mode == "plan")
+        #expect(TerminalAgentOptions(skipPermissions: true).withDefaultMode.mode == nil)
+        let ask = TerminalAgentOptions(mode: TerminalAgentOptions.askMode).withDefaultMode
+        #expect(TerminalAgent.antigravity.command(options: ask) == "agy")
+        #expect(TerminalAgent.antigravity.command(options: TerminalAgentOptions().withDefaultMode, trustedFolder: "/Users/me/My App")
+            == #"agy --mode auto --settings '{"trustedWorkspaces":["/Users/me/My App"]}'"#)
+        if case .success(let options) = SessionCLI.agentOptions(["permission_mode": "default"]) {
+            #expect(options.mode == TerminalAgentOptions.askMode)
+        } else { Issue.record("default refused") }
     }
 }

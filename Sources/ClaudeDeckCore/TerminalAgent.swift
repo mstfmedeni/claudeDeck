@@ -70,8 +70,10 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     /// - `resume`: continue the conversation it had (`conversationID`, else the latest one in the folder).
     /// - `promptFile`: a file holding the first prompt; read (and removed) by the shell before the
     ///   agent starts, so no prompt text is typed into the terminal.
+    /// - `trustedFolder`: trusted for this run only (`--settings`), so agy doesn't ask "Trust this
+    ///   folder?" in every new project; agy's own settings file is left alone.
     public func command(options: TerminalAgentOptions = .init(), resume: Bool = false, conversationID: String? = nil,
-                        promptFile: String? = nil, executablePath: String? = nil) -> String {
+                        promptFile: String? = nil, executablePath: String? = nil, trustedFolder: String? = nil) -> String {
         var parts = [executablePath.map(Self.quote) ?? executable]
         switch self {
         case .antigravity:
@@ -82,8 +84,13 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
             }
             if let model = options.model { parts += ["--model", Self.quote(model)] }
             if let effort = options.effort { parts += ["--effort", Self.quote(effort)] }
-            if let mode = options.mode { parts += ["--mode", Self.quote(mode)] }
+            if let mode = options.mode, mode != TerminalAgentOptions.askMode { parts += ["--mode", Self.quote(mode)] }
             if options.skipPermissions { parts.append("--dangerously-skip-permissions") }
+            if let trustedFolder, let data = try? JSONSerialization.data(withJSONObject: ["trustedWorkspaces": [trustedFolder]],
+                                                                         options: [.withoutEscapingSlashes]),
+               let json = String(data: data, encoding: .utf8) {
+                parts += ["--settings", Self.quote(json)]
+            }
             if let promptFile {
                 let file = Self.quote(promptFile)
                 parts += ["-i", "\"$(cat \(file); rm -f \(file))\""]
@@ -120,7 +127,8 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
 public struct TerminalAgentOptions: Codable, Sendable, Equatable {
     public var model: String?
     public var effort: String?
-    /// `agy --mode`: accept-edits, auto or plan.
+    /// `agy --mode`: accept-edits, auto or plan; `askMode` for agy's own default (asks for every
+    /// tool). nil: `defaultMode`.
     public var mode: String?
     public var skipPermissions: Bool
 
@@ -134,6 +142,17 @@ public struct TerminalAgentOptions: Codable, Sendable, Equatable {
     public var isEmpty: Bool { model == nil && effort == nil && mode == nil && !skipPermissions }
 
     public static let modes = ["accept-edits", "auto", "plan"]
+    /// No `--mode`: agy asks before every tool.
+    public static let askMode = "ask"
+    /// Without a chosen mode: edits and safe commands go ahead, risky ones still ask (owner, 2026-12-15).
+    public static let defaultMode = "auto"
+
+    /// With `defaultMode` filled in when no mode was chosen (and permissions aren't skipped).
+    public var withDefaultMode: TerminalAgentOptions {
+        var options = self
+        if options.mode == nil, !options.skipPermissions { options.mode = Self.defaultMode }
+        return options
+    }
     public static let efforts = ["none", "low", "medium", "high", "xhigh", "max"]
 
     public init(from decoder: Decoder) throws {
@@ -158,7 +177,7 @@ extension SessionCLI {
         var options = TerminalAgentOptions()
         if let mode = value("permission_mode") {
             switch mode.lowercased() {
-            case "default", "manual": break
+            case "default", "manual", "ask": options.mode = TerminalAgentOptions.askMode
             case "acceptedits", "accept-edits": options.mode = "accept-edits"
             case "plan": options.mode = "plan"
             case "auto", "dontask": options.mode = "auto"

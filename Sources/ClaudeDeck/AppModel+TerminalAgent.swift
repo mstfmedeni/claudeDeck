@@ -18,9 +18,10 @@ extension AppModel {
                 && (other.workingDirectory ?? deck.project(other.projectID)?.path) == cwd
         }
         let continues = resume && promptFile == nil && !sibling
-        return agent.command(options: session.agentOptions ?? .init(), resume: continues,
+        // Auto mode unless the session chose otherwise; the folder is trusted for this run.
+        return agent.command(options: (session.agentOptions ?? .init()).withDefaultMode, resume: continues,
                              conversationID: continues ? session.agentConversationID : nil, promptFile: promptFile,
-                             executablePath: agent.executableOverride)
+                             executablePath: agent.executableOverride, trustedFolder: cwd)
     }
 
     private func writeAgentPrompt(_ prompt: String, for id: UUID) -> String? {
