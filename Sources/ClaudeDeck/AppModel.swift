@@ -505,6 +505,24 @@ final class AppModel {
         }
     }
 
+    /// An agent terminal (agy) runs in the foreground all the time and reports only while it works
+    /// or waits on a prompt: no report, or a finished one, is its turn ended, shown like Claude's
+    /// "Your turn" rather than a bare "Terminal". Its title is the launch command line, not news.
+    private func agentStatus(of id: UUID, agent: TerminalAgent) -> SessionStatus {
+        let title = terminals.titles[id].flatMap { title in
+            title.hasPrefix(agent.executable) || title.hasPrefix(agent.cliName) ? nil : title
+        }
+        let raw = terminals.programStatuses[id]
+        switch raw?.state {
+        case .working?, .blocked?, .failed?:
+            let program = raw!
+            return SessionStatus(display: .program(ProgramBadge(program)), detail: program.message ?? title, updatedAt: program.since)
+        case .finished?, .service?, nil:
+            let since = raw?.since ?? terminals.programIdleSince[id] ?? launchedAt[id]
+            return SessionStatus(display: .activity(.idle), detail: raw?.message ?? title, updatedAt: since)
+        }
+    }
+
     func canResume(_ id: UUID) -> Bool { deck.resumableID(for: id) != nil }
 
     var hooksInstalled: Bool { HookInstaller.default().isInstalled() }
@@ -514,6 +532,7 @@ final class AppModel {
     func status(of id: UUID) -> SessionStatus {
         if deck.session(id)?.kind == .shell {
             guard terminals.isRunning(id) else { return SessionStatus(display: .notStarted, detail: nil, updatedAt: nil) }
+            if let agent = deck.session(id)?.terminalAgent { return agentStatus(of: id, agent: agent) }
             if let raw = terminals.programStatuses[id], deck.showsProgramStatus(id) {
                 // A service marked by hand, or one marked "not a service" (TerminalService.swift).
                 let program = TerminalService.applying(override: deck.session(id)?.serviceOverride, to: raw)
@@ -759,6 +778,25 @@ final class AppModel {
     /// has a result (finished, failed), like a Claude session; update the badge and remotes.
     private func programStatusChanged(_ id: UUID) {
         defer { onCountsChanged?() }
+        // An agent terminal (agy) that stops reporting has ended its turn: news, like Claude's.
+        if let session = deck.session(id), session.terminalAgent != nil, terminals.programStatuses[id] == nil,
+           terminals.isRunning(id), let since = terminals.programIdleSince[id] {
+            let key = "idle|\(since.timeIntervalSince1970)"
+            guard lastProgramNotified[id] != key else { return }
+            lastProgramNotified[id] = key
+            if isVisible(id) { seenAt[id] = Date() }
+            // A short quiet gap between two steps is not the end of its turn.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, self.terminals.programStatuses[id] == nil, self.terminals.programIdleSince[id] == since,
+                      self.terminals.isRunning(id) else { return }
+                let project = self.deck.project(session.projectID)?.name ?? ""
+                let title = session.name == project || project.isEmpty ? session.name : "\(session.name) — \(project)"
+                self.onAttention?(AttentionEvent(sessionID: id, activity: .idle, title: title,
+                                                 body: StatusStyle.label(for: .activity(.idle))))
+            }
+            return
+        }
         // Working and serving are no news; a service that exits is (finished or failed).
         guard let session = deck.session(id), let program = terminals.programStatuses[id], deck.showsProgramStatus(id),
               program.state != .working, program.state != .service else { return }

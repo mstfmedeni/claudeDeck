@@ -756,6 +756,8 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
     /// state changes, at once, whether or not a window is visible (notifications and the phone need
     /// it); a new message for the same state at most once a second. Never per output chunk.
     private(set) var programStatuses: [UUID: ProgramStatus] = [:]
+    /// When a terminal's program status last went away (an agent terminal's turn ended).
+    private(set) var programIdleSince: [UUID: Date] = [:]
     /// A terminal's `programStatuses` entry changed.
     @ObservationIgnored var onProgramStatus: ((UUID) -> Void)?
     /// Where the shell integration scripts are written (set by the app).
@@ -793,6 +795,7 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
 
     private func setProgramStatus(_ status: ProgramStatus?, for id: UUID) {
         guard programStatuses[id] != status else { return }
+        if status == nil, programStatuses[id] != nil { programIdleSince[id] = Date() }
         programStatuses[id] = status
         onProgramStatus?(id)
         if status?.state == .working || status?.state == .service { startServiceProbe() }
@@ -1042,6 +1045,7 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
         latestTitles[id] = nil
         titles[id] = nil
         programStatuses[id] = nil
+        programIdleSince[id] = nil
         retiredHelperPIDs[id] = nil
     }
 
