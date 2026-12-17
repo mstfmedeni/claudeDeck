@@ -30,12 +30,14 @@ struct SelectableText: Identifiable {
 enum TextLinks {
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
-    /// Bare URLs ("https://…", "www.…") in the text made links; markdown links stay as they are.
+    /// Bare URLs ("https://…", "www.…") and owner links (`claudedeck://inbox/m_…`, bare `d_…`
+    /// ids) in the text made links; markdown links stay as they are.
     static func linkify(_ attributed: AttributedString) -> AttributedString {
-        let plain = String(attributed.characters)
+        let withOwnerLinks = OwnerLink.linkify(attributed)
+        let plain = String(withOwnerLinks.characters)
         // Cheap test first: most messages have no URL at all.
-        guard plain.contains("://") || plain.contains("www."), let detector else { return attributed }
-        var result = attributed
+        guard plain.contains("://") || plain.contains("www."), let detector else { return withOwnerLinks }
+        var result = withOwnerLinks
         let ns = plain as NSString
         for match in detector.matches(in: plain, range: NSRange(location: 0, length: ns.length)) {
             guard let url = match.url, url.scheme == "http" || url.scheme == "https",

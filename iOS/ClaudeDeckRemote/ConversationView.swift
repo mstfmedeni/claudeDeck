@@ -794,6 +794,7 @@ struct QuestionCard: View {
 /// Claude's answer: inline markdown, with tables drawn as tables (scrolling sideways when wide).
 struct MarkdownView: View {
     let text: String
+    @Environment(RemoteStore.self) private var store
 
     var body: some View {
         let blocks = MarkdownBlocks.split(text)
@@ -821,6 +822,12 @@ struct MarkdownView: View {
                 }
             }
         }
+        // Owner links open in the app (inbox post, decision, wait); web links go to the system.
+        .environment(\.openURL, OpenURLAction { url in
+            guard let link = OwnerLink(url: url) else { return .systemAction }
+            store.open(link)
+            return .handled
+        })
     }
 }
 
