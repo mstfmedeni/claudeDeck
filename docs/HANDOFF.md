@@ -127,6 +127,7 @@
 - 0.6.89: agy terminals default --mode auto + per-run trusted folder via --settings (owner: permission prompt every time). AppFactory briefed on Antigravity uses.
 - 0.6.89 LIVE (Mac only; iOS unchanged at 0.6.88). Owner told m_02eeca262c; status "0.6.89 yayında". AppFactory briefed (agy uses, DesignGate still required).
 - 2026-12-18: iOS 0.6.90 uploaded to TestFlight. Fix: claudedeck:// links and bare m_/d_/w_ ids in the phone conversation text were plain text (TextLinks.linkify only linked http/https); now linked and opened in-app via MarkdownView openURL → store.open. Not tapped on a device yet.
+- 2026-12-17: owner asked about mPad (getmacpad.com) ideas; proposed (inbox m_631e76b5a0): 1) per-window ScreenCaptureKit+H.264 streaming over our own connection instead of VNC (big, 1-2 wk), 2) iPad ⌘1-9 / ⌃Tab session switching, 3) edit bar (Undo/Select All/arrows), 4) App Intents (Siri/Shortcuts). Waiting for owner's pick; nothing started.
 - State: no open task. Antigravity request fully done (Mac + phone + quota + no trust prompt + auto mode).
 - 0.6.90 (2026-12-16): agy terminals show 'Your turn' (not 'Terminal' + the launch command) when agy stops reporting; `programIdleSince` in TerminalRegistry, `agentStatus(of:)` in AppModel, debounced (3 s) turn-ended notice. Not yet seen on the owner's real agy session; if agy reports 'idle' only between steps, watch for flapping.
 - Optional later: agy launch line shows `^[[200~…^[[201~` (typed before shell ready); capture agy conversation id; video generation untested.
