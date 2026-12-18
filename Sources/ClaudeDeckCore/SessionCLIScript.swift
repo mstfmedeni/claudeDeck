@@ -1408,8 +1408,9 @@ extension SessionCLI {
           [ -n "$model" ] && set -- "$@" -m "$model"
           [ -n "$effort" ] && set -- "$@" -c "model_reasoning_effort=\"$effort\""
           if [ "$mode" = plan ]; then set -- "$@" -s read-only; else set -- "$@" -s workspace-write; fi
+          # exec never asks: what would need approval fails instead.
           # codex exec prints its progress on stderr and the answer on stdout.
-          "$codex_bin" "$@" "$prompt" 2>/dev/null </dev/null &
+          "$codex_bin" "$@" -- "$prompt" 2>/dev/null </dev/null &
           pid=$!
           # Its own output closed: a caller reading ours through a pipe isn't held until it fires.
           ( sleep "$timeout"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 </dev/null &

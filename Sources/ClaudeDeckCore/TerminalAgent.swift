@@ -111,9 +111,10 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
             }
             parts += Self.codexOptions(options, trustedFolder: trustedFolder).map(Self.quote)
             if let promptFile {
-                // Codex takes the prompt as its last argument (`-i` is an image).
+                // Codex takes the prompt as its last argument (`-i` is an image); after `--`, so a
+                // prompt starting with "-" isn't read as a flag.
                 let file = Self.quote(promptFile)
-                parts.append("\"$(cat \(file); rm -f \(file))\"")
+                parts += ["--", "\"$(cat \(file); rm -f \(file))\""]
             }
         }
         return parts.joined(separator: " ")
@@ -131,7 +132,7 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
             if let timeoutSeconds, timeoutSeconds > 0 { args += ["--print-timeout", "\(timeoutSeconds)s"] }
             return args
         case .codex:
-            return ["exec", "--skip-git-repo-check", "--color", "never"] + Self.codexOptions(options, trustedFolder: nil) + [prompt]
+            return ["exec", "--skip-git-repo-check", "--color", "never"] + Self.codexOptions(options, trustedFolder: nil) + ["--", prompt]
         }
     }
 
@@ -139,6 +140,9 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     /// run only (an inline `projects` table: the dotted key form breaks on paths with dots), so
     /// ~/.codex/config.toml is left alone. Modes: ask → `-a untrusted`; auto and accept-edits →
     /// workspace-write sandbox, asks on request; plan → read-only.
+    /// Codex 0.162 knows only `-a on-request|never`; auto is `--approve-for-me` (an automatic review
+    /// answers its approval requests in the workspace-write sandbox), the owner's "don't ask every
+    /// time" (2026-12-15).
     static func codexOptions(_ options: TerminalAgentOptions, trustedFolder: String?) -> [String] {
         var args = ["-c", "check_for_update_on_startup=false"]
         if let trustedFolder, let key = tomlString(trustedFolder) {
@@ -153,9 +157,10 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
             args.append("--dangerously-bypass-approvals-and-sandbox")
         } else {
             switch options.mode {
-            case TerminalAgentOptions.askMode?: args += ["-a", "untrusted"]
-            case "plan"?: args += ["-s", "read-only", "-a", "on-request"]
-            case "auto"?, "accept-edits"?: args += ["-s", "workspace-write", "-a", "on-request"]
+            case TerminalAgentOptions.askMode?: args += ["-s", "read-only", "-a", "on-request"]
+            case "plan"?: args += ["-s", "read-only", "-a", "never"]
+            case "accept-edits"?: args += ["-s", "workspace-write", "-a", "on-request"]
+            case "auto"?: args.append("--approve-for-me")
             default: break
             }
         }
@@ -173,9 +178,19 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     /// braille spinner in front of the title while a turn runs.
     public var statusFromTitle: Bool { self == .codex }
 
-    /// The status a title says (`statusFromTitle` agents): working while it starts with a spinner,
-    /// idle otherwise. The message is the title without the spinner, so it doesn't change per frame.
+    /// The status a title says (`statusFromTitle` agents): blocked on an approval while it reads
+    /// "[ ! ] Action Required | …" (the mark blinks between "!" and "."), working while it starts
+    /// with a spinner, idle otherwise. The message leaves the blinking parts out, so it doesn't
+    /// change per frame.
     public func titleReport(_ title: String) -> ProgramStatusReport {
+        if title.hasPrefix("["), let close = title.firstIndex(of: "]") {
+            let rest = title[title.index(after: close)...].trimmingCharacters(in: .whitespaces)
+            if rest.hasPrefix("Action Required") {
+                let detail = rest.dropFirst("Action Required".count).drop { $0 == " " || $0 == "|" }
+                return ProgramStatusReport(state: .blocked, id: "title", kind: .permission,
+                                           message: detail.isEmpty ? "Action Required" : String(detail))
+            }
+        }
         var rest = Substring(title)
         var spinning = false
         while let first = rest.unicodeScalars.first,

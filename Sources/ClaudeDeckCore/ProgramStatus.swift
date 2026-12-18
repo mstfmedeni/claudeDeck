@@ -552,6 +552,18 @@ public struct ProgramStatusMonitor: Sendable {
     @discardableResult
     public mutating func apply(_ report: ProgramStatusReport, now: Date) -> Bool { tracker.apply(report, now: now) }
 
+    /// A status read from the terminal title (TerminalAgent.titleReport). An idle title while the
+    /// status is the running command (the shell set an idle title at its prompt, then started the
+    /// agent) is news: re-recorded, so it's newer than the command and the agent shows idle rather
+    /// than working until its first turn.
+    @discardableResult
+    public mutating func applyTitle(_ report: ProgramStatusReport, now: Date) -> Bool {
+        if report.state == .idle, tracker.statusFromCommand {
+            tracker.apply(ProgramStatusReport(state: .clear, id: report.id), now: now)
+        }
+        return tracker.apply(report, now: now)
+    }
+
     /// See `ProgramStatusTracker.noteListening`.
     @discardableResult
     public mutating func noteListening(_ ports: [Int], now: Date) -> Bool { tracker.noteListening(ports, now: now) }

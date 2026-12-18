@@ -77,7 +77,8 @@ final class CodexUsageMonitor {
             #"{"method":"initialized"}"#,
             #"{"id":2,"method":"account/rateLimits/read"}"#,
         ]
-        input.fileHandleForWriting.write(Data((requests.joined(separator: "\n") + "\n").utf8))
+        // Throws (rather than raising) if it already quit.
+        guard (try? input.fileHandleForWriting.write(contentsOf: Data((requests.joined(separator: "\n") + "\n").utf8))) != nil else { return nil }
         var buffer = Data()
         let handle = output.fileHandleForReading
         while true {

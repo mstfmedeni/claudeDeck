@@ -11,12 +11,13 @@ import Testing
 
     @Test func autoModeTrustsTheFolderForThisRunOnly() {
         let command = TerminalAgent.codex.command(options: TerminalAgentOptions().withDefaultMode, trustedFolder: "/Users/me/a.b/app")
-        #expect(command == base + #" -c 'projects={"/Users/me/a.b/app"={trust_level="trusted"}}' -s workspace-write -a on-request"#)
+        #expect(command == base + #" -c 'projects={"/Users/me/a.b/app"={trust_level="trusted"}}' --approve-for-me"#)
     }
 
     @Test func modesAndBypass() {
-        #expect(TerminalAgent.codex.command(options: .init(mode: "plan")) == base + " -s read-only -a on-request")
-        #expect(TerminalAgent.codex.command(options: .init(mode: TerminalAgentOptions.askMode)) == base + " -a untrusted")
+        #expect(TerminalAgent.codex.command(options: .init(mode: "plan")) == base + " -s read-only -a never")
+        #expect(TerminalAgent.codex.command(options: .init(mode: TerminalAgentOptions.askMode)) == base + " -s read-only -a on-request")
+        #expect(TerminalAgent.codex.command(options: .init(mode: "accept-edits")) == base + " -s workspace-write -a on-request")
         #expect(TerminalAgent.codex.command(options: .init(mode: "auto", skipPermissions: true))
             == base + " --dangerously-bypass-approvals-and-sandbox")
     }
@@ -31,13 +32,13 @@ import Testing
         #expect(TerminalAgent.codex.command(resume: true) == "codex resume --last -c check_for_update_on_startup=false")
         #expect(TerminalAgent.codex.command(resume: true, conversationID: "abc") == "codex resume abc -c check_for_update_on_startup=false")
         let command = TerminalAgent.codex.command(promptFile: "/tmp/p.txt")
-        #expect(command == base + " \"$(cat /tmp/p.txt; rm -f /tmp/p.txt)\"")
+        #expect(command == base + " -- \"$(cat /tmp/p.txt; rm -f /tmp/p.txt)\"")
     }
 
     @Test func headlessExec() {
         #expect(TerminalAgent.codex.headlessArguments(prompt: "hi", options: .init(mode: "plan"))
             == ["exec", "--skip-git-repo-check", "--color", "never", "-c", "check_for_update_on_startup=false",
-                "-s", "read-only", "-a", "on-request", "hi"])
+                "-s", "read-only", "-a", "never", "--", "hi"])
     }
 
     @Test func parsesNames() throws {
@@ -55,6 +56,10 @@ import Testing
         let idle = TerminalAgent.codex.titleReport("Fix the build | app")
         #expect(idle.state == .idle)
         #expect(TerminalAgent.codex.titleReport("⠙ app").state == .working)
+        let blocked = TerminalAgent.codex.titleReport("[ ! ] Action Required | Create made.txt | app")
+        #expect(blocked.state == .blocked && blocked.kind == .permission)
+        #expect(blocked.message == "Create made.txt | app")
+        #expect(TerminalAgent.codex.titleReport("[ . ] Action Required | Create made.txt | app") == blocked)
         #expect(TerminalAgent.codex.statusFromTitle)
         #expect(!TerminalAgent.antigravity.statusFromTitle)
     }
@@ -69,6 +74,20 @@ import Testing
         monitor.apply(TerminalAgent.codex.titleReport("⠋ app"), now: now)
         #expect(monitor.status?.state == .working)
         monitor.apply(TerminalAgent.codex.titleReport("app"), now: now)
+        #expect(monitor.status == nil)
+    }
+
+    @Test func anIdleTitleBeforeTheAgentStartsDoesNotPinWorking() {
+        var monitor = ProgramStatusMonitor()
+        let now = Date()
+        monitor.applyTitle(TerminalAgent.codex.titleReport("~/app"), now: now) // the shell's prompt title
+        _ = monitor.feed(Array("\u{1b}]133;C\u{07}".utf8), now: now) // the shell runs `codex`
+        #expect(monitor.status?.state == .working)
+        monitor.applyTitle(TerminalAgent.codex.titleReport("app"), now: now) // codex, idle
+        #expect(monitor.status == nil)
+        monitor.applyTitle(TerminalAgent.codex.titleReport("⠋ app"), now: now)
+        #expect(monitor.status?.state == .working)
+        monitor.applyTitle(TerminalAgent.codex.titleReport("app"), now: now)
         #expect(monitor.status == nil)
     }
 
@@ -132,8 +151,9 @@ import Testing
         let result = try run(["codex", "run", "--cwd", "/tmp", "--model", "gpt-5", "--effort", "high", "--prompt", "-"],
                              stdin: "fix it's \"this\"")
         #expect(result.code == 0, "\(result.err)")
-        #expect(result.out == #"exec|--skip-git-repo-check|--color|never|-c|check_for_update_on_startup=false|-m|gpt-5|-c|model_reasoning_effort="high"|-s|workspace-write|fix it's "this"|cwd=/private/tmp"#)
-        #expect(try run(["codex", "run", "--mode", "plan", "--prompt", "x"]).out.contains("|-s|read-only|x|"))
+        #expect(result.out == #"exec|--skip-git-repo-check|--color|never|-c|check_for_update_on_startup=false|-m|gpt-5|-c|model_reasoning_effort="high"|-s|workspace-write|--|fix it's "this"|cwd=/private/tmp"#)
+        #expect(try run(["codex", "run", "--mode", "plan", "--prompt", "x"]).out.contains("|-s|read-only|--|x|"))
+        #expect(try run(["codex", "run", "--prompt", "-x"]).out.contains("|--|-x|"))
     }
 
     @Test func runRefusesBadInput() throws {

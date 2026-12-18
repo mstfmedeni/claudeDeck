@@ -1083,7 +1083,7 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
             if let agent = titleStatusAgents[view.sessionID] {
                 let report = agent.titleReport(title)
                 title = report.message ?? ""
-                if view.programMonitor?.apply(report, now: Date()) == true { programStatusChanged(view.sessionID) }
+                if view.programMonitor?.applyTitle(report, now: Date()) == true { programStatusChanged(view.sessionID) }
             }
             guard latestTitles[view.sessionID] != title else { return }
             latestTitles[view.sessionID] = title
