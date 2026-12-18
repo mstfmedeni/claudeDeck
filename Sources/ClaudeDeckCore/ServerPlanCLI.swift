@@ -145,6 +145,11 @@ public enum ServerPlanCLI {
             // every user's projects: the owner approves a real run (the panel's 428 summary).
             Command("paths-relocate", "POST", scope: "projects_write", gate: .owner,
                     feature: ServerPlanContract.Feature.pathsRelocate, featureOnly: true),
+            // 1.7 decommission deletes (ServerPlanCLIDecom.swift): admin token, one owner approval each.
+            Command("project-rm", "POST", scope: "projects_write", gate: .owner, feature: ServerPlanContract.Feature.decomDelete, featureOnly: true),
+            Command("domain-rm", "POST", scope: "domains", gate: .owner, feature: ServerPlanContract.Feature.decomDelete, featureOnly: true),
+            Command("pg-drop", "POST", scope: "databases", gate: .owner, feature: ServerPlanContract.Feature.decomDelete, featureOnly: true),
+            Command("image-rm", "POST", scope: "containers", gate: .owner, feature: ServerPlanContract.Feature.decomDelete, featureOnly: true),
         ]
         return Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0) })
     }()
@@ -507,6 +512,8 @@ public enum ServerPlanCLI {
                 return try await performRateLimit(command, form: form)
             case "paths-relocate":
                 return try await pathsRelocate(command, form: form)
+            case "project-rm", "domain-rm", "pg-drop", "image-rm":
+                return try await performDecom(command, form: form)
             default:
                 return try await performV12(command, form: form)
             }
@@ -562,10 +569,10 @@ public enum ServerPlanCLI {
 
         /// A request that may answer 428: sent again with the panel's `confirm` once the gate
         /// allows it (deploys automatically; the rest only with the owner's yes).
-        func gated(_ command: Command, _ method: String, _ path: String, body: [String: Any] = [:], target: String,
-                   timeout: TimeInterval = 20) async throws -> Data {
+        func gated(_ command: Command, _ method: String, _ path: String, query: [URLQueryItem] = [], body: [String: Any] = [:],
+                   target: String, timeout: TimeInterval = 20) async throws -> Data {
             do {
-                return try await raw(method, path, json: body, timeout: timeout)
+                return try await raw(method, path, query: query, json: body, timeout: timeout)
             } catch ServerPlanError.confirmRequired(let summary, let expected) {
                 let confirm = expected ?? target
                 switch command.gate {
@@ -582,7 +589,7 @@ public enum ServerPlanCLI {
                 }
                 var confirmed = body
                 confirmed["confirm"] = confirm
-                return try await raw(method, path, json: confirmed, timeout: timeout)
+                return try await raw(method, path, query: query, json: confirmed, timeout: timeout)
             }
         }
 

@@ -258,6 +258,10 @@ extension SessionCLI {
       claudedeck server dns sync DOMAIN | zone add NAME | ns set DOMAIN
       claudedeck server env rescan PROJECT [--dry-run]   (new keys from .env.example)
       claudedeck server env rm PROJECT ENV_ID   (one row by its id from env get; the owner confirms)
+      claudedeck server project rm PROJECT | domain rm DOMAIN | pg drop SERVER DB | image rm SERVER NAME:TAG
+          Deletes for decommissioning (newer panels, admin token). Each one: the owner confirms in
+          ClaudeDeck; one call, one approval. project rm: 409 while domains still link to it;
+          image rm: 409 while a container uses the image.
       claudedeck server sql PROJECT QUERY|- [--local] [--write]   (--write: the owner confirms)
       claudedeck server local run PROJECT [--server S] [--port N] [--no-cache] [--wait]
       claudedeck server local status PROJECT [--wait] | local logs PROJECT [--tail N] | local stop PROJECT
@@ -1676,7 +1680,7 @@ extension SessionCLI {
       args() { [ "$n" -eq "$1" ] || die "server $sub: $2"; }
       case "$sub" in
         list|projects|dirs|features|cloudflare|deployments|health|containers|ports|logs|deploy|deploy-status|container|scan|project|dockerfile|db|domain|dns|zone|ns|static|sync) ;;
-        sql|local|git|refresh|build|pull-deploy|diagnose|deploy-cancel|pg|balance|stats|disk|prune|ratelimit|paths) ;;
+        sql|local|git|refresh|build|pull-deploy|diagnose|deploy-cancel|pg|balance|stats|disk|prune|ratelimit|paths|image) ;;
         *) die "server: unknown command $sub (claudedeck help)" ;;
       esac
       case "$sub" in
@@ -1693,7 +1697,9 @@ extension SessionCLI {
         deploy-cancel) args 1 "which deployment?"; case "$p1" in *[!0-9]*) die "server deploy-cancel: a deployment id" ;; esac ;;
         pg) case "$p1" in databases|users) args 2 "pg $p1 SERVER" ;; user-add) args 4 "pg user-add SERVER USERNAME PROJECT" ;;
           grant) args 4 "pg grant SERVER USER DB" ;; clone) args 4 "pg clone SERVER DB TARGET" ;;
-          *) die "server pg: databases, users, user-add, grant or clone" ;; esac ;;
+          drop) args 3 "pg drop SERVER DB" ;;
+          *) die "server pg: databases, users, user-add, grant, clone or drop" ;; esac ;;
+        image) [ "$p1" = rm ] || die "server image: try server image rm SERVER NAME:TAG"; args 3 "image rm SERVER NAME:TAG" ;;
         health|containers|ports|stats|disk) args 1 "which server?" ;;
         prune) args 1 "which server?"
           case "$images" in ""|dangling|unused|none) ;; *) die "server prune: --images is dangling, unused or none" ;; esac ;;
@@ -1710,7 +1716,7 @@ extension SessionCLI {
           case "$p3" in start|stop|restart|logs|stats|inspect|status|env|recreate|pull|remove) ;;
             *) die "server container: logs, stats, inspect, status, env, start, stop, restart, recreate, pull or remove" ;; esac ;;
         scan) args 1 "which folder?" ;;
-        project) case "$p1" in show|set) args 2 "project $p1 PROJECT" ;; *) die "server project: show or set PROJECT" ;; esac ;;
+        project) case "$p1" in show|set|rm) args 2 "project $p1 PROJECT" ;; *) die "server project: show, set or rm PROJECT" ;; esac ;;
         dockerfile) case "$p1" in template) args 2 "dockerfile template PROJECT" ;;
           write) args 2 "dockerfile write PROJECT"
             [ -n "$file" ] || [ "$stdin" = 1 ] || die "server dockerfile write: --from-file FILE or - (stdin)"
@@ -1721,11 +1727,11 @@ extension SessionCLI {
           *) die "server db: create PROJECT, clone-for-local PROJECT or clone-status JOB" ;; esac ;;
         domain) case "$p1" in list) args 1 "domain list" ;;
           add) if [ "$static" = 1 ]; then args 4 "domain add --static SERVER SUBDOMAIN BASE"; else args 4 "domain add PROJECT SUBDOMAIN BASE"; fi ;;
-          set|apply|nginx|purge|check) args 2 "domain $p1 DOMAIN" ;;
+          set|apply|nginx|purge|check|rm) args 2 "domain $p1 DOMAIN" ;;
           buy) args 2 "domain buy DOMAIN --approval DECISION_ID"
             [ -n "$approval" ] || die "server domain buy: --approval DECISION_ID (ask the owner first with claudedeck decide, then pass its id)"
             case "$years" in ""|1|2) ;; *) die "server domain buy: --years is 1 or 2" ;; esac ;;
-          *) die "server domain: list, add, set, apply, nginx, purge, check or buy" ;; esac ;;
+          *) die "server domain: list, add, set, apply, nginx, purge, check, buy or rm" ;; esac ;;
         static) [ "$p1" = add ] || die "server static: try server static add SERVER BASE"; args 3 "static add SERVER BASE" ;;
         sync) args 2 "sync DOMAIN FOLDER"
           [ -d "$p2" ] || die "server sync: not a folder: $p2"
@@ -1818,6 +1824,7 @@ extension SessionCLI {
           max_time=210; srv scan --data-urlencode "dir=$dir" ;;
         project)
           if [ "$p1" = show ]; then srv project-show GET --data-urlencode "project=$p2"
+          elif [ "$p1" = rm ]; then max_time=330; srv project-rm --data-urlencode "project=$p2"
           else srv project-set --data-urlencode "project=$p2" --data-urlencode "server=$server" --data-urlencode "port=$port" \
               --data-urlencode "volume=$volume" --data-urlencode "dockerfile=$dockerfile"
           fi ;;
@@ -1896,7 +1903,9 @@ extension SessionCLI {
                 --data-urlencode "project=$sproject"
               case "$http" in 2??) ;; *) finish ;; esac
               if [ "$wait" = 1 ] && [ -n "$next" ]; then printf '%s\n' "$body"; poll_wait clone-status id "$next"; fi ;;
+            drop) max_time=330; srv pg-drop --data-urlencode "server=$p2" --data-urlencode "database=$p3" ;;
           esac ;;
+        image) max_time=330; srv image-rm --data-urlencode "server=$p2" --data-urlencode "image=$p3" ;;
         domain)
           # Domain writes apply Traefik / nginx / Cloudflare on the panel synchronously: the app
           # waits up to 180 s for them (ServerPlanCLI.slowCallTimeout), plus the owner's 2 minutes.
@@ -1907,6 +1916,7 @@ extension SessionCLI {
           elif [ "$p1" = apply ]; then max_time=210; srv domain-apply --data-urlencode "domain=$p2"
           elif [ "$p1" = nginx ]; then max_time=210; srv domain-nginx --data-urlencode "domain=$p2"
           elif [ "$p1" = purge ]; then max_time=150; srv domain-purge --data-urlencode "domain=$p2"
+          elif [ "$p1" = rm ]; then max_time=330; srv domain-rm --data-urlencode "domain=$p2"
           elif [ "$p1" = list ]; then srv domain-list GET --data-urlencode "server=$server"
           elif [ "$p1" = check ]; then max_time=75; srv domain-check GET --data-urlencode "domain=$p2"
           elif [ "$p1" = buy ]; then
@@ -2513,6 +2523,10 @@ extension SessionCLI {
     claudedeck server env rescan PROJECT [--dry-run]   # import keys new in .env.example
     claudedeck server paths relocate OLD NEW [--dry-run]   # stored local paths under OLD (whole path components) → NEW; a real run: the user approves
     claudedeck server env rm PROJECT ENV_ID        # one row (ID column of env get); the user must approve
+    claudedeck server project rm PROJECT           # decommission deletes (newer panels, admin token):
+    claudedeck server domain rm DOMAIN             #   each one the user must approve, one call per target
+    claudedeck server pg drop SERVER DB
+    claudedeck server image rm SERVER NAME:TAG     # 409 while a container uses it (project rm: while domains link it)
     ```
 
     - A key set twice in the project env: the row updated last wins. Remove the stale copy with

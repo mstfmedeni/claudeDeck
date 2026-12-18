@@ -27,6 +27,9 @@ public enum ServerPlanContract {
         public static let registrarBalance = "registrar_balance"
         /// `POST /paths/relocate` (ServerPlanPathRelocation.swift).
         public static let pathsRelocate = ServerPlanPathRelocation.feature
+        /// 1.7: `DELETE /projects/:id`, `/domains/:id`, `/servers/:id/pg/databases/:name` and
+        /// `/servers/:id/images?image=` (428, admin token; ServerPlanCLIDecom.swift).
+        public static let decomDelete = "decom_delete"
     }
 }
 

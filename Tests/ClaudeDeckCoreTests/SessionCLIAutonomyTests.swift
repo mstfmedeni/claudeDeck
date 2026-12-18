@@ -510,6 +510,51 @@ private final class Box<T>: @unchecked Sendable {
         #expect(await noScope.run("env-rm", method: "POST", form: ["project": "9", "id": "3"]).exit == .refused)
     }
 
+    @Test func decomDeletesAreOwnerGatedOneByOne() async throws {
+        let me = #"{"user":{"id":1,"username":"admin"},"role":"admin","scopes":["read","projects_write","domains","databases","containers"],"server_version":"1.7.0","features":["decom_delete"]}"#
+        for name in ["project-rm", "domain-rm", "pg-drop", "image-rm"] {
+            #expect(ServerPlanCLI.commands[name]?.gate == .owner && ServerPlanCLI.commands[name]?.featureOnly == true)
+        }
+        // project rm: asked with the panel's confirm; refused → never sent confirmed.
+        let projectGate = (428, #"{"error":"confirm_required","summary":"new-api projesi silinecek","confirm":"new-api"}"#)
+        let refusedT = RouteTransport(["GET /projects": [(200, Self.projects)], "DELETE /projects/9": [projectGate]])
+        let asked = Box<[String]>([])
+        let refused = await (try runner(refusedT, me: me, approve: false, asked: asked)).run("project-rm", method: "POST", form: ["project": "new-api"])
+        #expect(refused.exit == .refused && asked.value == ["project-rm new-api"])
+        #expect(refusedT.posts.allSatisfy { $0["confirm"] == nil })
+        let approvedT = RouteTransport(["GET /projects": [(200, Self.projects)],
+                                        "DELETE /projects/9": [projectGate, (200, #"{"message":"silindi"}"#)]])
+        let done = await (try runner(approvedT, me: me, approve: true)).run("project-rm", method: "POST", form: ["project": "9"])
+        #expect(done.exit == .ok && done.text == "silindi" && approvedT.posts.last?["confirm"] as? String == "new-api")
+        // 409 (domains still link it) comes back as an error, not a success.
+        let linkedT = RouteTransport(["GET /projects": [(200, Self.projects)],
+                                      "DELETE /projects/9": [(409, #"{"error":"conflict","message":"2 domain bagli"}"#)]])
+        let linked = await (try runner(linkedT, me: me, approve: true)).run("project-rm", method: "POST", form: ["project": "9"])
+        #expect(linked.exit != .ok && linked.status == 409)
+
+        // domain rm by FQDN.
+        let domainT = RouteTransport(["GET /domains": [(200, #"[{"id":5,"subdomain":"api","base_domain":"example.com"}]"#)],
+                                      "DELETE /domains/5": [(428, #"{"error":"confirm_required","summary":"x","confirm":"api.example.com"}"#), (200, "{}")]])
+        let domain = await (try runner(domainT, me: me, approve: true)).run("domain-rm", method: "POST", form: ["domain": "api.example.com"])
+        #expect(domain.exit == .ok && domainT.posts.last?["confirm"] as? String == "api.example.com")
+
+        // pg drop: the name is in the path; a bad name is never sent.
+        let pgT = RouteTransport(["DELETE /servers/2/pg/databases/old_db": [(428, #"{"error":"confirm_required","summary":"x","confirm":"old_db"}"#), (200, "{}")]])
+        let pg = await (try runner(pgT, me: me, approve: true)).run("pg-drop", method: "POST", form: ["server": "2", "database": "old_db"])
+        #expect(pg.exit == .ok && pgT.posts.last?["confirm"] as? String == "old_db")
+        #expect(await (try runner(RouteTransport([:]), me: me)).run("pg-drop", method: "POST", form: ["server": "2", "database": "x; drop"]).exit == .usage)
+
+        // image rm: ?image=NAME:TAG on both requests.
+        let imageT = RouteTransport(["DELETE /servers/2/images": [(428, #"{"error":"confirm_required","summary":"x","confirm":"old/api:1.0"}"#), (200, "{}")]])
+        let image = await (try runner(imageT, me: me, approve: true)).run("image-rm", method: "POST", form: ["server": "2", "image": "old/api:1.0"])
+        #expect(image.exit == .ok && imageT.posts.last?["confirm"] as? String == "old/api:1.0")
+        #expect(imageT.requests.allSatisfy { URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "old/api:1.0" })
+
+        // A panel without the feature doesn't offer them.
+        let old = try runner(RouteTransport([:]), me: fixture("v12-me.json"))
+        #expect(await old.run("project-rm", method: "POST", form: ["project": "9"]).text.contains("doesn't offer"))
+    }
+
     @Test func localRunAndStatus() async throws {
         let transport = RouteTransport([
             "GET /projects": [(200, Self.projects)],
