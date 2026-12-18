@@ -101,6 +101,7 @@ struct SidebarView: View {
                     .sidebarStyle(scale: textScale, density: density)
                 UsageMeterFooter()
                 AntigravityUsageFooter()
+                CodexUsageFooter()
                 footer
             }
             .animation(.snappy(duration: 0.3), value: waiting.isEmpty)
@@ -1138,12 +1139,22 @@ struct NewSessionItems: View {
         } label: {
             Label("New Terminal", systemImage: "apple.terminal")
         }
-        Button {
-            model.newAgentSession(in: project.id, agent: .antigravity)
-        } label: {
-            Label("New Antigravity Session", systemImage: TerminalAgent.antigravity.systemImage)
+        if model.deck.settings.antigravityEnabled {
+            Button {
+                model.newAgentSession(in: project.id, agent: .antigravity)
+            } label: {
+                Label("New Antigravity Session", systemImage: TerminalAgent.antigravity.systemImage)
+            }
+            .disabled(!model.agentAvailable(.antigravity))
         }
-        .disabled(!model.antigravityInstalled)
+        if model.deck.settings.codexEnabled {
+            Button {
+                model.newAgentSession(in: project.id, agent: .codex)
+            } label: {
+                Label("New Codex Session", systemImage: TerminalAgent.codex.systemImage)
+            }
+            .disabled(!model.agentAvailable(.codex))
+        }
         Button {
             if let command = TextPrompt.ask(title: String(localized: "Command to run on open"), placeholder: "yarn start") {
                 model.newCommandShell(in: project.id, command: command)

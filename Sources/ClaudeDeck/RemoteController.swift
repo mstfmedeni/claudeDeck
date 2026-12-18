@@ -172,6 +172,7 @@ final class RemoteController {
         model.onAgentNotesChanged = { [weak self] in self?.publishSnapshot() }
         // Antigravity's quota was read: the phones' quota row.
         model.antigravityUsage.onChange = { [weak self] in self?.publishSnapshot() }
+        model.codexUsage.onChange = { [weak self] in self?.publishSnapshot() }
         // A decision asked or answered: the phones' lists; a new one is also pushed.
         let previousDecisions = model.onDecisionsChanged
         model.onDecisionsChanged = { [weak self] added in
@@ -492,8 +493,8 @@ final class RemoteController {
             }
             server.onStartAgent = { [weak self] projectID, agentID, prompt in
                 MainActor.assumeIsolated {
-                    guard let model = self?.model, model.deck.project(projectID) != nil, model.antigravityInstalled,
-                          case .success(let agent?) = TerminalAgent.parse(agentID) else { return nil }
+                    guard let model = self?.model, model.deck.project(projectID) != nil,
+                          case .success(let agent?) = TerminalAgent.parse(agentID), model.agentAvailable(agent) else { return nil }
                     let id = model.newAgentSession(in: projectID, agent: agent, prompt: prompt, select: false)
                     self?.publishSnapshot()
                     return id
@@ -856,7 +857,8 @@ final class RemoteController {
                                          week: usage.sevenDay?.usedPercent, weekResetsAt: usage.sevenDay?.resetsAt,
                                          account: model.hasOtherAccounts ? model.accountLabel(model.shownUsageAccount) : nil)
         }
-        if model.antigravityInstalled {
+        var agents: [RemoteTerminalAgent] = []
+        if model.agentAvailable(.antigravity) {
             let quotas = model.antigravityUsage.usage?.groups.map { group -> RemoteTerminalAgent.Quota in
                 let fiveHour = group.buckets.first { $0.window == "5h" }
                 let week = group.buckets.first { $0.window == "weekly" }
@@ -864,10 +866,18 @@ final class RemoteController {
                                                  fiveHour: fiveHour?.usageWindow?.usedPercent, fiveHourResetsAt: fiveHour?.resetsAt,
                                                  week: week?.usageWindow?.usedPercent, weekResetsAt: week?.resetsAt)
             }
-            snapshot.terminalAgents = [RemoteTerminalAgent(id: RemoteTerminalAgent.antigravity, name: TerminalAgent.antigravity.displayName, quotas: quotas)]
-        } else {
-            snapshot.terminalAgents = []
+            agents.append(RemoteTerminalAgent(id: RemoteTerminalAgent.antigravity, name: TerminalAgent.antigravity.displayName, quotas: quotas))
         }
+        if model.agentAvailable(.codex) {
+            // One quota row: the short window as "5h", the long one (a week, 30 days) as "week".
+            let quotas = model.codexUsage.usage.map { usage in
+                [RemoteTerminalAgent.Quota(name: "GPT",
+                                           fiveHour: usage.shortWindow?.usedPercent, fiveHourResetsAt: usage.shortWindow?.resetsAt,
+                                           week: usage.longWindow?.usedPercent, weekResetsAt: usage.longWindow?.resetsAt)]
+            }
+            agents.append(RemoteTerminalAgent(id: RemoteTerminalAgent.codex, name: TerminalAgent.codex.displayName, quotas: quotas))
+        }
+        snapshot.terminalAgents = agents
         snapshot.addresses = hostAddresses.filter { $0 != "127.0.0.1" }
         snapshot.addressesOrdered = model.deck.settings.remoteAddresses.isEmpty ? nil : true
         snapshot.homePath = FileManager.default.homeDirectoryForCurrentUser.path

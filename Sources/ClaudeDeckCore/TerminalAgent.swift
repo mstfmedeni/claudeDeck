@@ -10,11 +10,14 @@ import Foundation
 public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     /// Google Antigravity CLI (`agy`).
     case antigravity
+    /// OpenAI Codex CLI (`codex`, a ChatGPT account; docs/codex-plan.md).
+    case codex
 
     /// The name the UI shows.
     public var displayName: String {
         switch self {
         case .antigravity: "Antigravity"
+        case .codex: "Codex"
         }
     }
 
@@ -22,6 +25,7 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     public var executable: String {
         switch self {
         case .antigravity: "agy"
+        case .codex: "codex"
         }
     }
 
@@ -29,6 +33,7 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     public var systemImage: String {
         switch self {
         case .antigravity: "atom"
+        case .codex: "hexagon"
         }
     }
 
@@ -37,6 +42,7 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
         let key: String
         switch self {
         case .antigravity: key = "CLAUDEDECK_AGY_PATH"
+        case .codex: key = "CLAUDEDECK_CODEX_PATH"
         }
         let value = ProcessInfo.processInfo.environment[key] ?? ""
         return value.isEmpty ? nil : value
@@ -50,6 +56,7 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     public var environment: [String: String] {
         switch self {
         case .antigravity: ["AGY_CLI_OSC7501": "on"]
+        case .codex: [:]
         }
     }
 
@@ -58,6 +65,7 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
         let name = text.trimmingCharacters(in: .whitespaces).lowercased()
         if name.isEmpty || name == "claude" { return .success(nil) }
         if name == "agy" || name == "gemini" { return .success(.antigravity) }
+        if name == "gpt" || name == "openai" || name == "chatgpt" { return .success(.codex) }
         guard let agent = TerminalAgent(rawValue: name) else { return .failure(AgentNameError(name: name)) }
         return .success(agent)
     }
@@ -95,6 +103,18 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
                 let file = Self.quote(promptFile)
                 parts += ["-i", "\"$(cat \(file); rm -f \(file))\""]
             }
+        case .codex:
+            if let conversationID, !conversationID.isEmpty {
+                parts += ["resume", Self.quote(conversationID)]
+            } else if resume {
+                parts += ["resume", "--last"]
+            }
+            parts += Self.codexOptions(options, trustedFolder: trustedFolder).map(Self.quote)
+            if let promptFile {
+                // Codex takes the prompt as its last argument (`-i` is an image).
+                let file = Self.quote(promptFile)
+                parts.append("\"$(cat \(file); rm -f \(file))\"")
+            }
         }
         return parts.joined(separator: " ")
     }
@@ -110,7 +130,62 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
             if options.skipPermissions { args.append("--dangerously-skip-permissions") }
             if let timeoutSeconds, timeoutSeconds > 0 { args += ["--print-timeout", "\(timeoutSeconds)s"] }
             return args
+        case .codex:
+            return ["exec", "--skip-git-repo-check", "--color", "never"] + Self.codexOptions(options, trustedFolder: nil) + [prompt]
         }
+    }
+
+    /// Codex's flags (unquoted words): never the update offer at start; the folder trusted for this
+    /// run only (an inline `projects` table: the dotted key form breaks on paths with dots), so
+    /// ~/.codex/config.toml is left alone. Modes: ask → `-a untrusted`; auto and accept-edits →
+    /// workspace-write sandbox, asks on request; plan → read-only.
+    static func codexOptions(_ options: TerminalAgentOptions, trustedFolder: String?) -> [String] {
+        var args = ["-c", "check_for_update_on_startup=false"]
+        if let trustedFolder, let key = tomlString(trustedFolder) {
+            args += ["-c", "projects={\(key)={trust_level=\"trusted\"}}"]
+        }
+        if let model = options.model { args += ["-m", model] }
+        if let effort = options.effort {
+            let level = switch effort { case "none": "minimal"; case "max": "xhigh"; default: effort }
+            args += ["-c", "model_reasoning_effort=\"\(level)\""]
+        }
+        if options.skipPermissions {
+            args.append("--dangerously-bypass-approvals-and-sandbox")
+        } else {
+            switch options.mode {
+            case TerminalAgentOptions.askMode?: args += ["-a", "untrusted"]
+            case "plan"?: args += ["-s", "read-only", "-a", "on-request"]
+            case "auto"?, "accept-edits"?: args += ["-s", "workspace-write", "-a", "on-request"]
+            default: break
+            }
+        }
+        return args
+    }
+
+    /// A TOML basic string ("…" with JSON-compatible escapes).
+    static func tomlString(_ text: String) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: [text], options: [.withoutEscapingSlashes]),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        return String(json.dropFirst().dropLast())
+    }
+
+    /// Whether the agent's status comes from its terminal title rather than OSC 7501: Codex puts a
+    /// braille spinner in front of the title while a turn runs.
+    public var statusFromTitle: Bool { self == .codex }
+
+    /// The status a title says (`statusFromTitle` agents): working while it starts with a spinner,
+    /// idle otherwise. The message is the title without the spinner, so it doesn't change per frame.
+    public func titleReport(_ title: String) -> ProgramStatusReport {
+        var rest = Substring(title)
+        var spinning = false
+        while let first = rest.unicodeScalars.first,
+              (0x2800...0x28FF).contains(first.value) || first == " " || first == "|" {
+            if (0x2800...0x28FF).contains(first.value) { spinning = true }
+            rest = rest.dropFirst()
+        }
+        let message = rest.trimmingCharacters(in: .whitespaces)
+        return ProgramStatusReport(state: spinning ? .working : .idle, id: "title",
+                                   message: message.isEmpty ? nil : message)
     }
 
     /// POSIX single-quoting for a word typed into the shell.

@@ -107,6 +107,7 @@ extension AppModel {
         case .failure: return SessionCLI.failure(400, "unknown_agent", exit: .usage)
         case .success(let agent?):
             guard fresh == nil else { return SessionCLI.failure(400, "not_claude", exit: .usage) }
+            guard deck.settings.allows(agent) else { return SessionCLI.failure(403, "\(agent.cliName)_turned_off_in_settings", exit: .refused) }
             return cliNewAgentSession(caller, agent: agent, project: project, name: name, prompt: prompt, form: form, json: json)
         case .success(nil): break
         }

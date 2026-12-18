@@ -185,11 +185,17 @@ extension SessionCLI {
           --agent antigravity: an Antigravity CLI (agy) terminal instead of Claude, with TEXT as
           its first prompt; --model, --effort and --permission-mode (acceptEdits, plan, auto,
           bypassPermissions) go to agy. wait, capture and send work on it; its status is agy's own.
+          --agent codex (or gpt): an OpenAI Codex CLI terminal (the ChatGPT account), the same way;
+          its status comes from Codex's title (working while its spinner runs).
       claudedeck agy run --prompt TEXT|- [--cwd DIR] [--model M] [--effort L] [--mode MODE] [--timeout S] [--json]
           Runs one Antigravity (agy -p) task here, without a session, and prints its answer.
           For what Claude can't do: image or video generation, image/video/audio analysis.
           --mode: default auto (headless agy refuses tools that would ask). --timeout: seconds
           (default 600; exit 3 when it runs out). agy usage | agy models: its quota and models.
+      claudedeck codex run --prompt TEXT|- [--cwd DIR] [--model M] [--effort L] [--mode MODE] [--timeout S]
+          Runs one Codex (codex exec) task here, without a session, and prints its answer.
+          --mode: auto (default, may edit the folder), plan (read-only). codex status: sign-in state.
+          Refused (exit 4) when Antigravity or Codex is turned off in Settings > Coding Agents.
       claudedeck preset show [PROJECT] [--json]
       claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL]
                      [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off]
@@ -1319,7 +1325,7 @@ extension SessionCLI {
       while [ $# -gt 0 ]; do
         if launch_option "$@"; then shift "$taken"; continue; fi
         case "$1" in
-          --agent) [ $# -ge 2 ] || die "new: --agent needs claude or antigravity"; agent=$2; shift ;;
+          --agent) [ $# -ge 2 ] || die "new: --agent needs claude, antigravity or codex"; agent=$2; shift ;;
           --agent=*) agent=${1#*=} ;;
           --skill) [ $# -ge 2 ] || die "new: --skill needs a skill name"; skill=$2; shift ;;
           --skill=*) skill=${1#*=} ;;
@@ -1345,7 +1351,7 @@ extension SessionCLI {
       skill=${skill#/}
       case "$skill" in *[!A-Za-z0-9._:-]*) die "new: --skill is a skill name (letters, digits, . _ - and plugin:name)" ;; esac
       case "$account" in *[!a-z0-9-]*) die "new: --account is an account name (see claudedeck account list) or auto" ;; esac
-      case "$agent" in ""|claude|antigravity|agy) ;; *) die "new: --agent is claude or antigravity" ;; esac
+      case "$agent" in ""|claude|antigravity|agy|gemini|codex|gpt|openai|chatgpt) ;; *) die "new: --agent is claude, antigravity or codex" ;; esac
       ref=$(project_ref "$project")
       need_session
       call "/projects/$ref/sessions" --data-urlencode "name=$name" --data-urlencode "prompt=$prompt" \
@@ -1356,9 +1362,71 @@ extension SessionCLI {
       finish
     }
 
+    # Settings > Coding Agents turned the agent off: the app leaves a marker next to this script.
+    agent_off() {
+      self_dir=$(dirname "${CLAUDEDECK_CLI:-$0}")
+      [ -e "$self_dir/agent-off-$1" ] && die "$2 is turned off in ClaudeDeck (Settings > Coding Agents)" 4
+      return 0
+    }
+
+    cmd_codex() {
+      action=${1:-help}
+      [ $# -gt 0 ] && shift
+      agent_off codex Codex
+      codex_bin=${CLAUDEDECK_CODEX_PATH:-}
+      if [ -z "$codex_bin" ]; then
+        codex_bin=$(command -v codex 2>/dev/null || true)
+        for p in /opt/homebrew/bin/codex /usr/local/bin/codex "$HOME/.local/bin/codex"; do
+          [ -n "$codex_bin" ] && break
+          [ -x "$p" ] && codex_bin=$p
+        done
+      fi
+      [ -n "$codex_bin" ] || die "codex: the Codex CLI isn't installed (npm install -g @openai/codex)" 1
+      case "$action" in
+        run)
+          prompt=""; cwd=""; model=""; effort=""; mode=""; timeout=600
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --prompt) [ $# -ge 2 ] || die "codex run: --prompt needs text (- reads stdin)"; prompt=$2; shift ;;
+              --prompt=*) prompt=${1#*=} ;;
+              --cwd) [ $# -ge 2 ] || die "codex run: --cwd needs a folder"; cwd=$2; shift ;;
+              --model) [ $# -ge 2 ] || die "codex run: --model needs a model"; model=$2; shift ;;
+              --effort) [ $# -ge 2 ] || die "codex run: --effort needs a level"; effort=$2; shift ;;
+              --mode) [ $# -ge 2 ] || die "codex run: --mode is auto or plan"; mode=$2; shift ;;
+              --timeout) [ $# -ge 2 ] || die "codex run: --timeout needs seconds"; timeout=$2; shift ;;
+              *) die "codex run: unknown argument $1" ;;
+            esac
+            shift
+          done
+          [ "$prompt" = "-" ] && prompt=$(cat)
+          [ -n "$prompt" ] || die "codex run: give --prompt TEXT (or - for stdin)"
+          case "$timeout" in ''|*[!0-9]*) die "codex run: --timeout is whole seconds" ;; esac
+          case "$mode" in ""|auto|plan) ;; *) die "codex run: --mode is auto or plan" ;; esac
+          case "$effort" in ""|minimal|low|medium|high|xhigh) ;; *) die "codex run: --effort is minimal, low, medium, high or xhigh" ;; esac
+          [ -z "$cwd" ] || cd "$cwd" || die "codex run: no folder $cwd"
+          set -- exec --skip-git-repo-check --color never -c check_for_update_on_startup=false
+          [ -n "$model" ] && set -- "$@" -m "$model"
+          [ -n "$effort" ] && set -- "$@" -c "model_reasoning_effort=\"$effort\""
+          if [ "$mode" = plan ]; then set -- "$@" -s read-only; else set -- "$@" -s workspace-write; fi
+          # codex exec prints its progress on stderr and the answer on stdout.
+          "$codex_bin" "$@" "$prompt" 2>/dev/null </dev/null &
+          pid=$!
+          # Its own output closed: a caller reading ours through a pipe isn't held until it fires.
+          ( sleep "$timeout"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 </dev/null &
+          watchdog=$!
+          wait "$pid"; code=$?
+          kill "$watchdog" 2>/dev/null
+          [ "$code" -ge 128 ] && die "codex run: timed out after ${timeout}s" 3
+          exit "$code" ;;
+        status) exec "$codex_bin" login status ;;
+        *) die "codex: try claudedeck codex run --prompt TEXT|- [--cwd DIR] [--model M] [--effort L] [--mode auto|plan] [--timeout S], codex status" ;;
+      esac
+    }
+
     cmd_agy() {
       action=${1:-help}
       [ $# -gt 0 ] && shift
+      agent_off antigravity Antigravity
       agy_bin=${CLAUDEDECK_AGY_PATH:-}
       if [ -z "$agy_bin" ]; then
         agy_bin=$(command -v agy 2>/dev/null || true)
@@ -2008,6 +2076,7 @@ extension SessionCLI {
       project) cmd_project "$@" ;;
       new) cmd_new "$@" ;;
       agy) cmd_agy "$@" ;;
+      codex) cmd_codex "$@" ;;
       preset) cmd_preset "$@" ;;
       queue) cmd_queue "$@" ;;
       server) cmd_server "$@" ;;
@@ -2195,6 +2264,7 @@ extension SessionCLI {
       --model sonnet --effort high --skill review --prompt "the cart module"
     claudedeck new --queue --prompt "…"            # over a limit: prints q_…; `wait q_…` works
     claudedeck new --agent antigravity --prompt -  # an Antigravity (agy) session instead of Claude
+    claudedeck new --agent codex --prompt -        # a Codex (ChatGPT) session instead of Claude
     claudedeck wait --all ID1 ID2 [--timeout S]    # or --any: the first one to stop
     claudedeck preset set self --permission-mode acceptEdits --allow "Bash(swift test *)"
     claudedeck preset set self --compact-at 90k     # live auto-compact earlier (off: never)

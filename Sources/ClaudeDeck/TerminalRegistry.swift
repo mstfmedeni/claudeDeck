@@ -1077,12 +1077,23 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
     nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
         MainActor.assumeIsolated {
             guard let view = source as? DeckTerminalView, !view.isClaude else { return }
+            // An agent whose title is its status (Codex): feed it to the program status.
+            // Its spinner frames aren't published (they'd redraw the sidebar several times a second).
+            var title = title
+            if let agent = titleStatusAgents[view.sessionID] {
+                let report = agent.titleReport(title)
+                title = report.message ?? ""
+                if view.programMonitor?.apply(report, now: Date()) == true { programStatusChanged(view.sessionID) }
+            }
+            guard latestTitles[view.sessionID] != title else { return }
             latestTitles[view.sessionID] = title
             publishTitles()
         }
     }
 
     @ObservationIgnored private var latestTitles: [UUID: String] = [:]
+    /// Agent terminals whose status is read from their title (TerminalAgent.statusFromTitle), set at launch.
+    @ObservationIgnored var titleStatusAgents: [UUID: TerminalAgent] = [:]
     @ObservationIgnored private var visibilityObserver: Any?
 
     private func visibilityChanged() {

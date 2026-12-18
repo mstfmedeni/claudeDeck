@@ -841,6 +841,18 @@ public struct RemoteTerminalAgent: Codable, Sendable, Equatable, Identifiable {
     public var quotas: [Quota]?
 
     public static let antigravity = "antigravity"
+    public static let codex = "codex"
+
+    /// SF Symbol for an agent id (Antigravity's atom, Codex's hexagon), else a terminal.
+    public static func symbol(for id: String?) -> String {
+        switch id {
+        case antigravity?: "atom"
+        case codex?: "hexagon"
+        default: "apple.terminal"
+        }
+    }
+
+    public var symbol: String { Self.symbol(for: id) }
 
     public init(id: String, name: String, quotas: [Quota]? = nil) {
         self.id = id

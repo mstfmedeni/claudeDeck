@@ -250,6 +250,12 @@ final class AppModel {
     @ObservationIgnored private(set) var pendingContinue: Set<UUID> = []
     /// The Antigravity account's quota (`agy usage --json`), polled while agy is installed.
     let antigravityUsage = AntigravityUsageMonitor()
+    /// The ChatGPT account's Codex quota (`codex app-server`), polled while Codex is on and installed.
+    let codexUsage = CodexUsageMonitor()
+    /// Coding agent CLIs found on this Mac (TerminalAgent.locate, refreshed off the main actor).
+    var installedAgents: Set<TerminalAgent> = []
+    /// `codex login status` ("Logged in using ChatGPT", "Not logged in"); nil until read.
+    var codexAccountStatus: String?
     /// Agent terminals (TerminalAgent.swift): the first prompt, given to the agent at its next start.
     @ObservationIgnored var pendingAgentPrompts: [UUID: String] = [:]
     // MARK: Remote Control (AppModel+RemoteControl) — begin
@@ -403,7 +409,7 @@ final class AppModel {
         loadAccountLimits()
         usage.onUpdate = { [weak self] in self?.accountUsageUpdated(ClaudeAccounts.defaultID) }
         usage.start()
-        antigravityUsage.start()
+        refreshAgentInstalls() // starts the quota pollers of the agents that are on
         syncAccountMonitors() // nothing without other accounts
         startAccountWatch() // limits, continues and moves between accounts (AppModel+UsageLimit)
         trackMenuBarCounts()
@@ -894,6 +900,7 @@ final class AppModel {
             let typed = session.terminalAgent.map { agentCommand(for: session, agent: $0, resume: resume, cwd: folder ?? project.path) }
                 ?? session.startupCommand
             if session.terminalAgent != nil { launchedAt[id] = Date() }
+            terminals.titleStatusAgents[id] = session.terminalAgent.flatMap { $0.statusFromTitle ? $0 : nil }
             if let command = typed?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty {
                 // Typed like the user would once the shell had a moment to load its rc files
                 // (the pty buffers it meanwhile), so it lands in history and Ctrl+C keeps the shell.

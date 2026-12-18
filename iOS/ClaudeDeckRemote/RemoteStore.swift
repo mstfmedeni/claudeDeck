@@ -803,10 +803,15 @@ final class RemoteStore {
         _ = send(.startAgent(projectID: projectID, agent: agent, prompt: text.isEmpty ? nil : text))
     }
 
-    /// Antigravity, when the Mac has it installed (and says so).
+    /// Antigravity, when the Mac has it installed and turned on (and says so).
     var antigravity: RemoteTerminalAgent? {
-        guard snapshot?.supports(RemoteSnapshot.Feature.terminalAgents) == true else { return nil }
-        return snapshot?.terminalAgents?.first { $0.id == RemoteTerminalAgent.antigravity }
+        terminalAgents.first { $0.id == RemoteTerminalAgent.antigravity }
+    }
+
+    /// The coding agents other than Claude the Mac can start (installed and on in its Settings).
+    var terminalAgents: [RemoteTerminalAgent] {
+        guard snapshot?.supports(RemoteSnapshot.Feature.terminalAgents) == true else { return [] }
+        return snapshot?.terminalAgents ?? []
     }
 
     /// The project's past conversations, by project (filled by the Mac's answer).

@@ -494,8 +494,10 @@ struct SessionListView: View {
             } else if let usage = store.snapshot?.usage {
                 UsageRow(usage: usage)
             }
-            if let antigravity = store.antigravity, let quotas = antigravity.quotas, !quotas.isEmpty {
-                AgentQuotaRow(agent: antigravity, quotas: quotas)
+            ForEach(store.terminalAgents) { agent in
+                if let quotas = agent.quotas, !quotas.isEmpty {
+                    AgentQuotaRow(agent: agent, quotas: quotas)
+                }
             }
             if let plan = store.serverPlan { ServersRow(plan: plan) }
             if let simulators = store.simulators { SimulatorsRow(simulators: simulators) }
@@ -680,10 +682,10 @@ struct SessionListView: View {
                         newSessionRequest = NewSessionRequest(project: nil, kind: .terminal)
                     } label: { Label("New Terminal…", systemImage: "apple.terminal") }
                         .disabled(store.projects.isEmpty)
-                    if store.antigravity != nil {
+                    ForEach(store.terminalAgents) { agent in
                         Button {
-                            newSessionRequest = NewSessionRequest(project: nil, kind: .antigravity)
-                        } label: { Label("New Antigravity Session…", systemImage: "atom") }
+                            newSessionRequest = NewSessionRequest(project: nil, kind: .agent(agent.id))
+                        } label: { Label("New \(agent.name) Session…", systemImage: agent.symbol) }
                             .disabled(store.projects.isEmpty)
                     }
                     if store.snapshot?.supports(RemoteSnapshot.Feature.addProject) == true {
@@ -807,11 +809,13 @@ extension SessionListView {
         Button {
             newSessionRequest = NewSessionRequest(project: projectID, kind: .terminal)
         } label: { Label("New Terminal with Command…", systemImage: "bolt") }
-        if store.antigravity != nil {
+        if !store.terminalAgents.isEmpty {
             Divider()
-            Button {
-                newSessionRequest = NewSessionRequest(project: projectID, kind: .antigravity)
-            } label: { Label("New Antigravity Session…", systemImage: "atom") }
+            ForEach(store.terminalAgents) { agent in
+                Button {
+                    newSessionRequest = NewSessionRequest(project: projectID, kind: .agent(agent.id))
+                } label: { Label("New \(agent.name) Session…", systemImage: agent.symbol) }
+            }
         }
     }
 
@@ -1224,14 +1228,14 @@ struct UsageRow: View {
     }
 }
 
-/// A non-Claude agent's quota (Antigravity: Gemini, Claude/GPT), the tighter window of each group.
+/// A non-Claude agent's quota (Antigravity: Gemini, Claude/GPT; Codex: GPT), the tighter window of each group.
 struct AgentQuotaRow: View {
     let agent: RemoteTerminalAgent
     let quotas: [RemoteTerminalAgent.Quota]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(agent.name, systemImage: "atom").listFont(.caption2).foregroundStyle(.secondary)
+            Label(agent.name, systemImage: agent.symbol).listFont(.caption2).foregroundStyle(.secondary)
             ForEach(quotas) { quota in
                 if let (value, reset) = Self.tightest(quota) {
                     HStack(spacing: 8) {
@@ -1259,8 +1263,8 @@ struct AgentQuotaRow: View {
 }
 
 extension RemoteSession {
-    /// The symbol for a terminal: Antigravity's atom, or a plain terminal.
-    var terminalIcon: String { terminalAgent == RemoteTerminalAgent.antigravity ? "atom" : "apple.terminal" }
+    /// The symbol for a terminal: its agent's (Antigravity, Codex), or a plain terminal.
+    var terminalIcon: String { RemoteTerminalAgent.symbol(for: terminalAgent) }
 }
 
 /// What the New Session sheet opens with.
@@ -1282,7 +1286,7 @@ struct NewSessionView: View {
     @State private var kind: Kind
     @State private var command = ""
 
-    enum Kind { case claude, terminal, antigravity }
+    enum Kind: Hashable { case claude, terminal, agent(String) }
 
     init(initialProject: UUID? = nil, initialKind: Kind = .claude) {
         self.initialProject = initialProject
@@ -1309,15 +1313,16 @@ struct NewSessionView: View {
             Picker("Type", selection: $kind) {
                 Text("Claude").tag(Kind.claude)
                 Text("Terminal").tag(Kind.terminal)
-                if store.antigravity != nil || kind == .antigravity { Text("Antigravity").tag(Kind.antigravity) }
+                ForEach(store.terminalAgents) { Text($0.name).tag(Kind.agent($0.id)) }
             }
             .pickerStyle(.segmented)
-            if kind == .antigravity {
+            if case .agent(let id) = kind {
+                let name = store.terminalAgents.first { $0.id == id }?.name ?? id
                 Section {
-                    TextField("What should Antigravity do? (optional)", text: $prompt, axis: .vertical)
+                    TextField("What should \(name) do? (optional)", text: $prompt, axis: .vertical)
                         .lineLimit(3...8)
                 } footer: {
-                    Text("Starts Google Antigravity (agy) in a terminal in the project folder on the Mac.")
+                    Text("Starts \(name) in a terminal in the project folder on the Mac.")
                 }
             } else if kind == .claude {
                 Section {
@@ -1373,7 +1378,7 @@ struct NewSessionView: View {
                         switch kind {
                         case .claude: store.startSession(in: projectID, prompt: prompt, from: sceneID)
                         case .terminal: store.startShell(in: projectID, command: command, from: sceneID)
-                        case .antigravity: store.startAgent(RemoteTerminalAgent.antigravity, in: projectID, prompt: prompt, from: sceneID)
+                        case .agent(let id): store.startAgent(id, in: projectID, prompt: prompt, from: sceneID)
                         }
                     }
                     dismiss()

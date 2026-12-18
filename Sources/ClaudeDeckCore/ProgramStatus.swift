@@ -547,6 +547,11 @@ public struct ProgramStatusMonitor: Sendable {
     @discardableResult
     public mutating func processExited(now: Date) -> Bool { tracker.processExited(now: now) }
 
+    /// A report that didn't come over OSC 7501 (an agent's status read from its title); true when
+    /// `status` changed.
+    @discardableResult
+    public mutating func apply(_ report: ProgramStatusReport, now: Date) -> Bool { tracker.apply(report, now: now) }
+
     /// See `ProgramStatusTracker.noteListening`.
     @discardableResult
     public mutating func noteListening(_ ports: [Int], now: Date) -> Bool { tracker.noteListening(ports, now: now) }

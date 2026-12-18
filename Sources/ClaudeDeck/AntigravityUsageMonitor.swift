@@ -16,26 +16,33 @@ final class AntigravityUsageMonitor {
     static let interval: TimeInterval = 600
 
     /// `agy` to run: the stand-in (`CLAUDEDECK_AGY_PATH`) or the installed one; nil if neither.
-    static var executable: String? {
-        if let override = TerminalAgent.antigravity.executableOverride { return override }
-        return ["/opt/homebrew/bin/agy", "/usr/local/bin/agy", NSHomeDirectory() + "/.local/bin/agy"]
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
+    static var executable: String? { TerminalAgent.antigravity.cachedPath }
 
     func start() {
         guard timer == nil, Self.executable != nil else { return }
-        refresh()
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        refresh()
+    }
+
+    /// Antigravity was turned off in Settings: no polling, nothing shown.
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        guard usage != nil || lastError != nil else { return }
+        usage = nil
+        lastError = nil
+        onChange?()
     }
 
     func refresh() {
-        guard !running, let agy = Self.executable else { return }
+        guard !running, timer != nil, let agy = Self.executable else { return }
         running = true
         Task {
             let data = await Task.detached { Self.run(agy) }.value
             running = false
+            guard timer != nil else { return } // stopped meanwhile
             if let data, let parsed = AntigravityUsage.parse(data) {
                 usage = parsed
                 lastError = nil

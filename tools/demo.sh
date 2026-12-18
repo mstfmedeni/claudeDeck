@@ -36,6 +36,7 @@ launch() {
   CLAUDEDECK_STATE_DIR="$ROOT/sessions" \
   CLAUDEDECK_CLAUDE_PATH="$ROOT/bin/claude" \
   CLAUDEDECK_AGY_PATH="$ROOT/bin/agy" \
+  CLAUDEDECK_CODEX_PATH="$ROOT/bin/codex" \
   CLAUDEDECK_GH_PATH="$ROOT/bin/gh" \
   CLAUDEDECK_CLAUDE_HOME="$ROOT/home" \
     "$APP/Contents/MacOS/ClaudeDeck" "$@" >/dev/null 2>&1 &
@@ -58,7 +59,8 @@ rm -rf "$ROOT"
 mkdir -p "$ROOT/bin" "$ROOT/scenes" "$ROOT/sessions" "$ROOT/data" "$ROOT/projects"
 cp tools/demo-claude.sh "$ROOT/bin/claude"
 cp tools/demo-agy.sh "$ROOT/bin/agy"
-chmod +x "$ROOT/bin/claude" "$ROOT/bin/agy"
+cp tools/demo-codex.sh "$ROOT/bin/codex"
+chmod +x "$ROOT/bin/claude" "$ROOT/bin/agy" "$ROOT/bin/codex"
 
 # --- Projects: small git repos with a little history and some uncommitted changes ------------------
 repo() { # name, then "path|content" lines on stdin

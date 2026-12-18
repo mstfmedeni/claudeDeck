@@ -270,6 +270,70 @@ struct AntigravityUsageFooter: View {
     }
 }
 
+/// Sidebar footer, under Antigravity's: the ChatGPT account's Codex quota, when Codex is on,
+/// installed and signed in. Click for details.
+struct CodexUsageFooter: View {
+    @Environment(AppModel.self) private var model
+    @State private var showDetails = false
+
+    var body: some View {
+        if let usage = model.codexUsage.usage, !usage.windows.isEmpty {
+            Button { showDetails.toggle() } label: {
+                VisibleTimeline(every: 30) { now in
+                    VStack(spacing: 3) {
+                        Text("Codex").font(.caption2).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ForEach(usage.windows, id: \.label) { window in
+                            AgentUsageRow(label: window.label, window: window.usageWindow, now: now)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            .background(.bar)
+            .help("Codex (ChatGPT) quota — click for details")
+            .popover(isPresented: $showDetails, arrowEdge: .trailing) {
+                CodexUsageDetails().environment(model)
+            }
+        }
+    }
+}
+
+struct CodexUsageDetails: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VisibleTimeline(every: 30) { now in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Codex Usage").font(.headline)
+                if let usage = model.codexUsage.usage {
+                    if let plan = usage.plan {
+                        Text("ChatGPT plan: \(plan)").font(.subheadline)
+                    }
+                    ForEach(usage.windows, id: \.label) { window in
+                        AgentUsageRow(label: window.label, window: window.usageWindow, now: now)
+                    }
+                    if usage.limited {
+                        Text("Limit reached").font(.caption).foregroundStyle(.orange)
+                    }
+                    Text("Updated \(usage.fetchedAt.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let error = model.codexUsage.lastError {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Refresh") { model.codexUsage.refresh() }
+            }
+            .padding()
+            .frame(width: 300)
+        }
+    }
+}
+
 private struct AgentUsageRow: View {
     let label: String
     let window: UsageWindow

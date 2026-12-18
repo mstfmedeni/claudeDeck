@@ -40,7 +40,8 @@ import Testing
         #expect(try TerminalAgent.parse("claude").get() == nil)
         #expect(try TerminalAgent.parse("Antigravity").get() == .antigravity)
         #expect(try TerminalAgent.parse("agy").get() == .antigravity)
-        if case .success = TerminalAgent.parse("codex") { Issue.record("codex is not an agent yet") }
+        #expect(try TerminalAgent.parse("codex").get() == .codex)
+        if case .success = TerminalAgent.parse("cursor") { Issue.record("cursor is not an agent") }
     }
 
     @Test func agentOptionsFromTheForm() throws {

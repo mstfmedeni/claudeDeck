@@ -322,6 +322,11 @@ public struct DeckSettings: Codable, Sendable, Equatable {
     public var simulatorsIdleShutdownMinutes = 10
     /// `sim acquire` slims the simulators it hands out with simslim (SimSlim.swift), when installed.
     public var simulatorsSlim = true
+    /// Coding agents other than Claude (TerminalAgent.swift) may be started: off hides them from
+    /// the menus and the phone, refuses `claudedeck new --agent` and `claudedeck agy|codex run`, and
+    /// stops reading their quota. Their existing terminals stay.
+    public var antigravityEnabled = true
+    public var codexEnabled = true
     /// Stall detection for sessions other sessions started (StallWatch). Off by default.
     public var stallWatch = StallSettings()
     /// `claudedeck close`: a session may end itself and the sessions it started (never the
@@ -444,6 +449,8 @@ public struct DeckSettings: Codable, Sendable, Equatable {
         sessionsMayUseSimulators = try c.decodeIfPresent(Bool.self, forKey: .sessionsMayUseSimulators) ?? d.sessionsMayUseSimulators
         simulatorsShutDownOnRelease = try c.decodeIfPresent(Bool.self, forKey: .simulatorsShutDownOnRelease) ?? d.simulatorsShutDownOnRelease
         simulatorsSlim = try c.decodeIfPresent(Bool.self, forKey: .simulatorsSlim) ?? d.simulatorsSlim
+        antigravityEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .antigravityEnabled)) ?? d.antigravityEnabled
+        codexEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .codexEnabled)) ?? d.codexEnabled
         simulatorsIdleShutdownMinutes = (try? c.decodeIfPresent(Int.self, forKey: .simulatorsIdleShutdownMinutes))
             .flatMap { $0 }.map { min(max($0, 0), 240) } ?? d.simulatorsIdleShutdownMinutes
         stallWatch = (try? c.decodeIfPresent(StallSettings.self, forKey: .stallWatch)) ?? d.stallWatch

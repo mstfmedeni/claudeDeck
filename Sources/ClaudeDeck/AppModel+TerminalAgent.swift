@@ -65,11 +65,118 @@ extension AppModel {
         if let projectID = selectedProjectID ?? deck.projects.first?.id { newAgentSession(in: projectID, agent: agent) }
     }
 
-    /// Whether `agy` is installed where Homebrew or its installer put it (or a stand-in is set).
-    var antigravityInstalled: Bool {
-        [TerminalAgent.antigravity.executableOverride, "/opt/homebrew/bin/agy", "/usr/local/bin/agy", NSHomeDirectory() + "/.local/bin/agy"]
-            .compactMap { $0 }
-            .contains { FileManager.default.isExecutableFile(atPath: $0) }
+    /// Whether the agent may be started here: on in Settings and installed.
+    func agentAvailable(_ agent: TerminalAgent) -> Bool {
+        deck.settings.allows(agent) && installedAgents.contains(agent)
+    }
+
+    /// Looks the agent CLIs up (the login shell for npm installs), then starts or stops the quota
+    /// pollers and writes the script's off markers to match Settings.
+    func refreshAgentInstalls() {
+        writeAgentMarkers()
+        Task {
+            let found = await Task.detached {
+                Set(TerminalAgent.allCases.filter { $0.locate() != nil })
+            }.value
+            installedAgents = found
+            syncAgentMonitors()
+            // The phones' New Session menus and quota rows follow (both monitors publish the snapshot).
+            antigravityUsage.onChange?()
+        }
+    }
+
+    /// Settings › Coding Agents.
+    func setAgentEnabled(_ agent: TerminalAgent, _ on: Bool) {
+        mutate { deck in
+            switch agent {
+            case .antigravity: deck.settings.antigravityEnabled = on
+            case .codex: deck.settings.codexEnabled = on
+            }
+        }
+        refreshAgentInstalls()
+    }
+
+    private func syncAgentMonitors() {
+        if agentAvailable(.antigravity) { antigravityUsage.start() } else { antigravityUsage.stop() }
+        if agentAvailable(.codex) {
+            codexUsage.start()
+            refreshCodexAccount()
+        } else {
+            codexUsage.stop()
+        }
+    }
+
+    /// The `claudedeck` script runs `agy run` / `codex run` itself: a file next to it says the
+    /// agent is turned off (removed when it's on).
+    private func writeAgentMarkers() {
+        let folder = cliScriptURL.deletingLastPathComponent()
+        for agent in TerminalAgent.allCases {
+            let marker = folder.appending(path: agent.disabledMarkerName)
+            if deck.settings.allows(agent) {
+                try? FileManager.default.removeItem(at: marker)
+            } else {
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? Data("off\n".utf8).write(to: marker, options: .atomic)
+            }
+        }
+    }
+
+    // MARK: Codex account
+
+    /// Reads `codex login status` (never auth.json).
+    func refreshCodexAccount() {
+        Task {
+            let text = await Task.detached { () -> String? in
+                guard let codex = TerminalAgent.codex.locate() else { return nil }
+                return Self.runQuiet(codex, ["login", "status"])
+            }.value
+            codexAccountStatus = text ?? String(localized: "Not signed in")
+        }
+    }
+
+    /// A terminal in the selected project running `codex login` (the browser sign-in); the account
+    /// row refreshes when it ends.
+    func signInToCodex() {
+        guard let projectID = selectedProjectID ?? deck.projects.first?.id else { return }
+        var created: DeckSession?
+        mutate { deck in
+            created = deck.addSession(to: projectID, kind: .shell, name: String(localized: "Codex Sign In"))
+            if let id = created?.id { deck.updateSession(id) { $0.startupCommand = "codex login" } }
+        }
+        guard let id = created?.id else { return }
+        launch(id, resume: false)
+        selectedSessionID = id
+    }
+
+    func signOutOfCodex() {
+        Task {
+            _ = await Task.detached { () -> String? in
+                guard let codex = TerminalAgent.codex.locate() else { return nil }
+                return Self.runQuiet(codex, ["logout"])
+            }.value
+            refreshCodexAccount()
+            codexUsage.refresh()
+        }
+    }
+
+    /// Runs a short CLI command; its first output line (stdout or stderr), or nil if it hung.
+    nonisolated static func runQuiet(_ executable: String, _ arguments: [String]) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        var env = ProcessInfo.processInfo.environment
+        // npm's codex is a node script: node must be on PATH.
+        env["PATH"] = URL(fileURLWithPath: executable).deletingLastPathComponent().path + ":" + (env["PATH"] ?? "/usr/bin:/bin")
+        process.environment = env
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = out
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20) { if process.isRunning { process.terminate() } }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").first.map { String($0).trimmingCharacters(in: .whitespaces) }
     }
 }
 
