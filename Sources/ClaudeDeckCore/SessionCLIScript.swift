@@ -25,6 +25,8 @@ extension SessionCLI {
       claudedeck send ID TEXT [--enter|--no-enter] [--json]
       claudedeck send ID --fresh [--queue] TEXT [--json]
           Types TEXT (- reads stdin) into a terminal this session opened or one beside it.
+          ID "parent" is the session that started this one: an Antigravity or Codex terminal
+          answers the Claude session that handed it the task (typed in, marked [its name]).
           --fresh: a new task gets a new session instead (small context): starts a Claude
           session in ID's project with ID's options and TEXT as its first prompt, after a line
           telling it to report back to this session; prints the new id (as new does).

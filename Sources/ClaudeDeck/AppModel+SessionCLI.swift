@@ -182,7 +182,8 @@ extension AppModel {
                 return .failure(.init(SessionCLI.failure(404, "unknown_session", exit: .unknown)))
             }
         }
-        switch SessionCLI.target(ref, caller: caller, sessions: deck.sessions.map(\.id)) {
+        let me = deck.session(caller)
+        switch SessionCLI.target(ref, caller: caller, sessions: deck.sessions.map(\.id), parent: me?.startedBy ?? me?.openedBy) {
         case .found(let id):
             if let session = deck.session(id) { return .success(session) }
             return .failure(.init(SessionCLI.failure(404, "unknown_session", exit: .unknown)))
@@ -334,7 +335,9 @@ extension AppModel {
         if target.kind == .claude, enter, !moving, terminals.isRunning(target.id),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let late = cliSendWhileExitingOrStarting(caller, to: target, text: text, json: json) { return late }
-        let sender = deck.session(caller)?.name ?? "claudedeck"
+        let callerSession = deck.session(caller)
+        let callerAgent = callerSession?.terminalAgent
+        let sender = callerSession?.name ?? "claudedeck"
         let panes = deck.visiblePanes
         // A command terminal of the caller's own project (a dev server it restarts) takes text
         // too while the owner allows restarting those.
@@ -345,7 +348,8 @@ extension AppModel {
                                            besideCaller: panes.contains(caller) && panes.contains(target.id),
                                            mayTypeIntoClaude: deck.settings.sessionsMayTypeIntoClaude, targetStartedBy: target.startedBy,
                                            projectCommandTerminal: projectCommandTerminal,
-                                           targetShared: target.kind == .claude && isSharedTarget(target.id))
+                                           targetShared: target.kind == .claude && isSharedTarget(target.id),
+                                           callerAgentOf: callerAgent == nil ? nil : callerSession?.startedBy ?? callerSession?.openedBy)
         switch delivery {
         case .refuse(let reason):
             return reason == "cannot_send_to_self"
@@ -358,6 +362,8 @@ extension AppModel {
             return SessionCLI.answer(200, SessionCLISent(delivered: "note", noteId: note),
                                      text: "note: \(target.name) gets it as a note for the user (sessions may not type into Claude)", exit: .ok, json: json)
         case .type:
+            // A coding agent's answer says who it's from, so the Claude session reading it knows.
+            let text = callerAgent != nil && target.kind == .claude ? "[\(sender)] \(text)" : text
             if moving, enter, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 rememberAgentPrompt(text, in: target.id)
                 enqueue(target.id, text: text)

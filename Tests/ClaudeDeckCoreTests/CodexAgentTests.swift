@@ -172,3 +172,23 @@ import Testing
         #expect(try run(["agy", "usage"], off: ["codex"]).out == "agy\n")
     }
 }
+
+@Suite struct AgentReplyTests {
+    let claude = UUID(), agent = UUID(), other = UUID()
+
+    @Test func parentNamesTheStarter() {
+        #expect(SessionCLI.target("parent", caller: agent, sessions: [claude, agent], parent: claude) == .found(claude))
+        #expect(SessionCLI.target("PARENT", caller: agent, sessions: [claude, agent], parent: claude) == .found(claude))
+        #expect(SessionCLI.target("parent", caller: agent, sessions: [claude, agent], parent: nil) == .unknown)
+        #expect(SessionCLI.target("parent", caller: agent, sessions: [agent], parent: claude) == .unknown)
+    }
+
+    @Test func agentTerminalTypesIntoItsStarterOnly() {
+        #expect(SessionCLI.delivery(caller: agent, target: claude, targetKind: .claude, targetOpenedBy: nil, besideCaller: false,
+                                    mayTypeIntoClaude: false, callerAgentOf: claude) == .type)
+        #expect(SessionCLI.delivery(caller: agent, target: other, targetKind: .claude, targetOpenedBy: nil, besideCaller: false,
+                                    mayTypeIntoClaude: false, callerAgentOf: claude) == .note)
+        #expect(SessionCLI.delivery(caller: agent, target: claude, targetKind: .claude, targetOpenedBy: nil, besideCaller: false,
+                                    mayTypeIntoClaude: false) == .note)
+    }
+}

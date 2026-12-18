@@ -370,9 +370,15 @@ public enum SessionCLI {
         case ambiguous
     }
 
-    public static func target(_ ref: String, caller: UUID, sessions: [UUID]) -> Target {
+    /// `parent`: the session that started or opened the caller (`parent` names it), so a coding
+    /// agent's terminal can answer the Claude session that handed it the task.
+    public static func target(_ ref: String, caller: UUID, sessions: [UUID], parent: UUID? = nil) -> Target {
         let ref = ref.trimmingCharacters(in: .whitespaces)
         if ref.lowercased() == "self" { return .found(caller) }
+        if ref.lowercased() == "parent" {
+            guard let parent, sessions.contains(parent) else { return .unknown }
+            return .found(parent)
+        }
         if let id = UUID(uuidString: ref) { return sessions.contains(id) ? .found(id) : .unknown }
         guard ref.count >= 4, ref.allSatisfy({ $0.isHexDigit || $0 == "-" }) else { return .unknown }
         let matches = sessions.filter { $0.uuidString.lowercased().hasPrefix(ref.lowercased()) }
@@ -401,15 +407,18 @@ public enum SessionCLI {
     /// project and the owner allows restarting those (`isProjectCommandTerminal` and the setting).
     /// `targetShared`: a Claude session of a shared (standing agent) project, meant to receive
     /// requests, so it's typed whatever "May type into Claude" says (its plain terminals aren't).
+    /// `callerAgentOf`: the caller is a coding agent's terminal (Antigravity, Codex) and this is
+    /// the session that started it; its answer is typed into that session.
     public static func delivery(caller: UUID, target: UUID, targetKind: SessionKind, targetOpenedBy: UUID?,
                                 besideCaller: Bool, mayTypeIntoClaude: Bool, targetStartedBy: UUID? = nil,
-                                projectCommandTerminal: Bool = false, targetShared: Bool = false) -> Delivery {
+                                projectCommandTerminal: Bool = false, targetShared: Bool = false,
+                                callerAgentOf: UUID? = nil) -> Delivery {
         guard target != caller else { return .refuse("cannot_send_to_self") }
         switch targetKind {
         case .shell:
             return targetOpenedBy == caller || besideCaller || projectCommandTerminal ? .type : .refuse("not_yours")
         case .claude:
-            return mayTypeIntoClaude || targetShared || targetStartedBy == caller ? .type : .note
+            return mayTypeIntoClaude || targetShared || targetStartedBy == caller || callerAgentOf == target ? .type : .note
         }
     }
 
