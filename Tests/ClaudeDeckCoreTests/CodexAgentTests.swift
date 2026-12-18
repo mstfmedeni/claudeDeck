@@ -192,3 +192,16 @@ import Testing
                                     mayTypeIntoClaude: false) == .note)
     }
 }
+
+@Suite struct AgentQuotaInUseTests {
+    @Test func unusedAccountsShowNoLimits() {
+        let idle = CodexUsage(windows: [.init(usedPercent: 0, minutes: 43200, resetsAt: nil)], plan: "free", limited: false, fetchedAt: Date())
+        let used = CodexUsage(windows: [.init(usedPercent: 4, minutes: 43200, resetsAt: nil)], plan: "free", limited: false, fetchedAt: Date())
+        #expect(!idle.isInUse)
+        #expect(used.isInUse)
+        let fresh = AntigravityUsage(groups: [.init(name: "Gemini", buckets: [.init(id: "a", window: "5h", remaining: 1, resetsAt: nil)])], fetchedAt: Date())
+        let spent = AntigravityUsage(groups: [.init(name: "Gemini", buckets: [.init(id: "a", window: "5h", remaining: 0.8, resetsAt: nil)])], fetchedAt: Date())
+        #expect(!fresh.isInUse)
+        #expect(spent.isInUse)
+    }
+}

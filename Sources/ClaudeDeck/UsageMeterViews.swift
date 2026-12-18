@@ -242,7 +242,7 @@ struct AntigravityUsageFooter: View {
     @State private var showDetails = false
 
     var body: some View {
-        if let usage = model.antigravityUsage.usage {
+        if let usage = model.shownAntigravityUsage {
             Button { showDetails.toggle() } label: {
                 VisibleTimeline(every: 30) { now in
                     VStack(spacing: 3) {
@@ -277,7 +277,7 @@ struct CodexUsageFooter: View {
     @State private var showDetails = false
 
     var body: some View {
-        if let usage = model.codexUsage.usage, !usage.windows.isEmpty {
+        if let usage = model.shownCodexUsage, !usage.windows.isEmpty {
             Button { showDetails.toggle() } label: {
                 VisibleTimeline(every: 30) { now in
                     VStack(spacing: 3) {

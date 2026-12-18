@@ -214,3 +214,20 @@ extension AppModel {
         return SessionCLI.answer(200, info, text: id.uuidString, exit: .ok, json: json)
     }
 }
+
+extension AppModel {
+    /// An agent's quota as the sidebar, the phone and `account list` show it: only once the
+    /// account is in use (some quota used, or a session of that agent in the deck). A signed-in
+    /// account nobody uses here shows no limits.
+    var shownAntigravityUsage: AntigravityUsage? {
+        antigravityUsage.usage.flatMap { $0.isInUse || hasSession(of: .antigravity) ? $0 : nil }
+    }
+
+    var shownCodexUsage: CodexUsage? {
+        codexUsage.usage.flatMap { $0.isInUse || hasSession(of: .codex) ? $0 : nil }
+    }
+
+    private func hasSession(of agent: TerminalAgent) -> Bool {
+        deck.sessions.contains { $0.terminalAgent == agent }
+    }
+}

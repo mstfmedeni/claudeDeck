@@ -32,6 +32,8 @@ public struct CodexUsage: Codable, Sendable, Equatable {
     }
 
     public var windows: [Window]
+    /// Some quota is used (1% or more once rounded): an account nobody uses shows no limits.
+    public var isInUse: Bool { windows.contains { $0.usedPercent >= 0.5 } }
     /// "free", "plus", "pro"…
     public var plan: String?
     /// The limit is reached (a rate limit or the spend control).

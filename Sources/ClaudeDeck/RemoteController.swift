@@ -859,7 +859,7 @@ final class RemoteController {
         }
         var agents: [RemoteTerminalAgent] = []
         if model.agentAvailable(.antigravity) {
-            let quotas = model.antigravityUsage.usage?.groups.map { group -> RemoteTerminalAgent.Quota in
+            let quotas = model.shownAntigravityUsage?.groups.map { group -> RemoteTerminalAgent.Quota in
                 let fiveHour = group.buckets.first { $0.window == "5h" }
                 let week = group.buckets.first { $0.window == "weekly" }
                 return RemoteTerminalAgent.Quota(name: group.shortName,
@@ -870,7 +870,7 @@ final class RemoteController {
         }
         if model.agentAvailable(.codex) {
             // One quota row: the short window as "5h", the long one (a week, 30 days) as "week".
-            let quotas = model.codexUsage.usage.map { usage in
+            let quotas = model.shownCodexUsage.map { usage in
                 [RemoteTerminalAgent.Quota(name: "GPT",
                                            fiveHour: usage.shortWindow?.usedPercent, fiveHourResetsAt: usage.shortWindow?.resetsAt,
                                            week: usage.longWindow?.usedPercent, weekResetsAt: usage.longWindow?.resetsAt)]

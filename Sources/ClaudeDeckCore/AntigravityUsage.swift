@@ -51,6 +51,8 @@ public struct AntigravityUsage: Codable, Sendable, Equatable {
     }
 
     public var groups: [Group]
+    /// Some quota is used: an account nobody uses shows no limits.
+    public var isInUse: Bool { groups.contains { $0.buckets.contains { ($0.usedPercent ?? 0) > 0 } } }
     public var fetchedAt: Date
 
     public init(groups: [Group], fetchedAt: Date) {
