@@ -312,6 +312,9 @@ extension AppModel {
                 let renamed = await Task.detached { SimulatorsController.xcrun(["simctl", "rename", device, held], timeout: 30) }.value
                 if renamed.status == 0 { shownName = held }
             }
+            // PosterBoard crash-loops on a configuration without a descriptor identifier (SimPosterRepair.swift).
+            let posterFixes = await Task.detached { SimPosterRepair.repair(deviceDirectory: SimPosterRepair.deviceDirectory(udid: device)) }.value
+            if posterFixes > 0 { logAgent(callerName, inbound: true, "claudedeck sim acquire · \(name): removed \(posterFixes) broken PosterBoard configuration(s)") }
             // Slim first: a slim boot (shut down) or reboot (booted, profile differs) by simslim itself.
             let keepState = slimOptions.keepState
             let slim = await Task.detached {
