@@ -143,6 +143,11 @@ struct RootView: View {
     /// The Mac's screen in a session (iPad): the list is put away; its corner button brings it back.
     @State private var screenListOpen = false
 
+    /// A screen sharing session is on screen: the Mac Screen tab (iPhone) or row (iPad).
+    private var screenFillsWindow: Bool {
+        ScreenSharingStore.shared.hasSession && (Self.usesTabs ? phoneTab == .screen : selection == ScreenTab.id)
+    }
+
     var body: some View {
         // iPhone and narrow windows: the list is a stack, the modes don't apply.
         let mode = sizeClass == .regular ? sidebarMode : .full
@@ -250,6 +255,11 @@ struct RootView: View {
             }
         }
         .environment(\.sceneID, sceneID)
+        // The Mac's screen fills the window up to its top edge (its menu bar sits there), so the
+        // status bar goes away while it shows. The session view asks for this itself, but inside a
+        // split view or tab view the request doesn't reach the scene, so the root does it.
+        .statusBarHidden(screenFillsWindow)
+        .persistentSystemOverlays(screenFillsWindow ? .hidden : .automatic)
         .onAppear {
             store.sceneAppeared(sceneID)
             appearedAt = Date()
