@@ -613,8 +613,14 @@ final class RemoteController {
                 MainActor.assumeIsolated {
                     guard let model = self?.model else { return }
                     let catalog = RemoteSettingsCatalog(model: model)
-                    let error = change.flatMap { catalog.apply(key: $0.key, value: $0.value) }
-                    reply(catalog.form(), error)
+                    guard let change else { return reply(catalog.form(), nil) }
+                    let error = catalog.apply(key: change.key, value: change.value)
+                    // A moment later, so what the change started (the agent API listening, a
+                    // sync) shows in the answer; the phone already shows the new value.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(600))
+                        reply(catalog.form(), error)
+                    }
                 }
             }
             server.onAgentRegistration = { [weak self] id, approve, url, authHeader in

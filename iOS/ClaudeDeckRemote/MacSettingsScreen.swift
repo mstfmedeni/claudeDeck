@@ -115,6 +115,7 @@ private struct MacSettingRow: View {
             }
         }
         .disabled(!item.enabled)
+        .opacity(item.enabled ? 1 : 0.45)
     }
 
     @ViewBuilder
