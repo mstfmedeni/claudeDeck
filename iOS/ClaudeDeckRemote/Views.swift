@@ -634,7 +634,9 @@ struct SessionListView: View {
             if value.magnification < 0.87 { textSize = ConversationTextSize.listStep(textSize, by: -1) }
         })
         .navigationTitle(store.snapshot?.hostName ?? store.pairing?.hostName ?? "ClaudeDeck")
-        .searchable(text: $query, prompt: Text("Search sessions and projects"))
+        // Always shown: in the split view's sidebar (and the iPhone's tab) the automatic drawer
+        // never appeared.
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search sessions and projects"))
         .refreshable { store.reconnect() }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
