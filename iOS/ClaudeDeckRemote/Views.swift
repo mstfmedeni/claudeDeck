@@ -722,6 +722,8 @@ struct SessionListView: View {
                 case "addresses": AddressesView()
                 case "connectionlog": ConnectionLogView()
                 case "licenses": LicensesView()
+                case "macsettings": MacSettingsScreen()
+                case let id where id.hasPrefix("macsettings:"): MacSettingsCategoryScreen(categoryID: String(id.dropFirst(12)))
                 case "homefiles": DirectoryView(projectID: RemoteFiles.homeID, path: "", title: store.fileProject(RemoteFiles.homeID)?.name ?? "Home")
                 default: Text(sheet.id)
                 }
@@ -1791,6 +1793,9 @@ struct SettingsView: View {
                     }
                     if store.localNetworkDenied { LocalNetworkDeniedHint() }
                     NavigationLink("Connection Log") { ConnectionLogView() }
+                    if store.snapshot?.supports(RemoteSnapshot.Feature.settings) == true {
+                        NavigationLink("Mac Settings") { MacSettingsScreen() }
+                    }
                     if store.snapshot?.supports(RemoteSnapshot.Feature.agentDetails) == true {
                         NavigationLink("Agents") { AgentsScreen() }
                     }

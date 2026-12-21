@@ -609,6 +609,14 @@ final class RemoteController {
                     reply(model.remoteAgentDetails())
                 }
             }
+            server.onSettings = { [weak self] change, reply in
+                MainActor.assumeIsolated {
+                    guard let model = self?.model else { return }
+                    let catalog = RemoteSettingsCatalog(model: model)
+                    let error = change.flatMap { catalog.apply(key: $0.key, value: $0.value) }
+                    reply(catalog.form(), error)
+                }
+            }
             server.onAgentRegistration = { [weak self] id, approve, url, authHeader in
                 MainActor.assumeIsolated {
                     if approve { self?.model?.approveAgent(id, url: url ?? "", authHeader: authHeader ?? "") } else { self?.model?.rejectAgent(id) }

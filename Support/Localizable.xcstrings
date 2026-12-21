@@ -1,6 +1,256 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Adding an account and logging in happen on the Mac (Settings › Accounts).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hesap ekleme ve giriş Mac'te yapılır (Ayarlar › Hesaplar)."
+          }
+        }
+      }
+    },
+    "Agents are added and edited on the Mac (Settings › Agents).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajanlar Mac'te eklenir ve düzenlenir (Ayarlar › Ajanlar)."
+          }
+        }
+      }
+    },
+    "Codex (ChatGPT)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex (ChatGPT)"
+          }
+        }
+      }
+    },
+    "Codex sessions start from New Session menus and `claudedeck new --agent codex`; `claudedeck codex run --prompt -` runs one task headless.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex oturumları Yeni Oturum menülerinden ve `claudedeck new --agent codex` ile başlar; `claudedeck codex run --prompt -` tek bir işi arka planda çalıştırır."
+          }
+        }
+      }
+    },
+    "Coding Agents": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodlama Ajanları"
+          }
+        }
+      }
+    },
+    "Connections and the relay key are managed on the Mac (Settings › Duet).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlantılar ve aktarıcı anahtarı Mac'te yönetilir (Ayarlar › Duet)."
+          }
+        }
+      }
+    },
+    "Last sync": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son eşitleme"
+          }
+        }
+      }
+    },
+    "Mac Settings": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac Ayarları"
+          }
+        }
+      }
+    },
+    "Not Changed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştirilmedi"
+          }
+        }
+      }
+    },
+    "Not Connected": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlı Değil"
+          }
+        }
+      }
+    },
+    "Not found": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulunamadı"
+          }
+        }
+      }
+    },
+    "Not installed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulu değil"
+          }
+        }
+      }
+    },
+    "Not set": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlanmadı"
+          }
+        }
+      }
+    },
+    "Off: no new Antigravity sessions from the menus, the phone or `claudedeck new --agent antigravity` / `claudedeck agy run`, and its quota is no longer read. Open Antigravity terminals stay.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalıyken menülerden, telefondan ya da `claudedeck new --agent antigravity` / `claudedeck agy run` ile yeni Antigravity oturumu açılmaz ve kotası okunmaz. Açık Antigravity terminalleri kalır."
+          }
+        }
+      }
+    },
+    "Signing in to Codex happens on the Mac (Settings › Coding Agents).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex'e giriş Mac'te yapılır (Ayarlar › Kodlama Ajanları)."
+          }
+        }
+      }
+    },
+    "That value doesn't fit this setting.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değer bu ayara uymuyor."
+          }
+        }
+      }
+    },
+    "The Mac isn't connected.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac bağlı değil."
+          }
+        }
+      }
+    },
+    "The Mac's settings show once it's connected.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac bağlandığında ayarları burada görünür."
+          }
+        }
+      }
+    },
+    "The panel address and the API token are set on the Mac (Settings › ServerPlan); the token never leaves its keychain.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel adresi ve API anahtarı Mac'te ayarlanır (Ayarlar › ServerPlan); anahtar Mac'in anahtar zincirinden hiç çıkmaz."
+          }
+        }
+      }
+    },
+    "This phone's own connection (hosting, the local network, the password and pairing) is changed on the Mac, so it can't cut itself off.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu telefonun kendi bağlantısı (sunuculuk, yerel ağ, parola ve eşleştirme) Mac'te değiştirilir; böylece telefon kendi bağlantısını koparamaz."
+          }
+        }
+      }
+    },
+    "This setting can only be changed on the Mac.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu ayar yalnızca Mac'te değiştirilebilir."
+          }
+        }
+      }
+    },
+    "This setting can't be changed right now.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu ayar şu an değiştirilemez."
+          }
+        }
+      }
+    },
+    "Use Antigravity (agy)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity'yi kullan (agy)"
+          }
+        }
+      }
+    },
+    "Use Codex": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex'i kullan"
+          }
+        }
+      }
+    },
+    "Use a port between 1024 and 65535.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1024 ile 65535 arasında bir port girin."
+          }
+        }
+      }
+    },
     "No session or project matches": {
       "localizations": {
         "tr": {

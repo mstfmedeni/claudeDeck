@@ -88,6 +88,10 @@ final class RemoteStore {
     private(set) var permissionModes: [UUID: String] = [:]
     /// The Mac's agents and their activity (Agents screen; hosts with `Feature.agentDetails`).
     private(set) var agentDetails: RemoteAgentDetails?
+    /// The Mac's Settings (Mac Settings screen; hosts with `Feature.settings`).
+    private(set) var macSettings: RemoteSettingsForm?
+    /// Why the Mac didn't make the last settings change.
+    var macSettingsError: String?
     /// Messages with files on their way, by session (sending a few MB takes a moment).
     private(set) var sendingFiles: Set<UUID> = []
     /// Why the last message with files didn't go in.
@@ -531,6 +535,12 @@ final class RemoteStore {
         next.onAgentDetails = { [weak self] details in
             MainActor.assumeIsolated { self?.agentDetails = details }
         }
+        next.onSettingsForm = { [weak self] form, error in
+            MainActor.assumeIsolated {
+                self?.macSettings = form
+                if let error { self?.macSettingsError = error }
+            }
+        }
         next.onProjectActionResult = { [weak self] _, error in
             MainActor.assumeIsolated { self?.projectError = error }
         }
@@ -904,6 +914,18 @@ final class RemoteStore {
     /// Asks the Mac for its agents and their activity; `agentDetails` updates when it answers.
     @discardableResult
     func loadAgentDetails() -> Bool { send(.agentDetails) }
+
+    /// Asks the Mac for its settings; `macSettings` updates when it answers.
+    @discardableResult
+    func loadMacSettings() -> Bool { send(.settingsRequest) }
+
+    /// Changes one of the Mac's settings; the Mac answers with the refreshed settings.
+    @discardableResult
+    func setMacSetting(_ key: String, _ value: RemoteSettingValue) -> Bool {
+        guard send(.setSetting(key: key, value: value)) else { return false }
+        macSettings?.apply(key, value)
+        return true
+    }
 
     /// An agent that signed itself up on the Mac: approve or reject it (the next snapshot drops it).
     @discardableResult

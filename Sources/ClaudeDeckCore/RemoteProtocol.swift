@@ -285,6 +285,13 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     case portfolioWaitDone(id: String, done: Bool)
     /// Phone → host: send push notifications to this device (APNs.swift).
     case registerPush(token: Data, topic: String, environment: String, deviceName: String)
+    /// Phone → host: the Mac's settings (`Feature.settings`). Answered with `settingsForm`.
+    case settingsRequest
+    /// Host → phone: the settings, after a `settingsRequest` or a `setSetting` (error: why that
+    /// change wasn't made).
+    case settingsForm(RemoteSettingsForm, error: String?)
+    /// Phone → host: change one setting (RemoteSettings.swift); answered with `settingsForm`.
+    case setSetting(key: String, value: RemoteSettingValue)
     case ping
     case pong
     /// Either side, before closing.
@@ -528,7 +535,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         public static let portfolio = "portfolio"
         /// `terminalAgents` in the snapshot, `RemoteSession.terminalAgent`, `startAgent`.
         public static let terminalAgents = "terminalAgents"
-        public static let all: Set<String> = [terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// `settingsRequest` / `setSetting`, answered with `settingsForm` (the Mac's Settings).
+        public static let settings = "settings"
+        public static let all: Set<String> = [settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,

@@ -362,6 +362,8 @@ public final class RemoteServer: @unchecked Sendable {
     public var onAgentNoteAction: ((_ sessionID: UUID, _ noteID: UUID, _ action: AgentNoteAction) -> Void)?
     public var onAgentRegistration: ((_ agentID: UUID, _ approve: Bool, _ url: String?, _ authHeader: String?) -> Void)?
     public var onAgentDetails: ((_ reply: @escaping @Sendable (RemoteAgentDetails) -> Void) -> Void)?
+    /// `.settingsRequest` (key nil) and `.setSetting`: reply with the form and an error, if any.
+    public var onSettings: ((_ change: (key: String, value: RemoteSettingValue)?, _ reply: @escaping @Sendable (RemoteSettingsForm, String?) -> Void) -> Void)?
     /// A message with files; reply nil once it's going in, else why not.
     public var onSendPromptWithFiles: ((_ sessionID: UUID, _ text: String, _ files: [RemoteUpload], _ reply: @escaping @Sendable (String?) -> Void) -> Void)?
     /// The session's permission mode (after Shift+Tab when cycling); reply with what the screen shows.
@@ -683,6 +685,17 @@ public final class RemoteServer: @unchecked Sendable {
             case .agentDetails:
                 let channel = peer.channel
                 onAgentDetails? { [queue] details in queue.async { channel.send(.agentDetailsAre(details)) } }
+            case .settingsRequest:
+                let channel = peer.channel
+                onSettings?(nil) { [queue] form, error in queue.async { channel.send(.settingsForm(form, error: error)) } }
+            case .setSetting(let key, let value):
+                let channel = peer.channel
+                let value: RemoteSettingValue = if case .string(let text) = value {
+                    .string(String(text.prefix(RemoteSettingValue.maxText)))
+                } else { value }
+                onSettings?((String(key.prefix(200)), value)) { [queue] form, error in
+                    queue.async { channel.send(.settingsForm(form, error: error)) }
+                }
             case .sendPromptWithFiles(let sessionID, let text, let files)
                 where !files.isEmpty && files.reduce(0, { $0 + $1.data.count }) <= RemoteUpload.maxTotalBytes:
                 let channel = peer.channel
@@ -915,6 +928,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
     public var onProjectActionResult: ((_ projectID: UUID, _ error: String?) -> Void)?
     public var onPermissionMode: ((_ sessionID: UUID, _ mode: String?) -> Void)?
     public var onAgentDetails: ((RemoteAgentDetails) -> Void)?
+    /// `.settingsForm` answers (Mac Settings screen).
+    public var onSettingsForm: ((RemoteSettingsForm, String?) -> Void)?
     /// `.folder` answers (project picker).
     public var onFolder: ((RemoteMessage) -> Void)?
     public var onPastConversations: ((UUID, [RemotePastConversation]) -> Void)?
@@ -1334,6 +1349,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
             self.onPermissionMode?(id, mode)
         case .agentDetailsAre(let details) where authenticated:
             self.onAgentDetails?(details)
+        case .settingsForm(let form, let error) where authenticated:
+            self.onSettingsForm?(form, error)
         case .folder where authenticated:
             self.onFolder?(message)
         case .pastConversations(let projectID, let items) where authenticated:

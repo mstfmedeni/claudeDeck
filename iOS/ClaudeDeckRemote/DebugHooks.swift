@@ -144,10 +144,27 @@ final class DebugHooks {
                 try? FileManager.default.removeItem(at: url)
                 store.inboxUI.replyTo = String(file.dropLast(11))
             } else if file == "show.txt" {
-                // settings · files · newsession · addresses · licenses · homefiles
+                // settings · files · newsession · addresses · licenses · homefiles · macsettings · macsettings:<category>
                 let screen = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 try? FileManager.default.removeItem(at: url)
                 store.debugScreen = screen
+            } else if file == "macsetting.txt" {
+                // "<key> bool true|false" · "<key> number 3" · "<key> string text" · "<key> action" · "load"
+                let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                let parts = text.split(separator: " ", maxSplits: 2).map(String.init)
+                if parts.first == "load" {
+                    store.loadMacSettings()
+                } else if parts.count >= 2 {
+                    let value: RemoteSettingValue? = switch parts[1] {
+                    case "bool": .bool(parts.count > 2 && parts[2] == "true")
+                    case "number": parts.count > 2 ? Double(parts[2]).map { .number($0) } : nil
+                    case "string": .string(parts.count > 2 ? parts[2] : "")
+                    case "action": .action
+                    default: nil
+                    }
+                    if let value { store.setMacSetting(parts[0], value) }
+                }
             } else if file == "search.txt" || file == "filter.txt" {
                 // The session list's search text / filter (all · waiting · working).
                 let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -300,6 +317,10 @@ final class DebugHooks {
                 lines.append("  agent \(agent.name) \(agent.kind) \(agent.target) async=\(agent.async) follows=\(agent.followedProjects) send=\(agent.canSendDirectly) claudeAsk=\(agent.claudeCanAsk) registered=\(agent.registered)")
             }
             lines.append("  activity \(details.activity.count): \(details.activity.prefix(3).map { "\($0.agent): \($0.summary)" })")
+        }
+        if let form = store.macSettings {
+            lines.append("macSettings: \(form.categories.count) categories \(form.items.count) items error=\(store.macSettingsError ?? "-")")
+            for item in form.items { lines.append("  ms \(item.id) \(item.enabled ? "" : "(off) ")\(item.control) | \(item.title)") }
         }
         lines.append("terminalAgents: \(store.snapshot?.terminalAgents?.map { "\($0.id) quotas=\($0.quotas?.map { "\($0.name):\($0.fiveHour ?? -1)/\($0.week ?? -1)" } ?? [])" } ?? []) antigravity=\(store.antigravity != nil)")
         for session in store.snapshot?.sessions ?? [] {
