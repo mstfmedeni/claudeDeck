@@ -174,6 +174,7 @@ targets:
       - Sources/ClaudeDeckCore/RemoteDiscovery.swift
       - Sources/ClaudeDeckCore/ConversationLog.swift
       - Sources/ClaudeDeckCore/SessionChanges.swift
+      - Sources/ClaudeDeckCore/SidebarSearch.swift
       - Sources/ClaudeDeckCore/UnifiedDiff.swift
       - Sources/ClaudeDeckCore/RemoteEdits.swift
       - Sources/ClaudeDeckCore/RemoteFiles.swift

@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No session or project matches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşen oturum ya da proje yok"
+          }
+        }
+      }
+    },
     "Not connected to the Mac.": {
       "localizations": {
         "tr": {
@@ -17,6 +27,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önceki Mesajlar"
+          }
+        }
+      }
+    },
+    "Search sessions and projects": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum ve proje ara"
           }
         }
       }

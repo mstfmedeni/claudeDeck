@@ -7,7 +7,7 @@ import UIKit
 ///   agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
 ///   agy.txt (a prompt: Antigravity in the first project) ·
-///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
+///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
 ///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
 @MainActor
 final class DebugHooks {
@@ -148,6 +148,11 @@ final class DebugHooks {
                 let screen = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 try? FileManager.default.removeItem(at: url)
                 store.debugScreen = screen
+            } else if file == "search.txt" || file == "filter.txt" {
+                // The session list's search text / filter (all · waiting · working).
+                let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                if file == "search.txt" { store.debugSearch = text } else { store.debugFilter = text }
             } else if file == "screen.txt" {
                 // Empty: the paired Mac's screen (like claudedeck://screen); "tab": just the tab; "add": Add to Connections; else a vnc:// URL.
                 let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

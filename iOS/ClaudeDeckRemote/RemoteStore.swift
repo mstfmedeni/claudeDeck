@@ -157,6 +157,9 @@ final class RemoteStore {
 
     /// Simulator testing: a screen for the session list to open (DebugHooks' show.txt).
     var debugScreen: String?
+    /// Simulator testing (DebugHooks' search.txt / filter.txt): the session list's search and filter.
+    var debugSearch: String?
+    var debugFilter: String?
 
     /// Why the Mac couldn't rename a project's folder (shown, then cleared).
     var projectError: String?

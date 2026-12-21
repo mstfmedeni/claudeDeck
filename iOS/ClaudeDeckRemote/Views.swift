@@ -474,6 +474,9 @@ struct SessionListView: View {
     struct DebugSheet: Identifiable { let id: String }
     @AppStorage(ConversationTextSize.sidebarKey) private var textSize = ConversationTextSize.standard
     @AppStorage(ConversationTextSize.densityKey) private var density = 0
+    /// The search field and the All / Waiting / Working filter, like the Mac's sidebar.
+    @State private var query = ""
+    @AppStorage("list.filter") var filter: SessionListFilter = .all
 
     var body: some View {
         let all = store.snapshot?.sessions ?? []
@@ -485,8 +488,17 @@ struct SessionListView: View {
         let pinned = store.projects.filter(\.pinned)
         let pinnedNames = Set(pinned.map(\.name))
         let projectNames = sessions.map(\.project).reduce(into: [String]()) { if !$0.contains($1), !pinnedNames.contains($1) { $0.append($1) } }
+        let searching = !SidebarSearch.words(query).isEmpty
+        let narrowed = searching || filter != .all
         List(selection: $selection) {
             ConnectionBanner()
+            if !sessions.isEmpty || filter != .all {
+                SessionListFilterBar(filter: $filter, waiting: waiting.count,
+                                     working: sessions.filter(SessionListFilter.working.matches).count)
+            }
+            if narrowed {
+                narrowedRows(query: query, all: all, running: projects, known: store.projects)
+            } else {
             if !RootView.usesTabs { ScreenTabRow() }
             // A Mac with the dashboard: its card (with the usage); else the usage meter.
             if let dashboard = store.dashboard {
@@ -580,45 +592,7 @@ struct SessionListView: View {
                 Section {
                     DisclosureGroup {
                         ForEach(closed) { session in
-                            let terminal = session.isTerminal
-                            HStack {
-                                if terminal {
-                                    Image(systemName: session.terminalIcon).listFont(.caption).foregroundStyle(.secondary)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(session.name).listFont(.body).lineLimit(1)
-                                    if !session.project.isEmpty, !session.name.hasPrefix(session.project) {
-                                        Text(session.project).listFont(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                if canStart(session) {
-                                    Button { store.resumeSession(session.id, from: sceneID) } label: {
-                                        Text(terminal ? "Restart" : "Resume").listFont(.subheadline)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                }
-                            }
-                            .contextMenu {
-                                if canStart(session) {
-                                    Button { store.resumeSession(session.id, from: sceneID) } label: {
-                                        if terminal { Label("Restart", systemImage: "arrow.clockwise") } else { Label("Resume", systemImage: "play") }
-                                    }
-                                }
-                                if store.snapshot?.supports(RemoteSnapshot.Feature.sessionActions) == true {
-                                    if !terminal {
-                                        Button { store.sessionAction(session.id, .startFresh) } label: {
-                                            Label("Start Fresh", systemImage: "sparkles")
-                                        }
-                                    }
-                                    Button(role: .destructive) { store.sessionAction(session.id, .remove) } label: {
-                                        Label("Remove", systemImage: "trash")
-                                    }
-                                }
-                                Divider()
-                                projectMenu(session.project, running: projects[session.project] ?? [])
-                            }
+                            closedRow(session, running: projects[session.project] ?? [])
                         }
                     } label: {
                         Text("Closed sessions (\(closed.count))").listFont(.body, weight: .semibold)
@@ -645,6 +619,7 @@ struct SessionListView: View {
                 }
                 .environment(\.defaultMinListRowHeight, 30)
             }
+            }
             if let error = store.answerError {
                 Text(error).font(.footnote).foregroundStyle(.orange)
             }
@@ -659,6 +634,7 @@ struct SessionListView: View {
             if value.magnification < 0.87 { textSize = ConversationTextSize.listStep(textSize, by: -1) }
         })
         .navigationTitle(store.snapshot?.hostName ?? store.pairing?.hostName ?? "ClaudeDeck")
+        .searchable(text: $query, prompt: Text("Search sessions and projects"))
         .refreshable { store.reconnect() }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -697,6 +673,16 @@ struct SessionListView: View {
         }
         .sheet(isPresented: $showSettings) { NavigationStack { SettingsView() } }
         // Simulator testing (DebugHooks' show.txt): a screen opened without taps.
+        .onChange(of: store.debugSearch) { _, text in
+            guard let text else { return }
+            store.debugSearch = nil
+            query = text
+        }
+        .onChange(of: store.debugFilter) { _, text in
+            guard let text else { return }
+            store.debugFilter = nil
+            filter = SessionListFilter(rawValue: text) ?? .all
+        }
         .onChange(of: store.debugScreen) { _, screen in
             guard let screen else { return }
             store.debugScreen = nil
@@ -776,6 +762,50 @@ struct SessionListView: View {
 }
 
 extension SessionListView {
+
+    /// A closed session (Closed sessions, search results): Resume / Restart, and its menu.
+    @ViewBuilder
+    func closedRow(_ session: RemoteSession, running: [RemoteSession]) -> some View {
+        let terminal = session.isTerminal
+        HStack {
+            if terminal {
+                Image(systemName: session.terminalIcon).listFont(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.name).listFont(.body).lineLimit(1)
+                if !session.project.isEmpty, !session.name.hasPrefix(session.project) {
+                    Text(session.project).listFont(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if canStart(session) {
+                Button { store.resumeSession(session.id, from: sceneID) } label: {
+                    Text(terminal ? "Restart" : "Resume").listFont(.subheadline)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .contextMenu {
+            if canStart(session) {
+                Button { store.resumeSession(session.id, from: sceneID) } label: {
+                    if terminal { Label("Restart", systemImage: "arrow.clockwise") } else { Label("Resume", systemImage: "play") }
+                }
+            }
+            if store.snapshot?.supports(RemoteSnapshot.Feature.sessionActions) == true {
+                if !terminal {
+                    Button { store.sessionAction(session.id, .startFresh) } label: {
+                        Label("Start Fresh", systemImage: "sparkles")
+                    }
+                }
+                Button(role: .destructive) { store.sessionAction(session.id, .remove) } label: {
+                    Label("Remove", systemImage: "trash")
+                }
+            }
+            Divider()
+            projectMenu(session.project, running: running)
+        }
+    }
     /// Resume each of a project's closed sessions (an inactive project's dot and menu).
     @ViewBuilder
     func resumeButtons(_ closed: [RemoteSession]) -> some View {
