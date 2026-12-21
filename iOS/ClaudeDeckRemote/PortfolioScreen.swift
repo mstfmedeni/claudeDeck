@@ -257,21 +257,7 @@ struct PortfolioScreen: View {
     }
 
     private func pill(_ title: String, count: Int, color: Color, on: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.snappy) { action() }
-        } label: {
-            HStack(spacing: 5) {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("\(count)").font(.subheadline.weight(.bold).monospacedDigit()).opacity(0.75)
-            }
-            .foregroundStyle(on ? Color.white : color)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(on ? color : color.opacity(0.14), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        StagePill(title: title, count: count, color: color, on: on, action: action)
     }
 
     @ViewBuilder

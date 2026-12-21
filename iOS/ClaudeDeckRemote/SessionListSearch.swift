@@ -98,3 +98,74 @@ extension SessionListView {
         return filter == .waiting ? "Nothing is waiting for you" : "No running sessions"
     }
 }
+
+/// The Inactive section's filter by the Portfolio stage: every project, one stage, or the
+/// projects without one ("Other"). Stored as the stage's raw value; "" is All.
+enum InactiveStage {
+    static let all = ""
+    static let other = "other"
+
+    /// The key a project files under: its app's known stage, else Other.
+    static func key(_ project: RemoteProject, apps: [UUID: PortfolioApp]) -> String {
+        apps[project.id]?.stage?.rawValue ?? other
+    }
+}
+
+/// "All 12 · In review 2 · Live in store 5 · Other 4" over the inactive projects; shown only when
+/// at least one of them has a stage. A tap narrows the section, a second tap (or All) widens it.
+struct InactiveStageBar: View {
+    @Binding var selection: String
+    let counts: [String: Int]
+    let total: Int
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                StagePill(title: String(localized: "All"), count: total, color: .accentColor, on: selection == InactiveStage.all) {
+                    selection = InactiveStage.all
+                }
+                ForEach(AppStage.allCases.filter { (counts[$0.rawValue] ?? 0) > 0 }, id: \.self) { stage in
+                    StagePill(title: stage.title, count: counts[stage.rawValue] ?? 0, color: PortfolioStageChip.color(stage),
+                              on: selection == stage.rawValue) {
+                        selection = selection == stage.rawValue ? InactiveStage.all : stage.rawValue
+                    }
+                }
+                if let other = counts[InactiveStage.other], other > 0 {
+                    StagePill(title: String(localized: "Other"), count: other, color: .secondary, on: selection == InactiveStage.other) {
+                        selection = selection == InactiveStage.other ? InactiveStage.all : InactiveStage.other
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+    }
+}
+
+/// A stage pill: tinted, filled while selected (the Portfolio screen and the Inactive section).
+struct StagePill: View {
+    let title: String
+    let count: Int
+    let color: Color
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) { action() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(count)").font(.subheadline.weight(.bold).monospacedDigit()).opacity(0.75)
+            }
+            .foregroundStyle(on ? Color.white : color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(on ? color : color.opacity(0.14), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}

@@ -468,6 +468,8 @@ struct SessionListView: View {
     @State private var renamingProject: RemoteProject?
     @State private var renameText = ""
     @AppStorage("list.inactiveExpanded") private var inactiveExpanded = true
+    /// The Inactive section's Portfolio stage filter (`InactiveStage`).
+    @AppStorage("list.inactiveStage") private var inactiveStage = InactiveStage.all
     @State private var showAddProject = false
     @State private var showFiles = false
     @State private var debugSheet: DebugSheet?
@@ -601,9 +603,18 @@ struct SessionListView: View {
             }
             // Like the Mac's sidebar: projects with nothing running, at the bottom.
             let inactive = store.projects.filter { !$0.pinned && projects[$0.name] == nil }
+            let apps = Dictionary((store.portfolio?.apps ?? []).map { ($0.projectID, $0) }, uniquingKeysWith: { first, _ in first })
+            let stageCounts = Dictionary(grouping: inactive, by: { InactiveStage.key($0, apps: apps) }).mapValues(\.count)
+            // The bar only when some inactive project has a stage; a stage no project has any more is All.
+            let staged = stageCounts.keys.contains { $0 != InactiveStage.other }
+            let stageShown = staged && stageCounts[inactiveStage] != nil ? inactiveStage : InactiveStage.all
+            let inactiveShown = stageShown == InactiveStage.all ? inactive : inactive.filter { InactiveStage.key($0, apps: apps) == stageShown }
             if !inactive.isEmpty {
                 Section(isExpanded: $inactiveExpanded) {
-                    ForEach(inactive) { project in
+                    if staged {
+                        InactiveStageBar(selection: $inactiveStage, counts: stageCounts, total: inactive.count)
+                    }
+                    ForEach(inactiveShown) { project in
                         let resumable = closed.filter { $0.project == project.name && canStart($0) }
                         ProjectRow(name: project.name, pinned: false, count: 0, resumable: resumable, compact: true) { AnyView(newItems(project.id)) }
                         .modifier(ListRowDensity(minimum: 1))
