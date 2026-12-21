@@ -89,7 +89,10 @@ final class AgentAPIController {
         case .notes:
             guard let body = try? AgentJSON.decode(AgentNoteBody.self, from: request.body),
                   !body.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !body.agent.isEmpty else { return .error(400, "bad_request") }
-            guard model.deck.session(body.sessionId) != nil else { return .error(404, "unknown_session") }
+            // A session that closed itself after asking still gets its answer (it resumes for it).
+            let awaited = body.requestId.flatMap(UUID.init(uuidString:)).map { request in
+                model.agentNotes[body.sessionId]?.contains { $0.id == request } == true } ?? false
+            guard model.deck.session(body.sessionId) != nil || awaited else { return .error(404, "unknown_session") }
             let id = model.receiveNote(requestID: body.requestId, sessionID: body.sessionId, agent: body.agent, text: body.text)
             model.logAgent(body.agent, inbound: true, "note · \(model.deck.session(body.sessionId)?.name ?? "")")
             return .json(200, ["note_id": id.uuidString])
@@ -105,19 +108,27 @@ final class AgentAPIController {
             }
             guard model.terminals.isRunning(id) else { return .error(409, "not_running") }
             guard !model.status(of: id).display.isBlocked else { return .error(409, "blocked") }
-            model.rememberAgentPrompt(body.text, in: id)
-            if let failure = model.typePrompt(body.text, into: id) {
+            let text = AgentPromptDone.prefixed(body.text, agent: body.agent)
+            model.rememberAgentPrompt(text, in: id)
+            if let failure = model.typePrompt(text, into: id) {
                 model.logAgent(body.agent, inbound: true, failure, ok: false)
                 return .error(409, "blocked")
             }
+            let requestID = model.expectPromptDone(in: id, agent: body.agent)
             model.logAgent(body.agent, inbound: true, "prompt → Claude · \(session.name)")
-            return .json(200, ["delivered": "claude"])
+            var answer = ["delivered": "claude"]
+            if let requestID { answer["request_id"] = requestID.uuidString }
+            return .json(200, answer)
         case .newSession(let projectID):
             guard let body = try? AgentJSON.decode(AgentNewSessionBody.self, from: request.body), !body.agent.isEmpty else { return .error(400, "bad_request") }
             guard model.deck.project(projectID) != nil else { return .error(404, "unknown_project") }
-            guard let id = model.startClaudeSession(in: projectID, name: body.name, prompt: body.prompt) else { return .error(409, "not_started") }
+            let prompt = body.prompt.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            guard let id = model.startClaudeSession(in: projectID, name: body.name ?? prompt.flatMap { $0.split(separator: "\n").first.map(String.init) },
+                                                    prompt: prompt.map { AgentPromptDone.prefixed($0, agent: body.agent) }) else { return .error(409, "not_started") }
             model.logAgent(body.agent, inbound: true, "new session · \(model.deck.project(projectID)?.name ?? "")")
-            return .json(200, ["session_id": id.uuidString])
+            var answer = ["session_id": id.uuidString]
+            if prompt != nil, let requestID = model.expectPromptDone(in: id, agent: body.agent) { answer["request_id"] = requestID.uuidString }
+            return .json(200, answer)
         }
     }
 

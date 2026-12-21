@@ -120,6 +120,34 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   $API/v1/projects/$PROJECT/sessions
 ```
 
+### The result of a prompt goes back to the agent (`session.prompt_done`, 0.6.99)
+
+A prompt a webhook agent types into a session (`/v1/sessions/{id}/prompt`, or the `prompt` of
+`/v1/projects/{id}/sessions`) starts with one line, so Claude knows who sent it:
+
+```
+[<agent>'dan, ClaudeDeck üzerinden · sonuç ona otomatik dönecek]
+```
+
+The answer carries a `request_id`. ClaudeDeck keeps **one** waiting record per session (a newer
+prompt replaces it) and, once, POSTs to that agent's webhook only (same Authorization header):
+
+```json
+{"event":"session.prompt_done","agent":"…","request_id":"…","session_id":"…","session_name":"…",
+ "project":"…","state":"completed","last_message":"…","diff_summary":"2 files, +40 −12: A.swift, B.md",
+ "truncated":false}
+```
+
+- `state`: `completed` (the turn ended), `waiting_permission` / `waiting_question` (Claude stopped
+  for the owner), `error` (the session stopped). The record is deleted as soon as it's sent, so a
+  permission or question wait ends it: work that goes on after the owner answers doesn't send a
+  second event.
+- `last_message` is Claude's last answer with credential-looking strings masked, cut so the whole
+  body stays under 2.2 KB (`truncated: true`); `diff_summary` counts the uncommitted changes.
+- A record is dropped without a webhook after 6 hours, when its session or agent is removed, and
+  on a ClaudeDeck restart (records are kept in memory only). Only webhook agents get it.
+- Answer `200`; no reply is needed. Nothing else (other sessions, every turn) is sent.
+
 ## Claude asking an agent itself
 
 A Claude session can ask an agent on its own, from its terminal:

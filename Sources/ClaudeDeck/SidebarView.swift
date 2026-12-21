@@ -21,8 +21,13 @@ struct SidebarView: View {
         let layout = layoutController.shown ?? latest
         let waiting = model.waitingSessions
         let agentGroups = model.agentTreeGroups
+        let searching = !SidebarSearch.words(query).isEmpty
         ScrollViewReader { proxy in
             list(layout)
+                // While searching only the matches show: the list (an AppKit table that can draw
+                // over SwiftUI content) is hidden, not left under the results.
+                .opacity(searching ? 0 : 1)
+                .allowsHitTesting(!searching)
                 .onChange(of: latest, initial: true) { _, value in
                     layoutController.offer(value, userActionAt: model.lastUserLayoutAction)
                 }
@@ -45,7 +50,7 @@ struct SidebarView: View {
                 }
         }
         .overlay {
-            if !SidebarSearch.words(query).isEmpty {
+            if searching {
                 SidebarSearchResults(query: query) { query = "" }
                     .sidebarStyle(scale: textScale, density: density)
             }
@@ -1244,6 +1249,10 @@ struct SidebarSearchResults: View {
             }
         }
         .listStyle(.sidebar)
+        // A sidebar list is see-through (vibrancy): without its own background the session
+        // list under this overlay shows through and the results look buried behind it.
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func resultRow(_ session: DeckSession) -> some View {

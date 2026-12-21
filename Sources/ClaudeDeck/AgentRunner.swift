@@ -106,6 +106,20 @@ enum AgentRunner {
         return try reply(from: data)
     }
 
+    /// A one-way event to a webhook agent (`session.prompt_done`): only the status counts.
+    static func notify(_ profile: AgentProfile, body: Data) async throws {
+        let url = try webhookURL(profile.webhookURL)
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let auth = AgentKeychain.webhookAuthorization(profile.id).map(AgentCompletion.authorization), !auth.isEmpty {
+            request.setValue(auth, forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = body
+        let (data, response) = try await limitedData(for: request)
+        try check(response, data)
+    }
+
     /// The models the key can use (Settings' picker), sorted.
     static func xaiModels() async throws -> [String] {
         guard let key = AgentKeychain.xaiKey, !key.isEmpty else { throw Failure.noKey }

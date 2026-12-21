@@ -195,6 +195,57 @@ extension AppModel {
         }
     }
 
+    // MARK: Results of prompts agents sent
+
+    /// A webhook agent typed a prompt into `sessionID`: its result goes back to it once. Returns
+    /// the request id (nil for agents without a webhook, which have nowhere to get it).
+    @discardableResult
+    func expectPromptDone(in sessionID: UUID, agent name: String) -> UUID? {
+        guard let agent = agent(named: name), agent.usesWebhook else { return nil }
+        let wait = AgentPromptWait(agentID: agent.id, agentName: agent.name)
+        agentPromptWaits[sessionID] = wait
+        return wait.requestID
+    }
+
+    /// On every status change: sends `session.prompt_done` for waits whose turn ended or that
+    /// stopped for the owner; drops stale ones and ones whose session or agent is gone.
+    func checkAgentPromptWaits() {
+        guard !agentPromptWaits.isEmpty else { return }
+        for (id, wait) in agentPromptWaits {
+            guard deck.session(id) != nil, let agent = agents.first(where: { $0.id == wait.agentID }), agent.usesWebhook else {
+                agentPromptWaits[id] = nil
+                continue
+            }
+            switch AgentPromptDone.step(wait, state: Self.stateName(status(of: id).display), running: terminals.isRunning(id)) {
+            case .wait:
+                break
+            case .markWorking:
+                agentPromptWaits[id]?.sawWorking = true
+            case .drop:
+                agentPromptWaits[id] = nil
+                logAgent(agent.name, inbound: false, "prompt result dropped (no answer in 6 h) · \(deck.session(id)?.name ?? "")", ok: false)
+            case .send(let state):
+                agentPromptWaits[id] = nil
+                sendPromptDone(wait, agent: agent, sessionID: id, state: state)
+            }
+        }
+    }
+
+    private func sendPromptDone(_ wait: AgentPromptWait, agent: AgentProfile, sessionID: UUID, state: AgentPromptDone.State) {
+        let snapshot = contextSnapshot(sessionID)
+        Task { @MainActor [weak self] in
+            let context = await snapshot.gather(request: "")
+            let payload = AgentPromptDone.payload(wait: wait, sessionID: sessionID, sessionName: snapshot.sessionName,
+                                                  project: snapshot.project.name, state: state, lastMessage: context.lastReply, diff: context.diff)
+            do {
+                try await AgentRunner.notify(agent, body: AgentJSON.encode(payload))
+                self?.logAgent(agent.name, inbound: false, "session.prompt_done (\(state.rawValue)) · \(snapshot.sessionName)")
+            } catch {
+                self?.logAgent(agent.name, inbound: false, "session.prompt_done failed · \(snapshot.sessionName): \(error.localizedDescription)", ok: false)
+            }
+        }
+    }
+
     static func promptKey(_ text: String) -> String {
         String(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(120))
     }
@@ -266,9 +317,10 @@ extension AppModel {
     /// the note stays for the owner, with the reason.
     func deliverClaudeAskAnswer(_ noteID: UUID, in sessionID: UUID) {
         guard let note = agentNotes[sessionID]?.first(where: { $0.id == noteID }), note.claudeAsked == true,
-              note.reply != nil, deck.session(sessionID)?.kind == .claude else { return }
+              note.reply != nil, (deck.session(sessionID)?.kind ?? .claude) == .claude,
+              deck.session(sessionID) != nil || deck.tombstone(sessionID) != nil else { return }
         let text = AgentHandoff.answer(from: note)
-        let name = deck.session(sessionID)?.name ?? ""
+        let name = deck.session(sessionID)?.name ?? deck.tombstone(sessionID)?.name ?? ""
         let outcome: String
         if terminals.isRunning(sessionID) {
             rememberAgentPrompt(text, in: sessionID)
@@ -500,7 +552,7 @@ extension AppModel {
             askAgents(targets.map(\.id), about: sessionID, request: form.request, event: .claudeAsk)
             let names = targets.map(\.name)
             return .json(200, ["asked": names.joined(separator: ", "),
-                               "answer": "Each answer comes to the user as a note in ClaudeDeck; they decide whether it reaches you."])
+                               "answer": "The answer comes back to this session as a message (\"<agent> answered your question: …\"); no need to wait or poll."])
         default:
             return .error(405, "method_not_allowed")
         }

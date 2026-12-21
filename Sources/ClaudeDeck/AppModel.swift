@@ -81,6 +81,8 @@ final class AppModel {
     @ObservationIgnored var queueWatchdogTask: Task<Void, Never>?
     /// Agents' notes by session (in memory; see AppModel+Agents).
     var agentNotes: [UUID: [AgentNote]] = [:]
+    /// Prompts agents typed into sessions whose result goes back to them (AgentPromptDone).
+    @ObservationIgnored var agentPromptWaits: [UUID: AgentPromptWait] = [:]
     /// Bumped on every change to a session's notes (remotes see it in the snapshot).
     @ObservationIgnored var agentNotesRevision: [UUID: Int] = [:]
     /// Agents' activity log (newest last).
@@ -667,6 +669,7 @@ final class AppModel {
         onCountsChanged?()
         drainQueues()
         triggerAgents()
+        checkAgentPromptWaits()
         watchInboxTurns(initial: initial)
     }
 
@@ -722,6 +725,7 @@ final class AppModel {
         onCountsChanged?()
         drainQueues()
         triggerAgents()
+        checkAgentPromptWaits()
     }
 
     private func notifyKey(_ id: UUID) -> String? {
