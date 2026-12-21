@@ -61,7 +61,7 @@ public struct AgentRegistration: Codable, Identifiable, Sendable, Equatable {
 
     /// The profile it becomes once approved: a webhook, every permission off.
     public var profile: AgentProfile {
-        AgentProfile(id: id, name: name, webhookURL: url, async: async)
+        AgentProfile(id: id, name: name, webhookURL: url, async: async, description: description)
     }
 }
 

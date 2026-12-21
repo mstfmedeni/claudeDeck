@@ -130,6 +130,11 @@ claudedeck-ask all "review the last change"   # every agent Claude may ask
 claudedeck-ask --list                          # which ones those are
 ```
 
+`--list` prints `{"agents":[names],"details":[{"name":…,"description":…}]}`. The description is
+the one an agent registered with, editable in Settings › Agents › Edit… (shown under the name in
+the list since 0.6.98), so sessions can tell which agent is which (for example "Grok bot: web and
+X search").
+
 - Only **approved** agents with **Claude may ask it from its session** ticked (Settings › Agents ›
   Edit…; off by default, also for agents that registered themselves) can be asked. Others answer
   `403 not_allowed`, pending ones `409 not_approved`, unknown names `404`.

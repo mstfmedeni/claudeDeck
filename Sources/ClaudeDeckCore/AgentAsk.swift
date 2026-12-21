@@ -35,6 +35,22 @@ public enum AgentAsk {
     /// The agents Claude may ask, for `GET /v1/ask` and `claudedeck-ask --list`.
     public static func list(_ profiles: [AgentProfile]) -> [String] { profiles.filter(\.claudeCanAsk).map(\.name) }
 
+    /// The same agents with what they are (`details` in `GET /v1/ask`), so a session can tell
+    /// which one to ask.
+    public static func details(_ profiles: [AgentProfile]) -> [[String: String]] {
+        profiles.filter(\.claudeCanAsk).map { ["name": $0.name, "description": $0.description] }
+    }
+
+    /// `GET /v1/ask`.
+    public struct Listing: Encodable, Sendable {
+        public var agents: [String]
+        public var details: [[String: String]]
+        public init(_ profiles: [AgentProfile]) {
+            agents = AgentAsk.list(profiles)
+            details = AgentAsk.details(profiles)
+        }
+    }
+
     /// `agent=…&request=…` (form-encoded, what `curl --data-urlencode` sends).
     public static func form(_ body: Data) -> (agent: String, request: String)? {
         guard let text = String(data: body, encoding: .utf8) else { return nil }
@@ -49,7 +65,7 @@ public enum AgentAsk {
     public static let script = #"""
     #!/bin/sh
     # claudedeck-ask: ask a ClaudeDeck agent about this Claude session. The answer comes back to
-    # the user as a note in ClaudeDeck (they decide whether it reaches Claude).
+    # this session as a message (a note for the user only when it can't).
     #   claudedeck-ask "<agent>" "<what to look at>"
     #   claudedeck-ask all "<what to look at>"     every agent you may ask
     #   claudedeck-ask --list                      the agents you may ask

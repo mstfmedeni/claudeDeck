@@ -482,7 +482,7 @@ extension AppModel {
         guard let session = deck.session(sessionID), session.kind == .claude else { return .error(404, "unknown_session") }
         switch request.method {
         case "GET":
-            return .json(200, ["agents": AgentAsk.list(agents)])
+            return .json(200, AgentAsk.Listing(agents))
         case "POST":
             guard request.body.count <= AgentRegistry.maxBodyBytes else { return .error(413, "too_large") }
             guard let form = AgentAsk.form(request.body) else { return .error(400, "bad_request") }

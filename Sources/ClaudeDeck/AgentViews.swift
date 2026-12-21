@@ -20,6 +20,9 @@ struct AgentsSettingsSection: View {
                     Image(systemName: agent.usesWebhook ? "link" : "sparkles").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(agent.name)
+                        if !agent.description.isEmpty {
+                            Text(agent.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
                         Text(agent.usesWebhook ? (agent.webhookURL ?? "") : (agent.model.isEmpty ? String(localized: "No model picked") : agent.model))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -39,7 +42,7 @@ struct AgentsSettingsSection: View {
         } header: {
             Text("Agents")
         } footer: {
-            Text("Grok bots (a system prompt and a model, through the xAI API) or any service behind a webhook. Ask them about a session from its menu or the phone; their answers come back as notes, and you choose whether Claude gets them. The session's last message, Claude's answer and the uncommitted changes are sent to the agent.")
+            Text("Grok bots (a system prompt and a model, through the xAI API) or any service behind a webhook. Ask them about a session from its menu or the phone; their answers come back as notes, and you choose whether Claude gets them (answers to a session's own claudedeck-ask go straight back to it). The session's last message, Claude's answer and the uncommitted changes are sent to the agent.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .sheet(item: $editing) { agent in AgentEditor(agent: agent) }
@@ -424,6 +427,8 @@ struct AgentEditor: View {
             Text("Agent").font(.headline)
             Form {
                 TextField("Name", text: $agent.name)
+                TextField("Description", text: $agent.description, prompt: Text("What it is and does, e.g. Grok bot: web and X search"), axis: .vertical)
+                    .lineLimit(1...3)
                 Picker("Runs on", selection: $useWebhook) {
                     Text("xAI API (Grok)").tag(false)
                     Text("Webhook").tag(true)
@@ -469,7 +474,7 @@ struct AgentEditor: View {
                     }
                 }
                 Toggle("May type into Claude through the local API (otherwise its texts become notes)", isOn: $agent.canSendDirectly)
-                Toggle("Claude may ask it from its session (claudedeck-ask; the answer is a note for you)", isOn: $agent.claudeCanAsk)
+                Toggle("Claude may ask it from its session (claudedeck-ask; the answer goes back to that session)", isOn: $agent.claudeCanAsk)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Instructions (system prompt)")
                     TextEditor(text: $agent.systemPrompt)

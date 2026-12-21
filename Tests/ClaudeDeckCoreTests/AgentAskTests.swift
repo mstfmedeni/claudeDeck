@@ -90,4 +90,20 @@ import Testing
         #expect(again.claudeAsked == true)
         #expect(AgentHandoff.answer(from: note) == "Grok answered your question:\n\nYes")
     }
+
+    @Test func descriptionsSurviveApprovalAndOlderProfilesGetTheirs() throws {
+        let record = AgentRegistration(name: "kod checker", url: "https://g.example.com", async: true, description: "Grok bot: web and X search")
+        #expect(record.profile.description == "Grok bot: web and X search")
+        var profile = record.profile
+        profile.claudeCanAsk = true
+        #expect(AgentAsk.details([profile]) == [["name": "kod checker", "description": "Grok bot: web and X search"]])
+        // Saved before profiles kept one: the settings fill it from the registration.
+        var settings = DeckSettings()
+        var old = profile
+        old.description = ""
+        settings.agents = [old]
+        settings.agentRegistrations = [record]
+        let loaded = try JSONDecoder().decode(DeckSettings.self, from: JSONEncoder().encode(settings))
+        #expect(loaded.agents.first?.description == "Grok bot: web and X search")
+    }
 }

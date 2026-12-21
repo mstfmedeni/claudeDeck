@@ -23,11 +23,15 @@ public struct AgentProfile: Codable, Identifiable, Sendable, Equatable {
     /// A Claude session may ask it by itself (`claudedeck-ask`, AgentAsk); the answer goes back to
     /// that session (AppModel.deliverClaudeAskAnswer), a note only when it can't.
     public var claudeCanAsk: Bool
+    /// What it is and does, for the user and for sessions choosing whom to ask (`claudedeck-ask
+    /// --list`); a self-registered agent starts with the description it sent.
+    public var description: String
 
     public init(id: UUID = UUID(), name: String, model: String = "", systemPrompt: String = "", webhookURL: String? = nil,
                 async: Bool = false, autoTrigger: Bool = false, autoProjects: [UUID] = [], canSendDirectly: Bool = false,
-                claudeCanAsk: Bool = false) {
+                claudeCanAsk: Bool = false, description: String = "") {
         self.id = id
+        self.description = description
         self.name = name
         self.model = model
         self.systemPrompt = systemPrompt
@@ -55,6 +59,7 @@ public struct AgentProfile: Codable, Identifiable, Sendable, Equatable {
         autoProjects = try c.decodeIfPresent([UUID].self, forKey: .autoProjects) ?? []
         canSendDirectly = try c.decodeIfPresent(Bool.self, forKey: .canSendDirectly) ?? false
         claudeCanAsk = try c.decodeIfPresent(Bool.self, forKey: .claudeCanAsk) ?? false
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
     }
 
     public var usesWebhook: Bool { !(webhookURL ?? "").trimmingCharacters(in: .whitespaces).isEmpty }

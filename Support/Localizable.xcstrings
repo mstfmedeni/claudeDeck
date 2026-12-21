@@ -851,12 +851,12 @@
         }
       }
     },
-    "Claude may ask it from its session (claudedeck-ask; the answer is a note for you)": {
+    "Claude may ask it from its session (claudedeck-ask; the answer goes back to that session)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude oturumundan ona sorabilir (claudedeck-ask; cevap sana not olarak gelir)"
+            "value": "Claude oturumundan ona sorabilir (claudedeck-ask; cevap o oturuma geri gider)"
           }
         }
       }
@@ -10452,12 +10452,12 @@
         }
       }
     },
-    "Grok bots (a system prompt and a model, through the xAI API) or any service behind a webhook. Ask them about a session from its menu or the phone; their answers come back as notes, and you choose whether Claude gets them. The session's last message, Claude's answer and the uncommitted changes are sent to the agent.": {
+    "Grok bots (a system prompt and a model, through the xAI API) or any service behind a webhook. Ask them about a session from its menu or the phone; their answers come back as notes, and you choose whether Claude gets them (answers to a session's own claudedeck-ask go straight back to it). The session's last message, Claude's answer and the uncommitted changes are sent to the agent.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok botları (xAI API üzerinden bir sistem talimatı ve bir model) ya da webhook arkasındaki herhangi bir servis. Oturum menüsünden ya da telefondan onlara sorabilirsin; cevapları not olarak gelir, Claude'a gidip gitmeyeceğine sen karar verirsin. Ajana oturumun son mesajı, Claude'un cevabı ve commit edilmemiş değişiklikler gönderilir."
+            "value": "Grok botları (xAI API üzerinden bir sistem talimatı ve bir model) ya da webhook arkasındaki herhangi bir servis. Oturum menüsünden ya da telefondan onlara sorabilirsin; cevapları not olarak gelir, Claude'a gidip gitmeyeceğine sen karar verirsin (oturumun kendi claudedeck-ask sorularının cevapları doğrudan ona döner). Ajana oturumun son mesajı, Claude'un cevabı ve commit edilmemiş değişiklikler gönderilir."
           }
         }
       }
@@ -28048,6 +28048,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bağlayıcıyı claude.ai'de eklemeden önce Bağlantı Ekle'ye bas: 15 dakika boyunca bir giriş isteği gelebilir ve onu burada, Mac'te onaylarsın. Bu sürenin dışında giriş istekleri kart açılmadan reddedilir."
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açıklama"
+          }
+        }
+      }
+    },
+    "What it is and does, e.g. Grok bot: web and X search": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne olduğu ve ne yaptığı, örn. Grok botu: web ve X araması"
           }
         }
       }
