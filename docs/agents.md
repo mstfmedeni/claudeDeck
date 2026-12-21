@@ -134,8 +134,11 @@ claudedeck-ask --list                          # which ones those are
   Edit…; off by default, also for agents that registered themselves) can be asked. Others answer
   `403 not_allowed`, pending ones `409 not_approved`, unknown names `404`.
 - The agent gets the same request a user's Ask Agent sends, with `event: "session.claude_ask"` and
-  Claude's text as `user_request`. **Its answer comes to you as a note**, marked "Claude asks"; it
-  reaches Claude only if you send it on (or the agent may type into Claude).
+  Claude's text as `user_request`. **Its answer goes back to the asking session** (since 0.6.97),
+  as "<agent> answered your question: …": queued for its next turn when it runs, or, when a session
+  stopped it, resuming it with the answer as its first message. Only when it can't (the owner
+  stopped the session, no room to resume) does the answer stay as a note marked "Claude asks",
+  for you to send on. Past Reviews shows these as Sent/Queued.
 - At most 5 asks per session in 10 minutes (`429 too_many_asks`). Every ask is in the Activity Log.
 - How it works: each Claude session ClaudeDeck starts gets `CLAUDEDECK_ASK_TOKEN` (a token for that
   session only, not the API's), `CLAUDEDECK_ASK_URL` and `CLAUDEDECK_ASK` (the command's absolute
@@ -143,7 +146,7 @@ claudedeck-ask --list                          # which ones those are
   local API, which must be on. Sessions started before 0.5.0 don't have these: restart them.
 - Claude doesn't know about the command unless told. Tell it in a message, or add a line to the
   project's `CLAUDE.md`, for example: *"To get a second opinion, run `"$CLAUDEDECK_ASK" "Grok Bot"
-  "<question>"`; the answer goes to the user."*
+  "<question>"`; the answer comes back to you as a message."*
 
 ## Command-line tool for sessions
 

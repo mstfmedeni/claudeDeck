@@ -777,7 +777,7 @@ chosen projects by themselves, and bots on this Mac can use a local API (127.0.0
 A bot can also register itself through that API (`POST /v1/agents`); it gets nothing until you
 approve it in Settings › Agents, the sidebar, the notification or the phone. Grok Bot agents register
 without a URL, and you paste the routine's webhook URL and header in the approval form. A Claude session can ask
-the agents you allow by itself (`claudedeck-ask`); their answers still come to you as notes.
+the agents you allow by itself (`claudedeck-ask`); their answers go back to that session.
 Setup, payload and endpoints: [docs/agents.md](docs/agents.md).
 
 **Command-line tool for sessions** (Settings › Agents, off by default): with it on, every session and

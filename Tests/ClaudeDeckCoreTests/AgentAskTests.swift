@@ -80,4 +80,14 @@ import Testing
         #expect(script.contains("--data-urlencode \"agent=$1\""))
         #expect(!script.contains("Bearer ey") && !script.contains("47647"))
     }
+
+    @Test func notesSavedBeforeClaudeAskedStillLoadAndAnswersReadAsAnswers() throws {
+        let old = #"{"id":"\#(UUID().uuidString)","agentID":"\#(UUID().uuidString)","agentName":"Grok","request":"","reply":"Yes","createdAt":0}"#
+        var note = try JSONDecoder().decode(AgentNote.self, from: Data(old.utf8))
+        #expect(note.claudeAsked == nil)
+        note.claudeAsked = true
+        let again = try JSONDecoder().decode(AgentNote.self, from: JSONEncoder().encode(note))
+        #expect(again.claudeAsked == true)
+        #expect(AgentHandoff.answer(from: note) == "Grok answered your question:\n\nYes")
+    }
 }

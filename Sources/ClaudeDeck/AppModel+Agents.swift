@@ -64,7 +64,8 @@ extension AppModel {
             case .claudeAsk: String(localized: "Claude asks") + (request.isEmpty ? "" : ": \(request)")
             default: Self.label(event)
             }
-            let note = AgentNote(agentID: agent.id, agentName: agent.name, request: shown)
+            var note = AgentNote(agentID: agent.id, agentName: agent.name, request: shown)
+            if event == .claudeAsk { note.claudeAsked = true }
             notes.append((agent, note))
             agentNotes[sessionID, default: []].append(note)
         }
@@ -86,6 +87,7 @@ extension AppModel {
                         if let reply = try await AgentRunner.ask(agent, payload: payload) {
                             self?.updateNote(note.id, in: sessionID) { $0.reply = reply }
                             self?.logAgent(agent.name, inbound: true, "answer · \(snapshot.sessionName) · \(reply.count) chars")
+                            self?.deliverClaudeAskAnswer(note.id, in: sessionID)
                         } else {
                             self?.logAgent(agent.name, inbound: true, "accepted (answer comes later) · \(snapshot.sessionName)")
                         }
@@ -249,12 +251,45 @@ extension AppModel {
     func receiveNote(requestID: String?, sessionID: UUID, agent: String, text: String) -> UUID {
         if let requestID, let id = UUID(uuidString: requestID), agentNotes[sessionID]?.contains(where: { $0.id == id }) == true {
             updateNote(id, in: sessionID) { $0.reply = text; $0.error = nil }
+            deliverClaudeAskAnswer(id, in: sessionID)
             return id
         }
         let note = AgentNote(agentID: self.agent(named: agent)?.id ?? UUID(), agentName: agent, request: "", reply: text)
         agentNotes[sessionID, default: []].append(note)
         trimNotes(sessionID)
         return note.id
+    }
+
+    /// An answer to a question the session's Claude asked itself goes back to that session: into
+    /// its queue (typed at its next turn) when it runs, else it resumes a session a session
+    /// stopped with the answer as its first message. Otherwise (the owner stopped it, no room)
+    /// the note stays for the owner, with the reason.
+    func deliverClaudeAskAnswer(_ noteID: UUID, in sessionID: UUID) {
+        guard let note = agentNotes[sessionID]?.first(where: { $0.id == noteID }), note.claudeAsked == true,
+              note.reply != nil, deck.session(sessionID)?.kind == .claude else { return }
+        let text = AgentHandoff.answer(from: note)
+        let name = deck.session(sessionID)?.name ?? ""
+        let outcome: String
+        if terminals.isRunning(sessionID) {
+            rememberAgentPrompt(text, in: sessionID)
+            enqueue(sessionID, text: text)
+            outcome = "queued"
+        } else {
+            switch autoResume(sessionID, text: text, caller: nil, callerName: note.agentName, what: "agent answer") {
+            case .resumed, .queued:
+                rememberAgentPrompt(text, in: sessionID)
+                outcome = "sent"
+            case .notResumed(let reason):
+                updateNote(noteID, in: sessionID) { $0.actionError = String(localized: "This session isn't running.") }
+                logAgent(note.agentName, inbound: true, "answer for Claude · \(name): kept as a note (\(reason))", ok: false)
+                return
+            }
+        }
+        agentNotes[sessionID]?.removeAll { $0.id == noteID }
+        agentReviewHistory[sessionID, default: []].append(AgentReviewRecord(note: note, outcome: outcome, date: Date()))
+        if let count = agentReviewHistory[sessionID]?.count, count > 50 { agentReviewHistory[sessionID]?.removeFirst(count - 50) }
+        notesChanged(sessionID)
+        logAgent(note.agentName, inbound: true, "answer → Claude (\(outcome)) · \(name)")
     }
 
     func notesChanged(_ sessionID: UUID) {

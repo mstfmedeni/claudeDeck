@@ -20,8 +20,8 @@ public struct AgentProfile: Codable, Identifiable, Sendable, Equatable {
     public var autoProjects: [UUID]
     /// Through the local API it may type into Claude directly; otherwise its texts become notes.
     public var canSendDirectly: Bool
-    /// A Claude session may ask it by itself (`claudedeck-ask`, AgentAsk); the answer still comes
-    /// back as a note for the user.
+    /// A Claude session may ask it by itself (`claudedeck-ask`, AgentAsk); the answer goes back to
+    /// that session (AppModel.deliverClaudeAskAnswer), a note only when it can't.
     public var claudeCanAsk: Bool
 
     public init(id: UUID = UUID(), name: String, model: String = "", systemPrompt: String = "", webhookURL: String? = nil,
@@ -72,6 +72,9 @@ public struct AgentNote: Codable, Identifiable, Sendable, Equatable {
     public var createdAt: Date
     /// Why "Send to Claude" / "Queue" didn't go through (the note stays).
     public var actionError: String?
+    /// The session's own Claude asked (`claudedeck-ask`): the answer goes back to that session
+    /// by itself (queued, or resuming a session a session stopped) instead of waiting as a note.
+    public var claudeAsked: Bool?
 
     public init(id: UUID = UUID(), agentID: UUID, agentName: String, request: String, reply: String? = nil, error: String? = nil, createdAt: Date = Date()) {
         self.actionError = nil
@@ -247,6 +250,11 @@ public struct AgentContext: Sendable, Equatable {
 public enum AgentHandoff {
     public static func prompt(from note: AgentNote) -> String {
         "\(note.agentName) reviewed your work:\n\n\(note.reply ?? "")"
+    }
+
+    /// The answer to a question Claude asked the agent itself (`claudedeck-ask`).
+    public static func answer(from note: AgentNote) -> String {
+        "\(note.agentName) answered your question:\n\n\(note.reply ?? "")"
     }
 }
 

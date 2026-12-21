@@ -582,7 +582,7 @@ API kullanabilir (127.0.0.1, bearer token). Bir bot bu API üzerinden kendini de
 (`POST /v1/agents`); sen Ayarlar › Ajanlar'dan, kenar çubuğundan, bildirimden ya da telefondan onaylayana kadar hiçbir
 şey almaz. Grok Bot ajanları URL'siz kaydolur; routine'in webhook URL'sini ve header'ını onay
 ekranında sen yapıştırırsın. İzin verdiğin ajanlara Claude oturumu kendisi de sorabilir (`claudedeck-ask`); cevaplar
-yine sana not olarak gelir. Kurulum, payload ve uçlar: [docs/agents.md](docs/agents.md).
+soran oturuma geri gider. Kurulum, payload ve uçlar: [docs/agents.md](docs/agents.md).
 
 ## ServerPlan (isteğe bağlı)
 
