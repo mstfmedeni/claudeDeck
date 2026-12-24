@@ -115,6 +115,8 @@ import Testing
 
     @Test func routesAndScopes() {
         #expect(SessionCLI.match(method: "GET", path: "/v1/cli/presets") == .route(.presets))
+        #expect(SessionCLI.match(method: "POST", path: "/v1/cli/models/replace") == .route(.replaceModel))
+        #expect(SessionCLI.match(method: "GET", path: "/v1/cli/models/replace") == .methodNotAllowed)
         #expect(SessionCLI.match(method: "GET", path: "/v1/cli/projects/self/preset") == .route(.showPreset("self")))
         #expect(SessionCLI.match(method: "POST", path: "/v1/cli/projects/%2FUsers%2Fme%2Fapp/preset") == .route(.setPreset("/Users/me/app")))
         #expect(SessionCLI.match(method: "GET", path: "/v1/cli/queue") == .route(.queue))
@@ -289,5 +291,39 @@ import Testing
         let broken = #"{"cliQueue":[{"id":"q_1"}],"cliPresets":[{"projectID":"nope"}]}"#
         let partly = try JSONDecoder().decode(DeckData.self, from: Data(broken.utf8))
         #expect(partly.cliQueue.isEmpty && partly.cliPresets.isEmpty)
+    }
+
+    // MARK: Model replace
+
+    @Test func modelReplaceMovesEveryPin() throws {
+        #expect(ModelReplace.replaced("claude-opus-5-5", from: "claude-opus-5-5", to: "claude-opus-5-6") == "claude-opus-5-6")
+        #expect(ModelReplace.replaced("claude-opus-5-5[1m]", from: "claude-opus-5-5", to: "claude-opus-5-6") == "claude-opus-5-6[1m]")
+        #expect(ModelReplace.replaced("claude-opus-5-50", from: "claude-opus-5-5", to: "claude-opus-5-6") == nil)
+        #expect(ModelReplace.replaced("opus", from: "claude-opus-5-5", to: "claude-opus-5-6") == nil)
+        #expect(ModelReplace.replaced(nil, from: "claude-opus-5-5", to: "claude-opus-5-6") == nil)
+
+        var deck = DeckData()
+        let project = UUID()
+        let options = ClaudeLaunchOptions(permissionMode: "auto", allowedTools: ["Bash(git *)"], model: "claude-opus-5-5", effort: "high", addDirs: ["~/x"])
+        deck.cliPresets = [CLIPreset(projectID: project, options: options, setBy: "t"),
+                           CLIPreset(projectID: UUID(), options: ClaudeLaunchOptions(model: "sonnet"), setBy: "t")]
+        var pinned = DeckSession(projectID: project, name: "a", claudeSessionID: "1")
+        pinned.launchOptions = ClaudeLaunchOptions(model: "claude-opus-5-5[1m]")
+        let plain = DeckSession(projectID: project, name: "b", claudeSessionID: "2")
+        var removed = DeckSession(projectID: project, name: "c", claudeSessionID: "3")
+        removed.launchOptions = ClaudeLaunchOptions(model: "claude-opus-5-5")
+        deck.sessions = [pinned, plain]
+        deck.removedSessions = [try #require(SessionTombstone(removed))]
+
+        let counts = ModelReplace.apply(&deck, from: "claude-opus-5-5", to: "claude-opus-5-6")
+        #expect(counts.presets == 1 && counts.sessions == 1 && counts.removedSessions == 1)
+        var moved = options
+        moved.model = "claude-opus-5-6"
+        #expect(deck.cliPresets[0].options == moved)
+        #expect(deck.cliPresets[1].options.model == "sonnet")
+        #expect(deck.sessions[0].launchOptions?.model == "claude-opus-5-6[1m]")
+        #expect(deck.sessions[1].launchOptions == nil)
+        #expect(deck.removedSessions[0].launchOptions?.model == "claude-opus-5-6")
+        #expect(ModelReplace.apply(&deck, from: "claude-opus-5-5", to: "claude-opus-5-6") == ModelReplace.Counts())
     }
 }

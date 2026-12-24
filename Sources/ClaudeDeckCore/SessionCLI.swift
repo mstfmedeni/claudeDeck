@@ -147,6 +147,8 @@ public enum SessionCLI {
         /// `GET`/`POST /v1/cli/projects/{ref}/preset`.
         case showPreset(String)
         case setPreset(String)
+        /// `POST /v1/cli/models/replace`: `from`, `to` (`ModelReplace`).
+        case replaceModel
         /// `GET /v1/cli/queue`, `GET /v1/cli/queue/{id}`, `POST /v1/cli/queue/{id}/cancel`.
         case queue
         case queueItem(String)
@@ -249,7 +251,7 @@ public enum SessionCLI {
             case .notify: .notify
             case .ask: .ask
             case .projects: .projects
-            case .addProject, .newSession, .presets, .showPreset, .setPreset, .queue, .queueItem, .cancelQueued, .resume: .start
+            case .addProject, .newSession, .presets, .showPreset, .setPreset, .replaceModel, .queue, .queueItem, .cancelQueued, .resume: .start
             case .server, .approval, .waitApproval, .cancelApproval: .server
             case .waitMany: .wait
             case .decide, .decisions, .decision, .cancelDecision: .decide
@@ -307,6 +309,7 @@ public enum SessionCLI {
             let ref = AgentHTTP.percentDecode(rest[1])
             return method == "POST" ? .route(.setPreset(ref)) : expect("GET", .showPreset(ref))
         case 1 where rest[0] == "presets": return expect("GET", .presets)
+        case 2 where rest[0] == "models" && rest[1] == "replace": return expect("POST", .replaceModel)
         case 1 where rest[0] == "queue": return expect("GET", .queue)
         case 2 where rest[0] == "queue": return expect("GET", .queueItem(AgentHTTP.percentDecode(rest[1])))
         case 3 where rest[0] == "queue" && rest[2] == "cancel": return expect("POST", .cancelQueued(AgentHTTP.percentDecode(rest[1])))

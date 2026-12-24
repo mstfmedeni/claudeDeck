@@ -132,6 +132,23 @@ extension AppModel {
         return SessionCLI.answer(200, info, text: presetText(info), exit: .ok, json: json)
     }
 
+    /// `claudedeck model replace FROM TO`: every preset and session pinned to FROM moves to TO
+    /// (from their next start or resume).
+    func cliReplaceModel(_ caller: UUID, form: [String: String], json: Bool) -> AgentHTTPResponse {
+        guard deck.settings.sessionsMayStartSessions else { return SessionCLI.failure(403, "setting_off", exit: .refused) }
+        let from = (form["from"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let to = (form["to"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SessionCLI.isValidModel(from), SessionCLI.isValidModel(to) else { return SessionCLI.LaunchRefusal.badModel.response }
+        guard from != to else { return SessionCLI.failure(400, "same_model", exit: .usage) }
+        let callerName = deck.session(caller)?.name ?? "claudedeck"
+        var counts = ModelReplace.Counts()
+        mutate(userInitiated: false) { deck in counts = ModelReplace.apply(&deck, from: from, to: to) }
+        let text = "\(from) → \(to): \(counts.presets) presets, \(counts.sessions) sessions, \(counts.removedSessions) removed sessions"
+            + " (running sessions switch on their next start)"
+        logAgent(callerName, inbound: true, "claudedeck model replace · " + text)
+        return SessionCLI.answer(200, counts, text: text, exit: .ok, json: json)
+    }
+
     // MARK: Queue
 
     func cliEnqueue(_ request: CLIQueuedStart, reason: String, json: Bool) -> AgentHTTPResponse {

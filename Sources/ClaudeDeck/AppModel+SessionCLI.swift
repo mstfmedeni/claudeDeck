@@ -113,6 +113,8 @@ extension AppModel {
             return cliShowPreset(caller, project: ref, json: json)
         case .setPreset(let ref):
             return cliSetPreset(caller, project: ref, form: form, json: json)
+        case .replaceModel:
+            return cliReplaceModel(caller, form: form, json: json)
         case .queue:
             return cliQueueList(caller, json: json)
         case .queueItem(let id):

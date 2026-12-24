@@ -160,6 +160,48 @@ public struct CLIPreset: Codable, Sendable, Equatable {
     }
 }
 
+/// `claudedeck model replace FROM TO`: moves every stored model pin (project presets, sessions,
+/// removed sessions that can still be resumed) from one model to another, e.g. when a new model
+/// ships. A pin with a suffix keeps it (`claude-opus-5-5[1m]` → `claude-opus-5-6[1m]`). Running
+/// sessions pick it up on their next start or resume.
+public enum ModelReplace {
+    public struct Counts: Codable, Sendable, Equatable {
+        public var presets = 0
+        public var sessions = 0
+        public var removedSessions = 0
+        public init() {}
+    }
+
+    /// The replacement for `model`, or nil when it isn't a pin of `from`.
+    public static func replaced(_ model: String?, from: String, to: String) -> String? {
+        guard let model, !from.isEmpty else { return nil }
+        if model == from { return to }
+        if model.hasPrefix(from + "["), model.hasSuffix("]"), !to.contains("[") { return to + model.dropFirst(from.count) }
+        return nil
+    }
+
+    @discardableResult
+    public static func apply(_ deck: inout DeckData, from: String, to: String) -> Counts {
+        var counts = Counts()
+        for index in deck.cliPresets.indices {
+            guard let model = replaced(deck.cliPresets[index].options.model, from: from, to: to) else { continue }
+            deck.cliPresets[index].options.model = model
+            counts.presets += 1
+        }
+        for index in deck.sessions.indices {
+            guard let model = replaced(deck.sessions[index].launchOptions?.model, from: from, to: to) else { continue }
+            deck.sessions[index].launchOptions?.model = model
+            counts.sessions += 1
+        }
+        for index in deck.removedSessions.indices {
+            guard let model = replaced(deck.removedSessions[index].launchOptions?.model, from: from, to: to) else { continue }
+            deck.removedSessions[index].launchOptions?.model = model
+            counts.removedSessions += 1
+        }
+        return counts
+    }
+}
+
 /// A `claudedeck new --queue` that waits for room under the running cap or the caller's rate
 /// limit. Kept in deck.json, so it survives a restart.
 public struct CLIQueuedStart: Codable, Sendable, Equatable, Identifiable {

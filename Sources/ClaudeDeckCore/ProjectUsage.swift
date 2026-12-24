@@ -53,7 +53,7 @@ public enum ModelPricing {
         let m = model.lowercased()
         if m.contains("fable") || m.contains("mythos") { return Price(input: 10, output: 50) }
         if m.contains("opus") {
-            if m.contains("opus-5-5") { return Price(input: 4, output: 20) }
+            if m.contains("opus-5-5") || m.contains("opus-5-6") { return Price(input: 4, output: 20) }
             // Opus 4.0 / 4.1 and Claude 3 Opus were priced higher.
             if m.contains("opus-4-0") || m.contains("opus-4-1") || m.contains("opus-4-2025") || m.contains("3-opus") {
                 return Price(input: 15, output: 75)

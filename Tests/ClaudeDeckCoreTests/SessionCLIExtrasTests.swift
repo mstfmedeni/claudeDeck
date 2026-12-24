@@ -150,6 +150,7 @@ import Testing
         // 1M output on Opus 5 = $25; on Opus 5.5 = $20; Sonnet 5 = $10; Fable = $50.
         #expect(ModelPricing.costMicros(model: "claude-opus-5", input: 0, output: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 25_000_000)
         #expect(ModelPricing.costMicros(model: "claude-opus-5-5", input: 0, output: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 20_000_000)
+        #expect(ModelPricing.costMicros(model: "claude-opus-5-6", input: 0, output: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 20_000_000)
         #expect(ModelPricing.costMicros(model: "claude-sonnet-5", input: 0, output: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 10_000_000)
         #expect(ModelPricing.costMicros(model: "claude-fable-5-1", input: 0, output: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 50_000_000)
         // Cache: 5-minute write 1.25×, 1-hour write 2×, read 0.1× input ($5 on Opus 5).

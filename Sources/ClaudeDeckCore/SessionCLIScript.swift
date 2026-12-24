@@ -213,6 +213,10 @@ extension SessionCLI {
           --add-dir: a folder passed as claude --add-dir (read and upload from it, e.g. Chrome
           file_upload of a key under ~/Desktop/ProjectDetail/...). A preset's folders apply to
           every start and resume of the project's sessions, also ones started before.
+      claudedeck model replace FROM TO [--json]
+          Moves every preset and session pinned to model FROM (claude-opus-5-5, also with a
+          [1m] suffix) to TO, removed sessions included. Running sessions switch on their next
+          start or resume.
       claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
           Queued starts; show prints the session id once it started.
       claudedeck resume ID [--prompt TEXT|-] [--queue] [--json]
@@ -1519,6 +1523,25 @@ extension SessionCLI {
       finish
     }
 
+    cmd_model() {
+      cmd=model; action=${1:-}
+      [ $# -gt 0 ] && shift
+      [ "$action" = replace ] || die "model: try claudedeck model replace FROM TO"
+      cmd="model replace"; from=""; to=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --json) json=1 ;;
+          -*) die "$cmd: unknown option $1" ;;
+          *) if [ -z "$from" ]; then from=$1; elif [ -z "$to" ]; then to=$1; else die "$cmd: FROM TO only"; fi ;;
+        esac
+        shift
+      done
+      [ -n "$from" ] && [ -n "$to" ] || die "$cmd: give FROM and TO (claudedeck model replace claude-opus-5-5 claude-opus-5-6)"
+      need_session
+      call /models/replace --data-urlencode "from=$from" --data-urlencode "to=$to" --data-urlencode "format=$(fmt)"
+      finish
+    }
+
     cmd_queue() {
       action=${1:-list}
       [ $# -gt 0 ] && shift
@@ -2091,6 +2114,7 @@ extension SessionCLI {
       agy) cmd_agy "$@" ;;
       codex) cmd_codex "$@" ;;
       preset) cmd_preset "$@" ;;
+      model) cmd_model "$@" ;;
       queue) cmd_queue "$@" ;;
       server) cmd_server "$@" ;;
       decide) cmd_decide "$@" ;;

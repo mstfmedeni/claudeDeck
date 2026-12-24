@@ -1428,6 +1428,7 @@ claudedeck new [--project ID|NAME|PATH] [--name NAME] [--prompt TEXT] [--worktre
 claudedeck preset show [PROJECT] [--json]
 claudedeck preset set PROJECT [--permission-mode MODE] [--allow RULE]... [--model MODEL] [--effort LEVEL] [--add-dir DIR]... [--compact-at TOKENS|off] [--mcp-only NAME,...|off] [--json]
 claudedeck preset clear PROJECT
+claudedeck model replace FROM TO [--json]
 claudedeck queue list [--json] | queue show QID [--json] | queue cancel QID
 ```
 
@@ -1435,6 +1436,10 @@ They need **Sessions may add projects and start Claude sessions** (Settings › 
 Command-line tool; off by default, exit 4 `setting_off`). When it's on there's no prompt per action.
 
 - **projects:** id, name, path, group and number of sessions.
+- **model replace:** moves every stored model pin from FROM to TO: project presets, sessions
+  and removed sessions that can still be resumed. A pin with a suffix keeps it
+  (`claude-opus-5-5[1m]` → `claude-opus-5-6[1m]`). Prints the counts. Running sessions switch on
+  their next start or resume. Unknown model text: `bad_model`; FROM equal to TO: `same_model`.
 - **project add:** adds a folder like Add Project and prints the project's id. A folder that is
   already a project answers with that project (exit 0, `"existing": true`). The path is resolved
   (`..`, symlinks); `/` and system folders (`/System`, `/usr`, `/bin`, `/sbin`, `/etc`, `/Library`,
