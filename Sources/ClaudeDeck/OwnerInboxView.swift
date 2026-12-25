@@ -202,12 +202,12 @@ extension AppModel {
         inboxUI.lastTarget = target
     }
 
-    /// The Owner Inbox's own badge (sidebar row, Inbox segment): needs-action messages not read
-    /// yet. Pending decisions have the Decisions row's badge.
-    var inboxBadgeCount: Int { inbox.unreadOpenCount }
-    /// Everything waiting on the owner (the phone's app icon, pushes, older phones' inbox
-    /// badge): unread needs-action messages and pending decisions.
-    var ownerWaitingCount: Int { inbox.unreadOpenCount + decisions.pendingCount }
+    /// The Owner Inbox's own badge (sidebar row, Inbox segment): open needs-action messages,
+    /// read or not. Pending decisions have the Decisions row's badge, plain waits the Portfolio's.
+    var inboxBadgeCount: Int { inbox.openCount }
+    /// Everything waiting on the owner, each item once (the dock, the phone's app icon, pushes):
+    /// pending decisions + open needs-action messages + plain owner waits, i.e. the three badges.
+    var ownerWaitingCount: Int { ownerWaitItems.count }
 }
 
 // MARK: Composer
@@ -422,6 +422,11 @@ struct OwnerInboxTray: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7).padding(.vertical, 1)
                             .background(Color.orange, in: Capsule())
+                    }
+                    else if model.inbox.unreadInfoCount > 0 {
+                        // Unread information only: a dot, not a number.
+                        Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                            .accessibilityLabel(Text("Unread messages"))
                     }
                 }
                 .contentShape(Rectangle())

@@ -92,6 +92,10 @@ extension SessionCLI {
       claudedeck account switch [--to NAME] [--json]
           Moves this session to another account (default: the first with room): it ends and
           resumes the same conversation there a moment after this prints. Nothing else to do.
+      claudedeck account remove NAME [--json]
+          Removes an account (its plan ended): idle sessions on it move to the default account
+          first, the same conversation resumes there; refused while one works or waits on a
+          prompt. Its folder goes to the Trash; the login stays in the Keychain.
       claudedeck account reserve [--json]
           The main account (the Chrome browsers are tied to it), its reserve percent and the
           reserved projects that always run on it (default: default account, 90%, AppFactory).
@@ -445,6 +449,8 @@ extension SessionCLI {
               pinned) hint=" (this session or its project is pinned to its account, or its project is reserved for the main account)" ;;
               bad_percent) hint=" (--at is a percent 0-100 or off)" ;;
               same_account) hint=" (already on that account)" ;;
+              in_use) hint=" (these sessions work or wait on a prompt on it; try again once they are idle)" ;;
+              default_account) hint=" (the default account can't be removed)" ;;
               switching) hint=" (already moving)" ;;
               switching_account) hint=" (it is being moved to another account; try again in a moment)" ;;
               too_many_simulators) hint=" (at most 4 per session; release some first)" ;;
@@ -1566,9 +1572,10 @@ extension SessionCLI {
     cmd_account() {
       action=${1:-list}
       [ $# -gt 0 ] && shift
-      to=""; main=""; at=""; projects=""; reserve_set=0
+      to=""; main=""; at=""; projects=""; reserve_set=0; name=""
       while [ $# -gt 0 ]; do
         case "$1" in
+          [!-]*) [ "$action" = remove ] && [ -z "$name" ] || die "account $action: unknown argument $1"; name=$1 ;;
           --to) [ "$action" = switch ] && [ $# -ge 2 ] || die "account: --to NAME goes with switch"; to=$2; shift ;;
           --to=*) [ "$action" = switch ] || die "account: --to goes with switch"; to=${1#*=} ;;
           --main) [ "$action" = reserve ] && [ $# -ge 2 ] || die "account: --main NAME goes with reserve"; main=$2; reserve_set=1; shift ;;
@@ -1583,11 +1590,15 @@ extension SessionCLI {
         shift
       done
       case "$to" in *[!a-z0-9-]*) die "account switch: --to is an account name (see claudedeck account list)" ;; esac
+      case "$name" in *[!a-z0-9-]*) die "account remove: NAME is an account name (see claudedeck account list)" ;; esac
       need_session
       case "$action" in
         list) call /accounts -G --data-urlencode "format=$(fmt)" ;;
         current) call /accounts/current -G --data-urlencode "format=$(fmt)" ;;
         switch) call /accounts/switch --data-urlencode "to=$to" --data-urlencode "format=$(fmt)" ;;
+        remove) [ -n "$name" ] || die "account remove: give the account's NAME (see claudedeck account list)"
+          max_time=600 # idle sessions on it are stopped and resumed on default one by one
+          call /accounts/remove --data-urlencode "name=$name" --data-urlencode "format=$(fmt)" ;;
         reserve)
           if [ "$reserve_set" = 1 ]; then
             case "$at" in ""|off|[0-9]|[0-9][0-9]|100) ;; *) die "account reserve: --at is a percent 0-100 or off" ;; esac
@@ -1597,7 +1608,7 @@ extension SessionCLI {
           else
             call /accounts/reserve -G --data-urlencode "format=$(fmt)"
           fi ;;
-        *) die "account: try claudedeck account list | current | switch [--to NAME] | reserve [--main NAME] [--at PERCENT|off] [--projects A,B]" ;;
+        *) die "account: try claudedeck account list | current | switch [--to NAME] | remove NAME | reserve [--main NAME] [--at PERCENT|off] [--projects A,B]" ;;
       esac
       finish
     }

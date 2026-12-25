@@ -28,11 +28,13 @@ public struct RemoteInbox: Codable, Sendable, Equatable {
     public var seenUntil: Date
     /// Timeline entries from sessions newer than `seenUntil` (messages, answers, decisions).
     public var unread: Int
-    /// Everything waiting on the owner: needs-action messages not read yet plus pending
-    /// decisions (the app icon; an older phone's inbox badge).
+    /// Everything waiting on the owner, each item once: pending decisions, open needs-action
+    /// messages and plain owner waits (the app icon; an older phone's inbox badge). Macs before
+    /// 0.6.104 counted unread needs-action messages plus pending decisions.
     public var badge: Int
-    /// The inbox's own badge: needs-action messages not read yet (decisions have their own
-    /// place). Nil from a Mac before 0.6.40: use `inboxBadge(pendingDecisions:)`.
+    /// The inbox's own badge: open needs-action messages, read or not since 0.6.104 (unread only
+    /// before; decisions have their own place). Nil from a Mac before 0.6.40: use
+    /// `inboxBadge(pendingDecisions:)`.
     public var openMessages: Int?
     /// Sessions with "Mirror Replies to Owner Inbox" on.
     public var mirrored: [UUID]

@@ -240,7 +240,7 @@ struct RootView: View {
                             Tab("Portfolio", systemImage: "square.grid.2x2", value: PhoneTab.portfolio) {
                                 NavigationStack { PortfolioScreen() }
                             }
-                            .badge(store.portfolioOverdue)
+                            .badge(store.portfolioBadge)
                         }
                         Tab("Mac Screen", systemImage: "display", value: PhoneTab.screen) {
                             NavigationStack { ScreenDetailView(back: { phoneTab = .sessions }) }

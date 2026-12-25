@@ -528,8 +528,10 @@ public struct InboxBook: Codable, Sendable, Equatable {
 
     /// Needs action, not done, not read yet: the badge.
     public var unreadOpenCount: Int { messages.reduce(0) { $0 + ($1.isOpen && !$1.read ? 1 : 0) } }
-    /// Needs action and not done.
+    /// Needs action and not done: the inbox badge (read or not).
     public var openCount: Int { messages.reduce(0) { $0 + ($1.isOpen ? 1 : 0) } }
+    /// Information only (no action), not done, not read yet: the inbox's dot, never a number.
+    public var unreadInfoCount: Int { messages.reduce(0) { $0 + (!$1.needsAction && !$1.done && !$1.read ? 1 : 0) } }
 
     @discardableResult
     public mutating func setDone(_ id: String, _ done: Bool, at date: Date = Date()) -> InboxMessage? {

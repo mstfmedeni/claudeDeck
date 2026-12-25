@@ -810,6 +810,16 @@ public struct SessionCLIAccountReserve: Encodable, Sendable, Equatable {
 }
 
 /// `POST /v1/cli/accounts/switch`.
+/// `account remove NAME`'s answer: the account removed and the sessions moved off it first.
+public struct SessionCLIAccountRemoved: Encodable, Sendable, Equatable {
+    public var name: String
+    public var moved: [String]
+    public init(name: String, moved: [String]) {
+        self.name = name
+        self.moved = moved
+    }
+}
+
 public struct SessionCLIAccountSwitch: Encodable, Sendable, Equatable {
     public var from: String
     public var to: String

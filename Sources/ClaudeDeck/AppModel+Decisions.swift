@@ -303,6 +303,7 @@ extension AppModel {
     func decisionsChanged(added: OwnerDecision?) {
         reconcilePortfolio() // a wait on an answered decision closes
         onDecisionsChanged?(added)
+        onCountsChanged?() // the dock badge
         guard decisionsLoaded else { return }
         do {
             try JSONEncoder().encode(decisions).write(to: decisionsURL, options: .atomic)

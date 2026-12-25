@@ -137,6 +137,8 @@ extension AppModel {
             return cliCurrentAccount(caller, json: json)
         case .switchAccount:
             return await cliSwitchAccount(caller, form: form, json: json)
+        case .removeAccount:
+            return await cliRemoveAccount(caller, form: form, json: json)
         case .accountReserve:
             return cliAccountReserve(json: json)
         case .setAccountReserve:

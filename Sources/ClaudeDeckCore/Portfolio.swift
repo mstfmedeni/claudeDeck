@@ -229,18 +229,21 @@ public struct PortfolioBook: Codable, Sendable, Equatable {
     public var reminders = PortfolioReminderSettings()
     /// When the daily digest was last due (sent, or skipped with nothing overdue).
     public var lastDigestAt: Date?
+    /// Item id (lowercased) → when its session was last asked whether it still holds.
+    public var staleAsked: [String: Date] = [:]
 
     public init(apps: [PortfolioApp] = []) {
         self.apps = apps
     }
 
-    private enum CodingKeys: String, CodingKey { case apps, reminders, lastDigestAt }
+    private enum CodingKeys: String, CodingKey { case apps, reminders, lastDigestAt, staleAsked }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         apps = (try? c.decodeIfPresent([Lossy<PortfolioApp>].self, forKey: .apps))?.compactMap(\.value) ?? []
         reminders = (try? c.decodeIfPresent(PortfolioReminderSettings.self, forKey: .reminders)) ?? PortfolioReminderSettings()
         lastDigestAt = try? c.decodeIfPresent(Date.self, forKey: .lastDigestAt)
+        staleAsked = (try? c.decodeIfPresent([String: Date].self, forKey: .staleAsked)) ?? [:]
     }
 
     public func app(_ projectID: UUID) -> PortfolioApp? { apps.first { $0.projectID == projectID } }
@@ -528,6 +531,49 @@ public enum OwnerWaiting {
         items.filter { Portfolio.ageDays(since: $0.since, now: now, calendar: calendar) >= days }
     }
 
+    /// Plain waits on the owner: not tied to an open decision or needs-action message (those
+    /// count in the Decisions and Inbox badges). The Portfolio badge.
+    public static func plainWaits(_ items: [OwnerWaitItem]) -> [OwnerWaitItem] {
+        items.filter { $0.kind == .wait }
+    }
+
+    /// Open this long, an item's session is asked whether it still holds.
+    public static let staleDays = 7
+
+    /// Items open `days` days or longer whose session wasn't asked in the last `days` days,
+    /// oldest first, at most `limit`.
+    public static func staleDue(_ items: [OwnerWaitItem], asked: [String: Date], days: Int = staleDays, limit: Int = 3,
+                                now: Date = Date(), calendar: Calendar = .current) -> [OwnerWaitItem] {
+        let window = TimeInterval(days) * 24 * 3600
+        return Array(overdue(items, days: days, now: now, calendar: calendar).filter { item in
+            guard let last = asked[item.id.lowercased()] else { return true }
+            return now.timeIntervalSince(last) >= window
+        }.prefix(limit))
+    }
+
+    /// Asked ids of items no longer open are dropped.
+    public static func prunedStaleAsked(_ asked: [String: Date], items: [OwnerWaitItem]) -> [String: Date] {
+        let open = Set(items.map { $0.id.lowercased() })
+        return asked.filter { open.contains($0.key) }
+    }
+
+    /// The question to the session that opened them (one message for all of its items).
+    public static func staleText(_ items: [OwnerWaitItem], now: Date = Date(), calendar: Calendar = .current) -> String {
+        let lines = items.map { item -> String in
+            let days = Portfolio.ageDays(since: item.since, now: now, calendar: calendar)
+            let close = switch item.kind {
+            case .decision: "claudedeck decision cancel \(item.id) --reason \"...\""
+            case .message: "claudedeck inbox done \(item.id)"
+            case .wait: "claudedeck app wait done \(item.id)"
+            }
+            return "- \(item.id) \"\(OwnerInbox.quotedTitle(item.title))\" (\(days) days): close with `\(close)`"
+        }
+        return "[ClaudeDeck stale check] These have waited on the owner for \(staleDays) days or more:\n"
+            + lines.joined(separator: "\n")
+            + "\nAre they still valid? Close the ones that are moot, done or covered by something newer; "
+            + "leave the ones that still hold open. No reply is needed."
+    }
+
     /// Per project (its name; "" for none), the most first, then by name.
     public static func countsByProject(_ items: [OwnerWaitItem]) -> [(project: String, count: Int)] {
         var counts: [String: Int] = [:]
@@ -588,6 +634,14 @@ public struct RemotePortfolio: Codable, Sendable, Equatable {
         owner = (try? c.decodeIfPresent([Lossy<OwnerWaitItem>].self, forKey: .owner))?.compactMap(\.value) ?? []
         overdueDays = (try? c.decodeIfPresent(Int.self, forKey: .overdueDays)) ?? 2
         overdue = (try? c.decodeIfPresent(Int.self, forKey: .overdue)) ?? 0
+    }
+
+    /// The phone's Portfolio badge: plain waits on the owner (decisions and inbox messages
+    /// have their own badges). Works with older Macs too: it reads `owner`.
+    public var waitBadge: Int { OwnerWaiting.plainWaits(owner).count }
+    /// Plain waits past the threshold (the badge turns orange).
+    public func waitsOverdue(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        OwnerWaiting.overdue(OwnerWaiting.plainWaits(owner), days: overdueDays, now: now, calendar: calendar).count
     }
 
     /// Notes on the wire are cut to this many characters (the Mac keeps them whole).

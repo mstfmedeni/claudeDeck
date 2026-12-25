@@ -164,7 +164,16 @@ extension AppModel {
         OwnerWaiting.items(apps: portfolioCards, decisions: decisions.decisions, messages: inbox.messages)
     }
 
-    /// Items past the reminder threshold (the Portfolio row's and tab's badge). Reads
+    /// Plain waits on the owner (not tied to an open decision or needs-action message): the
+    /// Portfolio row's badge.
+    var portfolioWaitItems: [OwnerWaitItem] { OwnerWaiting.plainWaits(ownerWaitItems) }
+
+    /// Plain waits past the reminder threshold (the Portfolio badge turns orange).
+    var portfolioWaitOverdueCount: Int {
+        OwnerWaiting.overdue(portfolioWaitItems, days: portfolio.reminders.days, now: portfolioClock).count
+    }
+
+    /// Items past the reminder threshold (the digest and the Portfolio header). Reads
     /// `portfolioClock`, so it follows the minute tick.
     var portfolioOverdueCount: Int {
         OwnerWaiting.overdue(ownerWaitItems, days: portfolio.reminders.days, now: portfolioClock).count
@@ -313,6 +322,7 @@ extension AppModel {
     func portfolioChanged() {
         savePortfolio()
         onPortfolioChanged?()
+        onCountsChanged?() // the dock badge
     }
 
     private func savePortfolio() {
@@ -344,9 +354,51 @@ extension AppModel {
                     // An item crossed the threshold: the phones' badge.
                     self.onPortfolioChanged?()
                 }
+                self.askStaleOwnerItems(now: now)
                 try? await Task.sleep(for: .seconds(60))
             }
         }
+    }
+
+    /// Items open `OwnerWaiting.staleDays` days or longer: the session that opened them is
+    /// asked whether they still hold, one message per session listing all its due items, at
+    /// most 3 sessions a minute; each item again a week later. A stopped session resumes with
+    /// it; items whose session was removed, isn't Claude or is unknown are only marked.
+    func askStaleOwnerItems(now: Date = Date()) {
+        let items = ownerWaitItems
+        var asked = OwnerWaiting.prunedStaleAsked(portfolio.staleAsked, items: items)
+        let due = OwnerWaiting.staleDue(items, asked: asked, limit: .max, now: now)
+        guard !due.isEmpty || asked != portfolio.staleAsked else { return }
+        var bySession: [UUID: [OwnerWaitItem]] = [:]
+        var order: [UUID] = []
+        for item in due {
+            guard let sessionID = staleSession(item), deck.session(sessionID)?.kind == .claude else {
+                asked[item.id.lowercased()] = now
+                continue
+            }
+            if bySession[sessionID] == nil { order.append(sessionID) }
+            bySession[sessionID, default: []].append(item)
+        }
+        for sessionID in order.prefix(3) {
+            let group = bySession[sessionID] ?? []
+            for item in group { asked[item.id.lowercased()] = now }
+            let delivery = deliverOwnerText(sessionID, text: OwnerWaiting.staleText(group, now: now),
+                                            what: "stale check " + group.map(\.id).joined(separator: ","))
+            logAgent(deck.session(sessionID)?.name ?? "ClaudeDeck", inbound: false,
+                     "stale check \(group.map(\.id).joined(separator: ", ")) · " + Self.decisionDeliveryLog(delivery))
+        }
+        portfolio.staleAsked = asked
+        savePortfolio()
+    }
+
+    /// The session that opened it: the decision's or message's, else the wait's creator.
+    private func staleSession(_ item: OwnerWaitItem) -> UUID? {
+        switch item.kind {
+        case .decision: if let id = decisions.decision(item.id)?.sessionID { return id }
+        case .message: if let id = inbox.message(item.id)?.sessionID { return id }
+        case .wait: return portfolio.wait(item.id)?.wait.createdBySession
+        }
+        return item.waitID.flatMap { portfolio.wait($0)?.wait.createdBySession }
     }
 
     /// The digest: counts per project of what has waited `days` days or longer, as a Mac

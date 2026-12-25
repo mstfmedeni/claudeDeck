@@ -192,8 +192,8 @@ extension RemoteStore {
     /// The inbox, from a Mac that sends it.
     var inbox: RemoteInbox? { snapshot?.supports(RemoteSnapshot.Feature.inbox) == true ? snapshot?.inbox : nil }
 
-    /// The inbox row's / tab's badge: unread needs-action messages (pending decisions have the
-    /// Your Decisions row's badge). The app icon keeps `inbox.badge`, which counts both.
+    /// The inbox row's / tab's badge: open needs-action messages, read or not (pending decisions
+    /// have the Your Decisions row's badge). The app icon keeps `inbox.badge`, everything once.
     var inboxBadge: Int {
         inbox?.inboxBadge(pendingDecisions: decisions?.filter(\.isPending).count ?? 0) ?? 0
     }

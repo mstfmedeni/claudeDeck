@@ -374,6 +374,7 @@ extension AppModel {
     func inboxChanged(added: InboxMessage?) {
         reconcilePortfolio() // a wait on a message marked done closes
         onInboxChanged?(added)
+        onCountsChanged?() // the dock badge
         saveInbox()
     }
 

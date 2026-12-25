@@ -54,6 +54,8 @@ extension RemoteStore {
 
     /// Items waiting on the owner past the reminder threshold (the tab's / row's badge).
     var portfolioOverdue: Int { portfolio?.overdue ?? 0 }
+    /// The Portfolio tab's badge: plain waits on the owner.
+    var portfolioBadge: Int { portfolio?.waitBadge ?? 0 }
 
     /// Whether a wait is closed, as sent from here when the Mac hasn't confirmed it yet.
     func portfolioWaitIsDone(_ wait: PortfolioWait) -> Bool { portfolioUI.waitSent[wait.id]?.done ?? wait.done }
@@ -149,19 +151,19 @@ struct PortfolioRow: View {
     let portfolio: RemotePortfolio
 
     var body: some View {
-        let overdue = portfolio.overdue
+        // Plain waits only: decisions and inbox messages have their own rows' badges.
+        let waits = portfolio.waitBadge
+        let overdue = portfolio.waitsOverdue()
         NavigationLink(value: MacScreen.portfolio) {
             Label {
                 HStack {
                     Text("Portfolio").listFont(.body)
                     Spacer(minLength: 4)
-                    if overdue > 0 {
-                        Text("\(overdue)").listFont(.caption, weight: .bold, monospacedDigit: true)
+                    if waits > 0 {
+                        Text("\(waits)").listFont(.caption, weight: .bold, monospacedDigit: true)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Color.orange, in: Capsule())
-                    } else if !portfolio.owner.isEmpty {
-                        Text("\(portfolio.owner.count) waiting").listFont(.caption).foregroundStyle(.secondary)
+                            .background(overdue > 0 ? Color.orange : Color.secondary, in: Capsule())
                     } else {
                         Text("\(portfolio.apps.count) apps").listFont(.caption, monospacedDigit: true).foregroundStyle(.secondary)
                     }

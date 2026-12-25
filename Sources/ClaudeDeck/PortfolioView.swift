@@ -811,16 +811,17 @@ struct PortfolioTray: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let overdue = model.portfolioOverdueCount
-        let waiting = model.ownerWaitItems.count
+        // Plain waits only: decisions and inbox messages have their own badges.
+        let overdue = model.portfolioWaitOverdueCount
+        let waiting = model.portfolioWaitItems.count
         VStack(spacing: 0) {
             Divider()
-            Button { model.showPortfolio(waitingOnYou: waiting > 0) } label: {
+            Button { model.showPortfolio(waitingOnYou: !model.ownerWaitItems.isEmpty) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.grid.2x2").foregroundStyle(overdue > 0 ? Color.orange : Color.secondary)
                     Text("Portfolio").sidebarFont(.callout, weight: .semibold)
                     Spacer()
-                    // Everything waiting on the owner; orange once something is overdue.
+                    // Plain waits on the owner; orange once one is overdue.
                     if waiting > 0 {
                         Text("\(waiting)").sidebarFont(.caption, weight: .bold).monospacedDigit()
                             .foregroundStyle(.white)

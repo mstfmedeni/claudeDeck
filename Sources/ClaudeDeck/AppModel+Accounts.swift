@@ -348,6 +348,13 @@ extension AppModel {
         guard Confirm.ask(String(localized: "Remove the account \(account.label)?"),
                           detail: String(localized: "Its sessions move to the default account. Its folder goes to the Trash; conversations stay (they're shared). The login stays in the Keychain: run `claude auth logout` in its login terminal first to remove it."),
                           action: String(localized: "Remove")) else { return }
+        forgetAccount(account)
+    }
+
+    /// The removal itself (Settings' minus button after its confirmation, `claudedeck account
+    /// remove`): nothing may run on it any more.
+    func forgetAccount(_ account: ClaudeAccount) {
+        let id = account.id
         let prefix = account.configDir + "/"
         mutate { deck in
             deck.settings.accounts.removeAll { $0.id == id }

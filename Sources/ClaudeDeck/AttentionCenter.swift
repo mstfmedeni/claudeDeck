@@ -337,7 +337,8 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
 
     func updateBadge() {
         let counts = model.counts
-        let waiting = counts.blocked + counts.unseen + model.remote.attentionCount
+        // Sessions that need a look, plus everything waiting on the owner (the three badges).
+        let waiting = counts.blocked + counts.unseen + model.remote.attentionCount + model.ownerWaitingCount
         NSApp.dockTile.badgeLabel = waiting > 0 ? "\(waiting)" : nil
         let seen = model.deck.visiblePanes.filter { model.isVisible($0) && !model.needsAttention($0) }
         if !seen.isEmpty { center?.removeDeliveredNotifications(withIdentifiers: seen.map(\.uuidString)) }

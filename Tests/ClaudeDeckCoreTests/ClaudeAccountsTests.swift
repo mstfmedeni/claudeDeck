@@ -368,6 +368,9 @@ import Testing
         #expect(SessionCLI.match(method: "GET", path: "/v1/cli/accounts/switch") == .methodNotAllowed)
         #expect(SessionCLI.Route.accounts.scope == .list)
         #expect(SessionCLI.Route.switchAccount.scope == .account)
+        #expect(SessionCLI.match(method: "POST", path: "/v1/cli/accounts/remove") == .route(.removeAccount))
+        #expect(SessionCLI.match(method: "GET", path: "/v1/cli/accounts/remove") == .methodNotAllowed)
+        #expect(SessionCLI.Route.removeAccount.scope == .account)
         // A terminal a session opened may look, not move anything.
         #expect(!SessionCLI.openedScopes.contains(.account) && SessionCLI.fullScopes.contains(.account))
         let reset = Date(timeIntervalSince1970: 1_800_000_000)
