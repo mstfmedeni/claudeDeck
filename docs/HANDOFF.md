@@ -179,3 +179,16 @@
 - Owner asked for ideas from github.com/MacMirroring/MacMirroringApp (GPL-3.0: ideas only, no code). Proposed: Share Extension to send files/screenshots from the phone into a session (top value, ~0.5-1 day); Duo half-fold layout comparison; LAN-first/Tailscale fallback and QR pairing are low value. Waiting for his pick.
 - Owner: "phone misses settings, e.g. account removal". Accounts/logins were left Mac-only on purpose in 0.6.102 (RemoteSettingsCoverage). Proposed a phone accounts screen (list, priority, reserve, move session, confirmed remove; no secrets), ~0.5 day, shipping with 0.6.104 together with the badge work. Waiting for his yes.
 - Owner: "the second account has expired, delete it". `claudedeck account list` shows apple-loginli state ok (5h 27%, week 19%), 8 sessions (ServerPlan, ReleaseGate, DesignGate, ASO, ...). No CLI remove exists; only Mac Settings › Accounts minus button (`AppModel.removeAccount`, refuses while sessions run, trashes the config dir, moves sessions to default). Asked him to confirm the account before deleting. Do not delete without his yes.
+
+## 2026-12-26 — 0.6.104: badges, stale check, account remove
+- Owner answered d_b7db3d2a33 "Evet". Commit 78497a1 (+ bump 0.6.104 / 141):
+  - Inbox badge = `inbox.openCount` (open needs-action, read or not); unread info messages show a dot (Mac tray).
+  - Portfolio badge (Mac tray, iPad row, phone tab) = plain owner waits only (`OwnerWaiting.plainWaits`, `RemotePortfolio.waitBadge`); orange when one is overdue.
+  - `ownerWaitingCount` = `ownerWaitItems.count` (each item once) → phone app icon; Mac dock = session attention + that.
+  - Stale check: items open >= 7 days → one message per session listing them (max 3 sessions/minute, again weekly; `PortfolioBook.staleAsked`). Real data today: 2 sessions (AppFactory, Snapoise).
+  - `claudedeck account remove NAME`: idle running sessions on it move to default (switchAccount), busy ones refuse (`in_use`), then `forgetAccount` (same as Settings minus button).
+- Owner: "İkinci hesap aboneliği bitti" = confirms deleting apple-loginli. After 0.6.104 is installed: `claudedeck account remove apple-loginli`, check `account list`.
+- Owner: drop the MacMirroring ideas (no Share Extension etc.).
+- Still proposed, no answer: phone accounts screen.
+- Gotcha: in this session `claudedeck` talks to the REAL app (my own CLAUDEDECK_CLI_TOKEN); demo sessions' env isn't readable via `ps eww`. Three test posts went to the real inbox by mistake and were closed at once (m_91cf6e7ca2, m_6dfe5204c4, m_282a5d483d).
+- Next: push, `echo y | ./release.sh --draft`, `./publish.sh`, `./ios-release.sh` (unsandboxed; upload gate 60 min since last iOS upload, 12-24).
