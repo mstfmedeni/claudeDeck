@@ -162,3 +162,14 @@
 ## 2026-12-25 — Opus 5.6 migration done
 - Owner installed 0.6.103; ran `claudedeck model replace claude-opus-5-5 claude-opus-5-6`: 41 presets, 48 sessions, 191 removed sessions. deck.json now has 280 × claude-opus-5-6, no 5.5 pins left.
 - m_bc6100098d and w_3e3b67a263 closed; status ok; result posted (m_ed55339a4d). Running sessions switch on next start.
+
+## 2026-12-26 — Sidebar badge redesign (waiting on owner)
+- Owner: the Owner Inbox and Portfolio badges don't add up. Cause: the inbox badge counts only *unread* needs-action messages (`OwnerInbox.unreadOpenCount`), so 13 open but read items show 0. The Portfolio badge (`PortfolioTray`: `ownerWaitItems.count`) counts decisions + all open needs-action messages + owner waits, so items are counted twice.
+- Proposal sent as decision d_b7db3d2a33 (inbox m_25d7fc0f19):
+  1. Inbox badge = open needs-action messages (read or not); unread info messages get a dot only.
+  2. Decisions badge = pending decisions.
+  3. Portfolio badge = owner waits not tied to a message or decision.
+  4. Dock and phone icon = the sum of the three.
+  5. Open items older than 7 days ask their session "still valid?"
+  - Estimated ~half a day; ships as 0.6.104 on Mac + iOS.
+- Next: wait for the answer. If "Evet", implement in `OwnerInboxView.swift` (`inboxBadgeCount`, `ownerWaitingCount`), `PortfolioView.swift` (`PortfolioTray`), `AppModel+Portfolio.swift` (`portfolioOverdueCount`), `Portfolio.swift` (`OwnerWaiting`), plus the iOS counterparts. Then add tests, bump, release Mac + iOS together.
