@@ -192,3 +192,5 @@
 - Still proposed, no answer: phone accounts screen.
 - Gotcha: in this session `claudedeck` talks to the REAL app (my own CLAUDEDECK_CLI_TOKEN); demo sessions' env isn't readable via `ps eww`. Three test posts went to the real inbox by mistake and were closed at once (m_91cf6e7ca2, m_6dfe5204c4, m_282a5d483d).
 - Next: push, `echo y | ./release.sh --draft`, `./publish.sh`, `./ios-release.sh` (unsandboxed; upload gate 60 min since last iOS upload, 12-24).
+- DONE: 0.6.104 (141) LIVE on Mac, iOS uploaded to TestFlight. m_25d7fc0f19 closed. Owner told m_8de9cfffb0 (needs-action), wait w_64558d3198.
+- Next when the owner marks m_8de9cfffb0 / w_64558d3198 done: `claudedeck account remove apple-loginli`; if `in_use`, retry when those sessions are idle; verify `claudedeck account list`; close the post and the wait; status ok.
