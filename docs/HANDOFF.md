@@ -173,3 +173,9 @@
   5. Open items older than 7 days ask their session "still valid?"
   - Estimated ~half a day; ships as 0.6.104 on Mac + iOS.
 - Next: wait for the answer. If "Evet", implement in `OwnerInboxView.swift` (`inboxBadgeCount`, `ownerWaitingCount`), `PortfolioView.swift` (`PortfolioTray`), `AppModel+Portfolio.swift` (`portfolioOverdueCount`), `Portfolio.swift` (`OwnerWaiting`), plus the iOS counterparts. Then add tests, bump, release Mac + iOS together.
+
+## 2026-12-26 — Open owner questions (after badge decision)
+- Still waiting on d_b7db3d2a33 (sidebar badge redesign); nothing implemented.
+- Owner asked for ideas from github.com/MacMirroring/MacMirroringApp (GPL-3.0: ideas only, no code). Proposed: Share Extension to send files/screenshots from the phone into a session (top value, ~0.5-1 day); Duo half-fold layout comparison; LAN-first/Tailscale fallback and QR pairing are low value. Waiting for his pick.
+- Owner: "phone misses settings, e.g. account removal". Accounts/logins were left Mac-only on purpose in 0.6.102 (RemoteSettingsCoverage). Proposed a phone accounts screen (list, priority, reserve, move session, confirmed remove; no secrets), ~0.5 day, shipping with 0.6.104 together with the badge work. Waiting for his yes.
+- Owner: "the second account has expired, delete it". `claudedeck account list` shows apple-loginli state ok (5h 27%, week 19%), 8 sessions (ServerPlan, ReleaseGate, DesignGate, ASO, ...). No CLI remove exists; only Mac Settings › Accounts minus button (`AppModel.removeAccount`, refuses while sessions run, trashes the config dir, moves sessions to default). Asked him to confirm the account before deleting. Do not delete without his yes.
