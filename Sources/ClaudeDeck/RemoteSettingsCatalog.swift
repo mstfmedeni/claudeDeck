@@ -10,8 +10,8 @@ import ServiceManagement
 /// - secrets: the xAI key, the ServerPlan token, the remote password, the local API token, the
 ///   APNs key, pairing codes and the Duet relay key (rows say only whether one is set);
 /// - the phone's own link: "Let my other Macs see…" (remote host) and the local network switch;
-/// - logins and file pickers that need the Mac's screen (Claude accounts, Codex, APNs .p8);
-/// - destructive one-offs: New Key, Forget Pairing, Remove Account, Uninstall hooks, Disconnect
+/// - logins and file pickers that need the Mac's screen (adding Claude accounts, Codex, APNs .p8);
+/// - destructive one-offs: New Key, Forget Pairing, Uninstall hooks, Disconnect
 ///   ServerPlan, Revoke Duet connections, agent profile editing.
 @MainActor
 struct RemoteSettingsCatalog {
@@ -236,9 +236,12 @@ struct RemoteSettingsCatalog {
                     rows.append(action("accounts.down.\(id)", String(localized: "Try this account later")) { model.moveAccount(id, by: 1) })
                 }
             }
+            if id != ClaudeAccounts.defaultID, let account = settings.account(id) {
+                rows.append(removeAccount(account))
+            }
         }
         var sections = [SectionSpec(title: String(localized: "Accounts"),
-                                    footer: String(localized: "Adding an account and logging in happen on the Mac (Settings › Accounts)."),
+                                    footer: String(localized: "Adding an account and logging in happen on the Mac (Settings › Accounts). Removing one works here too."),
                                     entries: rows)]
         guard model.hasOtherAccounts else { return sections }
         let accountOptions = order.map { ($0, model.accountLabel($0)) }
@@ -919,6 +922,24 @@ struct RemoteSettingsCatalog {
         Entry(item: RemoteSettingItem(id: key, title: title, caption: caption, control: .action(destructive: destructive, confirm: confirm), enabled: enabled)) { value in
             guard value == .action else { return Self.badValue }
             run()
+            return nil
+        }
+    }
+
+    /// Remove Account, as `claudedeck account remove`: idle sessions on it move to the default
+    /// account first; while one is working or waiting, the phone is told which and nothing changes.
+    private func removeAccount(_ account: ClaudeAccount) -> Entry {
+        let label = model.accountLabel(account.id)
+        let item = RemoteSettingItem(id: "accounts.remove.\(account.id)", title: String(localized: "Remove \(label)"),
+                                     caption: String(localized: "Its sessions move to the default account. The login stays in the Mac's Keychain."),
+                                     control: .action(destructive: true, confirm: String(localized: "Remove \(label)")))
+        return Entry(item: item) { [model] value in
+            guard value == .action else { return Self.badValue }
+            let busy = model.busySessionNames(on: account, caller: nil)
+            guard busy.isEmpty else {
+                return String(localized: "Still working on this account: \(busy.joined(separator: ", ")). Try again when they're idle.")
+            }
+            Task { _ = await model.removeAccountMovingIdleSessions(account, caller: nil) }
             return nil
         }
     }

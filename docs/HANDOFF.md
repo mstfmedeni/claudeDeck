@@ -197,3 +197,4 @@
 - Open proposal without answer: phone accounts screen (~0.5 day). Flaky under load: ClaudeTrustTests lock test (passes alone).
 
 - 2026-12-26: apple-loginli removed via `claudedeck account remove` (4 sessions moved to default). m_8de9cfffb0 / w_64558d3198 closed; owner told (m_e3b4cf62ad). Open: phone accounts screen proposal (no answer).
+- 2026-12-26: phone Settings › Accounts now has "Remove <account>" (destructive, confirmed) per non-default account; same path as `claudedeck account remove` (`removeAccountMovingIdleSessions`, refuses while a session on it is busy). Covered by the owner's "Mac'deki tüm ayarlar telefonda da olsun". Unreleased: ships with the next 0.6.105 (no second account exists now, so no standalone release).

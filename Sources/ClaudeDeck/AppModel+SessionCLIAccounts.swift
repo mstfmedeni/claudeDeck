@@ -118,24 +118,45 @@ extension AppModel {
         guard let account = deck.settings.account(name) else { return SessionCLI.failure(404, "unknown_account", exit: .unknown) }
         let who = deck.session(caller)?.name ?? "claudedeck"
         logAgent(who, inbound: true, "claudedeck account remove \(account.label)")
-        let running = { self.deck.sessions.filter { $0.kind == .claude && self.accountID(of: $0) == account.id && self.terminals.isRunning($0.id) } }
-        let busy = running().filter { $0.id == caller || status(of: $0.id).display.isRunning || status(of: $0.id).display.isBlocked }
-        guard busy.isEmpty else {
-            return SessionCLI.failure(409, "in_use", message: busy.map(\.name).joined(separator: ", "), exit: .refused)
+        switch await removeAccountMovingIdleSessions(account, caller: caller) {
+        case .failure(let refusal):
+            return SessionCLI.failure(409, "in_use", message: refusal.names.joined(separator: ", "), exit: .refused)
+        case .success(let moved):
+            let answer = SessionCLIAccountRemoved(name: account.id, moved: moved)
+            let text = "removed \(account.id)" + (moved.isEmpty ? "" : "; moved to default: " + moved.joined(separator: ", "))
+                + "\nThe login stays in the Keychain until `claude auth logout` runs on that account."
+            return SessionCLI.answer(200, answer, text: text, exit: .ok, json: json)
         }
+    }
+
+    /// Sessions that block removing an account: names of the running Claude sessions on it that
+    /// are working or waiting (or are the caller itself).
+    struct AccountInUse: Error { let names: [String] }
+
+    func busySessionNames(on account: ClaudeAccount, caller: UUID?) -> [String] {
+        runningClaudeSessions(on: account)
+            .filter { $0.id == caller || status(of: $0.id).display.isRunning || status(of: $0.id).display.isBlocked }
+            .map(\.name)
+    }
+
+    /// Moves the account's idle running sessions to the default account (same conversation),
+    /// then forgets the account as Settings' minus button does. Refuses while any is busy.
+    /// Shared by `claudedeck account remove` and the phone's Settings › Accounts.
+    func removeAccountMovingIdleSessions(_ account: ClaudeAccount, caller: UUID?) async -> Result<[String], AccountInUse> {
+        let busy = busySessionNames(on: account, caller: caller)
+        guard busy.isEmpty else { return .failure(AccountInUse(names: busy)) }
         var moved: [String] = []
-        for session in running() {
+        for session in runningClaudeSessions(on: account) {
             if case .success = await switchAccount(session.id, to: ClaudeAccounts.defaultID, reason: .manual) { moved.append(session.name) }
         }
-        let left = running()
-        guard left.isEmpty else {
-            return SessionCLI.failure(409, "in_use", message: left.map(\.name).joined(separator: ", "), exit: .refused)
-        }
+        let left = runningClaudeSessions(on: account)
+        guard left.isEmpty else { return .failure(AccountInUse(names: left.map(\.name))) }
         forgetAccount(account)
-        let answer = SessionCLIAccountRemoved(name: account.id, moved: moved)
-        let text = "removed \(account.id)" + (moved.isEmpty ? "" : "; moved to default: " + moved.joined(separator: ", "))
-            + "\nThe login stays in the Keychain until `claude auth logout` runs on that account."
-        return SessionCLI.answer(200, answer, text: text, exit: .ok, json: json)
+        return .success(moved)
+    }
+
+    private func runningClaudeSessions(on account: ClaudeAccount) -> [DeckSession] {
+        deck.sessions.filter { $0.kind == .claude && accountID(of: $0) == account.id && terminals.isRunning($0.id) }
     }
 
     var currentReserve: SessionCLIAccountReserve {
