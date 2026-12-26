@@ -195,3 +195,5 @@
 - DONE: 0.6.104 (141) LIVE on Mac, iOS uploaded to TestFlight. m_25d7fc0f19 closed. Owner told m_8de9cfffb0 (needs-action), wait w_64558d3198.
 - Next when the owner marks m_8de9cfffb0 / w_64558d3198 done: `claudedeck account remove apple-loginli`; if `in_use`, retry when those sessions are idle; verify `claudedeck account list`; close the post and the wait; status ok.
 - Open proposal without answer: phone accounts screen (~0.5 day). Flaky under load: ClaudeTrustTests lock test (passes alone).
+
+- 2026-12-26: apple-loginli removed via `claudedeck account remove` (4 sessions moved to default). m_8de9cfffb0 / w_64558d3198 closed; owner told (m_e3b4cf62ad). Open: phone accounts screen proposal (no answer).
