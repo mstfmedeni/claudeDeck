@@ -1,3 +1,4 @@
+import AppKit
 import ClaudeDeckCore
 import Foundation
 import Observation
@@ -37,6 +38,7 @@ final class UsageMonitor {
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var lastFetch: Date = .distantPast
     @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     /// The account's `CLAUDE_CONFIG_DIR` (nil: the default setup) and its place among the
     /// accounts (the demo's fixtures differ per account).
     @ObservationIgnored let configDir: String?
@@ -49,6 +51,12 @@ final class UsageMonitor {
 
     func start() {
         guard pollTask == nil else { return }
+        // A sleeping Mac skips polls: read again right after it wakes.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in await self?.refresh(force: true) }
+        }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh(force: true)
@@ -61,6 +69,16 @@ final class UsageMonitor {
     func stop() {
         pollTask?.cancel()
         pollTask = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+    }
+
+    /// Polling, and the next fetch is well past due. On 2026-12-27 the poll loop went 15 hours
+    /// without a fetch (the meter vanished while a manual refresh worked), so the account watch
+    /// checks this every 30 s and fetches itself.
+    var isOverdue: Bool {
+        guard pollTask != nil, inFlight == nil else { return false }
+        return Date().timeIntervalSince(lastFetch) > ClaudeUsageAPI.nextDelay(failures: failures) + 120
     }
 
     /// Fetches now unless a fetch happened within the last minute (opening the popover, or right

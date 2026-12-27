@@ -122,6 +122,10 @@ extension AppModel {
         await balanceAccounts()
         if !usageLimitHits.isEmpty { await continueSessionsPastTheirLimit() }
         retryKicks()
+        for monitor in [usage] + Array(accountUsage.values) where monitor.isOverdue {
+            limitLog.info("Usage poll overdue for \(monitor.configDir ?? "the default account", privacy: .public): fetching now")
+            await monitor.refresh(force: true)
+        }
     }
 
     private func continueSessionsPastTheirLimit() async {
