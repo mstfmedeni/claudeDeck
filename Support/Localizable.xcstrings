@@ -26582,6 +26582,16 @@
         }
       }
     },
+    "%lld open": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld açık iş"
+          }
+        }
+      }
+    },
     "%lld open ›": {
       "localizations": {
         "tr": {

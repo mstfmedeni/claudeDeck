@@ -252,25 +252,30 @@ struct InboxScreen: View {
         .padding(.vertical, 8)
     }
 
-    /// "2 open ›": what waits on the owner; a tap on one scrolls to it.
+    /// "2 open": a toggle that narrows the conversation itself to what waits on the owner (the
+    /// "Waiting on You" scope) and back to everything. A list in a menu read badly on the phone:
+    /// long titles were cut and the rows had no context.
     @ViewBuilder
     private var openMenu: some View {
+        let ui = store.inboxUI
         let open = InboxQuery.openItems(messages: store.inboxMessages, decisions: store.inboxDecisions)
-        if !open.isEmpty {
-            Menu {
-                ForEach(open) { item in
-                    Button {
-                        store.inboxUI.filter = InboxFilter()
-                        store.inboxUI.searching = false
-                        store.inboxUI.scrollRequest = InboxScrollRequest(id: item.id)
-                    } label: {
-                        Label("\(item.title)\n\(item.origin)", systemImage: item.isDecision ? "signpost.right.and.left" : "circle.fill")
-                    }
-                }
+        let active = ui.filter.scope == .open
+        if !open.isEmpty || active {
+            Button {
+                ui.filter.scope = active ? .all : .open
             } label: {
-                Text("\(open.count) open ›").font(.subheadline.weight(.medium)).foregroundStyle(.orange)
+                Text("\(open.count) open")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .foregroundStyle(active ? Color.white : Color.orange)
+                    .background(Capsule().fill(active ? Color.orange : Color.orange.opacity(0.14)))
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(Text("What waits on you"))
+            .accessibilityAddTraits(active ? .isSelected : [])
         }
     }
 
