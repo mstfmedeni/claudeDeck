@@ -36,11 +36,11 @@ final class RemoteInputInjector {
         switch event {
         case .move(let dx, let dy): move(dx: dx, dy: dy)
         case .button(let button, let down): press(button, down: down, clickState: 1)
-        case .click(let button, let count):
+        case .click(let button, let count, let modifiers):
             if count > 1 {
-                for state in 1...count { click(button, clickState: state) }
+                for state in 1...count { click(button, clickState: state, modifiers: modifiers) }
             } else {
-                click(button, clickState: nextClickState(button))
+                click(button, clickState: nextClickState(button), modifiers: modifiers)
             }
         case .scroll(let dx, let dy): scroll(dx: dx, dy: dy)
         case .text(let text): type(text)
@@ -74,7 +74,7 @@ final class RemoteInputInjector {
         return CGPoint(x: min(max(point.x, home.minX), home.maxX - 1), y: min(max(point.y, home.minY), home.maxY - 1))
     }
 
-    private func press(_ button: RemoteMouseButton, down: Bool, clickState: Int) {
+    private func press(_ button: RemoteMouseButton, down: Bool, clickState: Int, modifiers: RemoteModifiers = []) {
         let type: CGEventType = switch (button, down) {
         case (.left, true): .leftMouseDown
         case (.left, false): .leftMouseUp
@@ -85,12 +85,13 @@ final class RemoteInputInjector {
         guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: pointer,
                                   mouseButton: button == .left ? .left : .right) else { return }
         event.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
+        if !modifiers.isEmpty { event.flags = Self.flags(modifiers) }
         event.post(tap: .cghidEventTap)
     }
 
-    private func click(_ button: RemoteMouseButton, clickState: Int) {
-        press(button, down: true, clickState: clickState)
-        press(button, down: false, clickState: clickState)
+    private func click(_ button: RemoteMouseButton, clickState: Int, modifiers: RemoteModifiers) {
+        press(button, down: true, clickState: clickState, modifiers: modifiers)
+        press(button, down: false, clickState: clickState, modifiers: modifiers)
     }
 
     /// Two single clicks close together in time and place make a double click (then a triple).

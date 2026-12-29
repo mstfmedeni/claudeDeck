@@ -6,7 +6,7 @@ struct RemoteInputTests {
     @Test func messagesSurviveTheWire() throws {
         let events: [RemoteInput] = [
             .move(dx: 3, dy: -4), .button(.left, down: true), .click(.right, count: 1),
-            .scroll(dx: 0, dy: 12), .text("Merhaba ğüşiöç"), .key("c", modifiers: [.command, .shift]),
+            .click(.left, count: 1, modifiers: [.command]), .scroll(dx: 0, dy: 12), .text("Merhaba ğüşiöç"), .key("c", modifiers: [.command, .shift]),
         ]
         let frame = try RemoteMessage.input(events).frame()
         guard case .input(let decoded)? = try RemoteMessage.decode(frame) else {
@@ -19,6 +19,7 @@ struct RemoteInputTests {
         #expect(RemoteInput.move(dx: 1e9, dy: -.infinity).clamped == .move(dx: RemoteInput.maxDelta, dy: 0))
         #expect(RemoteInput.click(.left, count: 9).clamped == .click(.left, count: 3))
         #expect(RemoteInput.click(.left, count: 0).clamped == .click(.left, count: 1))
+        #expect(RemoteInput.click(.left, count: 1, modifiers: .shift).clamped == .click(.left, count: 1, modifiers: .shift))
         guard case .text(let text) = RemoteInput.text(String(repeating: "a", count: 5000)).clamped else {
             Issue.record("not text"); return
         }

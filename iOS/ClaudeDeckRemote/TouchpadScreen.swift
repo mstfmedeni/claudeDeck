@@ -80,7 +80,7 @@ struct TouchpadScreen: View {
     @Environment(RemoteStore.self) private var store
     @AppStorage(TouchpadDefaults.speedKey) private var speed = 1.6
     @AppStorage(TouchpadDefaults.scrollSpeedKey) private var scrollSpeed = 1.0
-    @AppStorage(TouchpadDefaults.keyboardKey) private var keyboard = TerminalKeyboardChoice.system
+    @AppStorage(TouchpadDefaults.keyboardKey) private var keyboard = TerminalKeyboardChoice.claudeDeck
     @State private var sender = TouchpadSender()
     @State private var modifiers: RemoteModifiers = []
     @State private var typing = false
@@ -111,7 +111,12 @@ struct TouchpadScreen: View {
             }
         }
         .sheet(isPresented: $showsSettings) { TouchpadSettings(speed: $speed, scrollSpeed: $scrollSpeed, keyboard: $keyboard) }
-        .onAppear { sender.store = store }
+        .onAppear {
+            sender.store = store
+            // A screen sharing session blanks the Mac's own display; the touchpad is for using the
+            // Mac while looking at it, so it never keeps one open.
+            if ScreenSharingStore.shared.hasSession { ScreenSharingStore.shared.disconnect() }
+        }
         .onChange(of: typing) { _, on in
             guard let view = KeyCaptureView.current else { return }
             if on, !view.isFirstResponder { if !view.becomeFirstResponder() { typing = false } }
@@ -121,46 +126,40 @@ struct TouchpadScreen: View {
     }
 
     private func pad(previewLocked: Bool) -> some View {
-        VStack(spacing: 10) {
-            if store.inputAllowed == false || previewLocked { permissionNote }
-            if store.connection != .connected, store.debugTouchpadPreview == nil {
-                Label("Reconnecting to the Mac…", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging, touched: $touched)
+        let locked = store.inputAllowed == false || previewLocked
+        let offline = store.connection != .connected && store.debugTouchpadPreview == nil
+        // Controls that would do nothing on the Mac look it (the pad stays live: a touch asks again).
+        let dimmed = locked || offline
+        return VStack(spacing: 10) {
+            TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging, touched: $touched, modifiers: $modifiers)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(dragging ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: dragging ? 2 : 1)
                 }
-                .overlay(alignment: .bottom) {
-                    // The gestures, faint, until the first touch (then only the drag note).
-                    Group {
-                        if dragging {
-                            Text("Dragging · lift to drop").foregroundStyle(.secondary)
-                        } else if !touched {
-                            Text("Tap to click · two fingers to scroll · hold to drag").foregroundStyle(.tertiary)
-                        }
-                    }
-                    .font(.caption.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
-                    .allowsHitTesting(false)
-                }
-                .accessibilityLabel(Text("Trackpad"))
+                // Status inside the pad, so its frame never moves under the finger.
+                .overlay { padStatus(locked: locked, offline: offline).allowsHitTesting(false) }
+                .animation(.easeInOut(duration: 0.25), value: locked)
+                .animation(.easeInOut(duration: 0.25), value: offline)
+                .animation(.easeInOut(duration: 0.25), value: touched)
+                .animation(.easeInOut(duration: 0.2), value: dragging)
+                .accessibilityLabel(Text("Touchpad"))
                 .accessibilityHint(Text("Move one finger to move the pointer, tap to click, use two fingers to scroll."))
             HStack(spacing: 10) {
                 clickButton(.left, title: "Click")
                 clickButton(.right, title: "Right Click")
             }
             .frame(height: 52)
+            .opacity(dimmed ? 0.6 : 1)
+            .disabled(offline)
             TouchpadKeysBar(modifiers: $modifiers, typing: $typing, keyboard: keyboard) { key in
                 sender.add(.key(key, modifiers: modifiers))
                 modifiers = []
             } shortcut: { key, held in
                 sender.add(.key(key, modifiers: held))
             }
+            .opacity(dimmed ? 0.6 : 1)
+            .disabled(offline)
             // Takes the keyboard's typing (hidden; focus shows the keyboard).
             KeyCapture(typing: $typing, keyboard: keyboard) { event in
                 if case .text(let text) = event, !modifiers.subtracting(.shift).isEmpty, text.count == 1 {
@@ -180,23 +179,54 @@ struct TouchpadScreen: View {
         .padding(.bottom, 6)
     }
 
-    private var permissionNote: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "lock.shield").font(.title3).foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Allow ClaudeDeck on the Mac").font(.subheadline.weight(.semibold))
-                Text("On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then try again.")
-                    .font(.footnote).foregroundStyle(.secondary)
+    /// What the pad says: the lost connection or the permission first, else the drag note, else
+    /// the gestures until the first one done.
+    @ViewBuilder
+    private func padStatus(locked: Bool, offline: Bool) -> some View {
+        if offline {
+            statusText {
+                Label("Reconnecting to the Mac…", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.subheadline.weight(.medium))
             }
-            Spacer(minLength: 0)
+        } else if locked {
+            statusText {
+                VStack(spacing: 8) {
+                    Image(systemName: "lock.shield").font(.title2).foregroundStyle(.orange)
+                    Text("Allow ClaudeDeck on the Mac").font(.subheadline.weight(.semibold))
+                    Text("On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then touch the pad again.")
+                        .font(.footnote).foregroundStyle(Color.primary.opacity(0.8))
+                }
+            }
+        } else if dragging {
+            hint("Dragging · lift to drop")
+        } else if !touched {
+            hint("Tap to click · two fingers to scroll · hold to drag")
         }
-        .padding(12)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func statusText(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .multilineTextAlignment(.center)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
+    }
+
+    private func hint(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Color.primary.opacity(0.7))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .transition(.opacity)
     }
 
     private func clickButton(_ button: RemoteMouseButton, title: LocalizedStringKey) -> some View {
         Button {
-            sender.add(.click(button, count: 1))
+            sender.add(.click(button, count: 1, modifiers: modifiers))
+            modifiers = []
         } label: {
             Text(title)
                 .font(.subheadline.weight(.medium))
@@ -226,6 +256,7 @@ private struct TrackpadSurface: UIViewRepresentable {
     let scrollSpeed: Double
     @Binding var dragging: Bool
     @Binding var touched: Bool
+    @Binding var modifiers: RemoteModifiers
 
     func makeUIView(context: Context) -> TrackpadView {
         let view = TrackpadView()
@@ -238,6 +269,11 @@ private struct TrackpadSurface: UIViewRepresentable {
         view.scrollSpeed = scrollSpeed
         view.onDragging = { dragging = $0 }
         view.onTouch = { if !touched { touched = true } }
+        view.clickModifiers = {
+            let held = modifiers
+            if !held.isEmpty { modifiers = [] }
+            return held
+        }
     }
 }
 
@@ -249,6 +285,11 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     var scrollSpeed = 1.0
     var onDragging: ((Bool) -> Void)?
     var onTouch: (() -> Void)?
+    /// The lit ⌘⌥⌃⇧ for a tap's click (and then cleared).
+    var clickModifiers: (() -> RemoteModifiers)?
+    /// While dragging, a still finger still tells the Mac the button is held (it lets go after 4 s
+    /// without input).
+    private var dragKeepAlive: Timer?
 
     private var lastPan = CGPoint.zero
     private var lastScroll = CGPoint.zero
@@ -292,6 +333,7 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     @objc private func pointerPan(_ pan: UIPanGestureRecognizer) {
         let point = pan.translation(in: self)
         if pan.state == .began { lastPan = .zero; stopMomentum() }
+        if pan.state == .ended { onTouch?() }
         let gain = gain(pan.velocity(in: self))
         sender?.move(dx: (point.x - lastPan.x) * gain, dy: (point.y - lastPan.y) * gain)
         lastPan = point
@@ -308,6 +350,7 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
             sender?.scroll(dx: (point.x - lastScroll.x) * factor, dy: (point.y - lastScroll.y) * factor)
             lastScroll = point
         case .ended:
+            onTouch?()
             startMomentum(pan.velocity(in: self))
         default: break
         }
@@ -330,15 +373,17 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func leftTap(_ tap: UITapGestureRecognizer) {
+        onTouch?()
         stopMomentum()
         haptic.impactOccurred(intensity: 0.7)
-        sender?.add(.click(.left, count: 1))
+        sender?.add(.click(.left, count: 1, modifiers: clickModifiers?() ?? []))
     }
 
     @objc private func rightTap(_ tap: UITapGestureRecognizer) {
+        onTouch?()
         stopMomentum()
         haptic.impactOccurred(intensity: 0.9)
-        sender?.add(.click(.right, count: 1))
+        sender?.add(.click(.right, count: 1, modifiers: clickModifiers?() ?? []))
     }
 
     @objc private func holdPress(_ hold: UILongPressGestureRecognizer) {
@@ -349,11 +394,17 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             sender?.add(.button(.left, down: true))
             onDragging?(true)
+            dragKeepAlive = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sender?.add(.move(dx: 0, dy: 0)) }
+            }
         case .changed:
             let gain = CGFloat(speed) * 1.2
             sender?.move(dx: (point.x - lastHold.x) * gain, dy: (point.y - lastHold.y) * gain)
             lastHold = point
         case .ended, .cancelled, .failed:
+            if hold.state == .ended { onTouch?() }
+            dragKeepAlive?.invalidate()
+            dragKeepAlive = nil
             sender?.add(.button(.left, down: false))
             onDragging?(false)
         default: break
@@ -383,13 +434,13 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
         momentum = nil
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesBegan(touches, with: event)
-        onTouch?()
-    }
 
     override func willMove(toWindow newWindow: UIWindow?) {
-        if newWindow == nil { stopMomentum() }
+        if newWindow == nil {
+            stopMomentum()
+            dragKeepAlive?.invalidate()
+            dragKeepAlive = nil
+        }
     }
 }
 
@@ -411,40 +462,47 @@ private struct TouchpadKeysBar: View {
                     .frame(width: 44, height: 34)
                     .background(typing ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                     .foregroundStyle(typing ? Color.white : Color.primary)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(Text(typing ? "Hide Keyboard" : "Show Keyboard"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    sticky("⌘", .command, label: "Command")
-                    sticky("⌥", .option, label: "Option")
-                    sticky("⌃", .control, label: "Control")
-                    sticky("⇧", .shift, label: "Shift")
-                    key("esc", RemoteKey.escape, label: "Escape")
-                    key("tab", RemoteKey.tab, label: "Tab")
-                    icon("delete.left", RemoteKey.delete, label: "Delete")
+                    // The Mac keyboard has these itself (with its own ⌘⌥⌃⇧): only the rest then.
+                    if !(typing && keyboard == .claudeDeck) {
+                        sticky("command", .command, label: "Command Key")
+                        sticky("option", .option, label: "Option Key")
+                        sticky("control", .control, label: "Control Key")
+                        sticky("shift", .shift, label: "Shift Key")
+                        key("esc", RemoteKey.escape, label: "Escape")
+                        key("tab", RemoteKey.tab, label: "Tab")
+                        icon("delete.left", RemoteKey.delete, label: "Delete")
+                    }
                     icon("return", RemoteKey.return, label: "Return")
-                    icon("arrow.left", RemoteKey.left, label: "Left")
-                    icon("arrow.up", RemoteKey.up, label: "Up")
-                    icon("arrow.down", RemoteKey.down, label: "Down")
-                    icon("arrow.right", RemoteKey.right, label: "Right")
+                    icon("arrow.left", RemoteKey.left, label: "Left Arrow")
+                    icon("arrow.up", RemoteKey.up, label: "Up Arrow")
+                    icon("arrow.down", RemoteKey.down, label: "Down Arrow")
+                    icon("arrow.right", RemoteKey.right, label: "Right Arrow")
                     combo("⌘Tab", RemoteKey.tab, .command, label: "Switch Apps")
                     combo("⌘Space", RemoteKey.space, .command, label: "Spotlight")
-                    combo("⌘Q", "q", .command, label: "Quit App")
                     combo("⌘W", "w", .command, label: "Close Window")
+                    // Apart from ⌘W: quitting by a slip costs the most.
+                    combo("⌘Q", "q", .command, label: "Quit App").padding(.leading, 18)
                 }
                 .padding(.horizontal, 8)
             }
         }
-        .font(.system(size: 14, weight: .medium, design: .rounded))
+        .font(.system(.subheadline, design: .rounded, weight: .medium))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .buttonStyle(QuickKeyPressStyle())
-        .frame(height: 40)
+        .frame(height: 44)
     }
 
-    private func sticky(_ title: String, _ modifier: RemoteModifiers, label: LocalizedStringKey) -> some View {
+    private func sticky(_ symbol: String, _ modifier: RemoteModifiers, label: LocalizedStringKey) -> some View {
         let on = modifiers.contains(modifier)
         return Button {
             if on { modifiers.remove(modifier) } else { modifiers.insert(modifier) }
-        } label: { cap(Text(verbatim: title), on: on) }
+        } label: { cap(Image(systemName: symbol), on: on) }
             .accessibilityLabel(Text(label))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -470,6 +528,8 @@ private struct TouchpadKeysBar: View {
             .frame(minWidth: 38, minHeight: 34)
             .foregroundStyle(on ? Color.white : Color.primary)
             .background(on ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+            // The cap is drawn 34 pt high; the finger gets the row's full 44.
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
     }
 }
@@ -575,7 +635,7 @@ private struct TouchpadSettings: View {
                         ForEach(TerminalKeyboardChoice.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                 } footer: {
-                    Text("The system keyboard types any language and dictation; ClaudeDeck's keyboard has the Mac's keys with ⌘ ⌥ ⌃.")
+                    Text("ClaudeDeck's keyboard is the Mac's, as in Mac Screen, with ⌘ ⌥ ⌃. The system keyboard types any language and takes dictation.")
                 }
                 Section("Gestures") {
                     gesture("hand.point.up", "One finger: move the pointer")

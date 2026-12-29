@@ -12,8 +12,8 @@ public enum RemoteInput: Codable, Sendable, Equatable {
     case move(dx: Double, dy: Double)
     /// Press or release a button (a drag: down, moves, up).
     case button(RemoteMouseButton, down: Bool)
-    /// A whole click; `count` 2 is a double click.
-    case click(RemoteMouseButton, count: Int)
+    /// A whole click; `count` 2 is a double click. `modifiers` held for it (⌘-click, ⇧-click).
+    case click(RemoteMouseButton, count: Int, modifiers: RemoteModifiers = [])
     /// Scroll by this many points (positive dy: content moves down, as a finger dragging down).
     case scroll(dx: Double, dy: Double)
     /// Type this text as it is (any language; no key codes involved).
@@ -37,7 +37,7 @@ public enum RemoteInput: Codable, Sendable, Equatable {
         switch self {
         case .move(let dx, let dy): return .move(dx: clamp(dx), dy: clamp(dy))
         case .scroll(let dx, let dy): return .scroll(dx: clamp(dx), dy: clamp(dy))
-        case .click(let button, let count): return .click(button, count: min(max(count, 1), 3))
+        case .click(let button, let count, let modifiers): return .click(button, count: min(max(count, 1), 3), modifiers: modifiers)
         case .text(let text): return .text(String(text.prefix(Self.maxText)))
         case .key(let key, let modifiers): return .key(String(key.prefix(32)), modifiers: modifiers)
         case .button: return self

@@ -28527,7 +28527,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uygulama Mac'inize ulaştığında touchpad çalışır."
+            "value": "Uygulama Mac'ine ulaşınca touchpad çalışır."
           }
         }
       }
@@ -28577,7 +28577,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İmleci tek parmakla hareket ettirin, tıklamak için dokunun, kaydırmak için iki parmak kullanın."
+            "value": "İmleci tek parmakla hareket ettir, tıklamak için dokun, kaydırmak için iki parmak kullan."
           }
         }
       }
@@ -28597,17 +28597,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac'te ClaudeDeck'e İzin Verin"
-          }
-        }
-      }
-    },
-    "On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then try again.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac'te: Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik › ClaudeDeck'i açın. Sonra tekrar deneyin."
+            "value": "Mac'te ClaudeDeck'e izin ver"
           }
         }
       }
@@ -28698,16 +28688,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaydırma"
-          }
-        }
-      }
-    },
-    "The system keyboard types any language and dictation; ClaudeDeck's keyboard has the Mac's keys with ⌘ ⌥ ⌃.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sistem klavyesi her dilde yazar ve dikte eder; ClaudeDeck klavyesinde ⌘ ⌥ ⌃ ile Mac'in tuşları var."
           }
         }
       }
@@ -28808,6 +28788,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dokun: tıkla · iki parmak: kaydır · basılı tut: sürükle"
+          }
+        }
+      }
+    },
+    "On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then touch the pad again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac'te: Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik › ClaudeDeck'i aç. Sonra pede yeniden dokun."
+          }
+        }
+      }
+    },
+    "ClaudeDeck's keyboard is the Mac's, as in Mac Screen, with ⌘ ⌥ ⌃. The system keyboard types any language and takes dictation.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ClaudeDeck klavyesi, Mac Ekranı'ndaki gibi ⌘ ⌥ ⌃ ile Mac'in klavyesidir. Sistem klavyesiyle her dilde yazabilir ve dikte edebilirsin."
           }
         }
       }
