@@ -87,6 +87,8 @@ struct TouchpadScreen: View {
     @State private var dragging = false
     @State private var showsSettings = false
     @State private var touched = false
+    @State private var debugOffline = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         Group {
@@ -104,6 +106,8 @@ struct TouchpadScreen: View {
         }
         .navigationTitle("Touchpad")
         .navigationBarTitleDisplayMode(.inline)
+        // Landscape phone with a keyboard up: every point of height goes to the pad.
+        .toolbar(squeezed ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -123,11 +127,29 @@ struct TouchpadScreen: View {
             if !on, view.isFirstResponder { _ = view.resignFirstResponder() }
         }
         .onDisappear { typing = false }
+        .onChange(of: store.debugTouchpadState) { _, state in
+            guard let state else { return }
+            store.debugTouchpadState = nil
+            switch state {
+            case "settings": showsSettings = true
+            case "type": typing = true
+            case "cmd": modifiers = [.command]
+            case "drag": dragging = true; touched = true
+            case "offline": debugOffline = true
+            case "kb:system": keyboard = .system
+            case "kb:mac": keyboard = .claudeDeck
+            default: showsSettings = false; typing = false; modifiers = []; dragging = false; debugOffline = false
+            }
+        }
     }
+
+    /// A landscape phone with a keyboard up: little height left for the pad.
+    private var squeezed: Bool { typing && verticalSizeClass == .compact }
 
     private func pad(previewLocked: Bool) -> some View {
         let locked = store.inputAllowed == false || previewLocked
-        let offline = store.connection != .connected && store.debugTouchpadPreview == nil
+        let offline = (store.connection != .connected && store.debugTouchpadPreview == nil) || debugOffline
+        let roomForButtons = !squeezed
         // Controls that would do nothing on the Mac look it (the pad stays live: a touch asks again).
         let dimmed = locked || offline
         return VStack(spacing: 10) {
@@ -145,13 +167,15 @@ struct TouchpadScreen: View {
                 .animation(.easeInOut(duration: 0.2), value: dragging)
                 .accessibilityLabel(Text("Touchpad"))
                 .accessibilityHint(Text("Move one finger to move the pointer, tap to click, use two fingers to scroll."))
-            HStack(spacing: 10) {
-                clickButton(.left, title: "Click")
-                clickButton(.right, title: "Right Click")
+            if roomForButtons {
+                HStack(spacing: 10) {
+                    clickButton(.left, title: "Click")
+                    clickButton(.right, title: "Right Click")
+                }
+                .frame(height: 52)
+                .opacity(dimmed ? 0.6 : 1)
+                .disabled(offline)
             }
-            .frame(height: 52)
-            .opacity(dimmed ? 0.6 : 1)
-            .disabled(offline)
             TouchpadKeysBar(modifiers: $modifiers, typing: $typing, keyboard: keyboard) { key in
                 sender.add(.key(key, modifiers: modifiers))
                 modifiers = []
@@ -206,6 +230,9 @@ struct TouchpadScreen: View {
 
     private func statusText(@ViewBuilder _ content: () -> some View) -> some View {
         content()
+            // The pad can't scroll (touches belong to it): the largest sizes shrink to fit.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .minimumScaleFactor(0.6)
             .multilineTextAlignment(.center)
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -550,6 +577,8 @@ private struct KeyCapture: UIViewRepresentable {
     func updateUIView(_ view: KeyCaptureView, context: Context) {
         view.onEvent = onEvent
         view.onResign = { if typing { typing = false } }
+        // UIKit gives the keyboard back by itself (after a sheet closes): the button follows.
+        view.onFocus = { if !typing { typing = true } }
         view.useMacKeyboard(keyboard == .claudeDeck)
     }
 }
@@ -560,6 +589,7 @@ final class KeyCaptureView: UIView, UIKeyInput {
     static weak var current: KeyCaptureView?
     var onEvent: ((RemoteInput) -> Void)?
     var onResign: (() -> Void)?
+    var onFocus: (() -> Void)?
     private var macKeyboard: HostKeyboardInputView?
 
     override var canBecomeFirstResponder: Bool { true }
@@ -593,6 +623,12 @@ final class KeyCaptureView: UIView, UIKeyInput {
     }
 
     func deleteBackward() { onEvent?(.key(RemoteKey.delete, modifiers: [])) }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()

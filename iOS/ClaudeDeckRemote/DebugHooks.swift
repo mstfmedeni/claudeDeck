@@ -152,6 +152,16 @@ final class DebugHooks {
                 let mode = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 try? FileManager.default.removeItem(at: url)
                 store.debugTouchpadPreview = mode == "on" ? true : mode == "locked" ? false : nil
+            } else if file == "touchpadstate.txt" {
+                let state = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                store.debugTouchpadState = state
+            } else if file == "orient.txt" {
+                // "landscape" or "portrait": the first window scene turns (simctl can't rotate).
+                let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                scene?.requestGeometryUpdate(.iOS(interfaceOrientations: text == "landscape" ? .landscapeRight : .portrait))
             } else if file == "tab.txt" {
                 let tab = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 try? FileManager.default.removeItem(at: url)

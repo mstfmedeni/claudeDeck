@@ -163,6 +163,8 @@ final class RemoteStore {
     var debugScreen: String?
     /// Debug: the iPhone tab to select (sessions · inbox · portfolio · screen · touchpad).
     var debugTab: String?
+    /// Debug: a Touchpad state for screenshots (settings · type · cmd · drag · offline · reset).
+    var debugTouchpadState: String?
     /// Debug hooks (touchpadpreview.txt): the Touchpad screen's pad without a Mac, for screenshots.
     var debugTouchpadPreview: Bool?
     /// Simulator testing (DebugHooks' search.txt / filter.txt): the session list's search and filter.
