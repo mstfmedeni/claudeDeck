@@ -112,6 +112,10 @@ enum ScreenTab {
 
     /// Whether `host` takes a TCP connection on `port` within `timeout`.
     private static func answers(_ host: String, port: NWEndpoint.Port, timeout: Duration) async -> Bool {
+        let seconds = TimeInterval(timeout.components.seconds)
+        if let relayed = await ScreenSharingRelay.current?.answers(host: host, port: Int(port.rawValue), timeout: seconds) {
+            return relayed
+        }
         let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
         let result: Bool = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in

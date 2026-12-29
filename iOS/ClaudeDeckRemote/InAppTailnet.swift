@@ -8,10 +8,9 @@ import UIKit
 /// address without the Tailscale app's VPN. Off by default; while off, TailscaleKit is never
 /// started. Userspace networking: it works next to any VPN profile.
 ///
-/// Only the remote connection (RemoteHostConnection) goes through it. Mac Screen
-/// (open-screen-sharing) still uses the system's network: to cover it, a loopback forwarder
-/// (a 127.0.0.1 listener whose connections are spliced to `tailscale_dial` sockets) would sit
-/// between ScreenTab's NWConnection and this node.
+/// The remote connection (RemoteHostConnection) dials through it directly. Mac Screen
+/// (open-screen-sharing) dials OS sockets, so it gets a 127.0.0.1 forwarder spliced to
+/// `tailscale_dial` sockets instead (`ScreenRelay`, plain VNC only).
 @MainActor
 @Observable
 final class InAppTailnet {
@@ -29,7 +28,7 @@ final class InAppTailnet {
         case failed(String, tagRejected: Bool)
     }
 
-    static let enabledKey = "tailscale.inApp"
+    nonisolated static let enabledKey = "tailscale.inApp"
 
     var enabled: Bool = UserDefaults.standard.bool(forKey: InAppTailnet.enabledKey) {
         didSet {

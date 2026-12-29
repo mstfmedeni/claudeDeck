@@ -219,6 +219,7 @@ final class RemoteStore {
             MainActor.assumeIsolated { self?.localNetworkDenied = denied }
         }
         tailnet.onChange = { [weak self] in self?.tailnetChanged() }
+        ScreenRelay.install(tailnet)
         watchNetwork()
     }
 
