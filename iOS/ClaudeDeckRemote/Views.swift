@@ -245,6 +245,9 @@ struct RootView: View {
                         Tab("Mac Screen", systemImage: "display", value: PhoneTab.screen) {
                             NavigationStack { ScreenDetailView(back: { phoneTab = .sessions }) }
                         }
+                        Tab("Touchpad", systemImage: "rectangle.and.hand.point.up.left", value: PhoneTab.touchpad) {
+                            NavigationStack { TouchpadScreen() }
+                        }
                     }
                     .onChange(of: phoneTab) { _, tab in
                         if tab == .sessions || tab == .inbox { InboxOpenOn.remember(inbox: tab == .inbox) }
@@ -383,7 +386,7 @@ struct RootView: View {
 // MARK: Sessions
 
 extension RootView {
-    enum PhoneTab: Hashable { case sessions, inbox, portfolio, screen }
+    enum PhoneTab: Hashable { case sessions, inbox, portfolio, screen, touchpad }
 
     /// The Portfolio asked for (the digest's notification tap): its tab on the iPhone, its row
     /// on the iPad, once the Mac's Portfolio is here.
@@ -502,6 +505,7 @@ struct SessionListView: View {
                 narrowedRows(query: query, all: all, running: projects, known: store.projects)
             } else {
             if !RootView.usesTabs { ScreenTabRow() }
+            if !RootView.usesTabs, store.supportsInput { TouchpadRow() }
             // A Mac with the dashboard: its card (with the usage); else the usage meter.
             if let dashboard = store.dashboard {
                 DashboardRow(dashboard: dashboard)

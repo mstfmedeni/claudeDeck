@@ -609,6 +609,9 @@ final class RemoteController {
                     reply(model.remoteAgentDetails())
                 }
             }
+            server.onInput = { events, reply in
+                MainActor.assumeIsolated { reply(RemoteInputInjector.shared.apply(events)) }
+            }
             server.onSettings = { [weak self] change, reply in
                 MainActor.assumeIsolated {
                     guard let model = self?.model else { return }

@@ -224,6 +224,8 @@ public final class RemoteServer: @unchecked Sendable {
         var resync: Set<UUID> = []
         /// A phone that registered for pushes (it gets in-app alerts while connected).
         var pushToken: Data?
+        /// What this remote was last told about input events (`inputStatus`).
+        var inputAllowed: Bool?
         /// Sessions whose conversation this remote shows (`conversationOpen`): told when they change.
         var conversations: Set<UUID> = []
     }
@@ -363,6 +365,9 @@ public final class RemoteServer: @unchecked Sendable {
     public var onAgentRegistration: ((_ agentID: UUID, _ approve: Bool, _ url: String?, _ authHeader: String?) -> Void)?
     public var onAgentDetails: ((_ reply: @escaping @Sendable (RemoteAgentDetails) -> Void) -> Void)?
     /// `.settingsRequest` (key nil) and `.setSetting`: reply with the form and an error, if any.
+    /// The phone's pointer and keyboard events. `reply` with whether the Mac may post them; the
+    /// phone hears it the first time and whenever it changes.
+    public var onInput: ((_ events: [RemoteInput], _ reply: @escaping @Sendable (Bool) -> Void) -> Void)?
     public var onSettings: ((_ change: (key: String, value: RemoteSettingValue)?, _ reply: @escaping @Sendable (RemoteSettingsForm, String?) -> Void) -> Void)?
     /// A message with files; reply nil once it's going in, else why not.
     public var onSendPromptWithFiles: ((_ sessionID: UUID, _ text: String, _ files: [RemoteUpload], _ reply: @escaping @Sendable (String?) -> Void) -> Void)?
@@ -688,6 +693,15 @@ public final class RemoteServer: @unchecked Sendable {
             case .settingsRequest:
                 let channel = peer.channel
                 onSettings?(nil) { [queue] form, error in queue.async { channel.send(.settingsForm(form, error: error)) } }
+            case .input(let events):
+                let channel = peer.channel
+                onInput?(events.prefix(RemoteInput.maxBatch).map(\.clamped)) { [weak self, queue] allowed in
+                    queue.async {
+                        guard let self, self.peers[id] != nil, self.peers[id]?.inputAllowed != allowed else { return }
+                        self.peers[id]?.inputAllowed = allowed
+                        channel.send(.inputStatus(allowed: allowed))
+                    }
+                }
             case .setSetting(let key, let value):
                 let channel = peer.channel
                 let value: RemoteSettingValue = if case .string(let text) = value {
@@ -930,6 +944,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
     public var onAgentDetails: ((RemoteAgentDetails) -> Void)?
     /// `.settingsForm` answers (Mac Settings screen).
     public var onSettingsForm: ((RemoteSettingsForm, String?) -> Void)?
+    /// The Mac's answer to the phone's input events (Accessibility permission granted or not).
+    public var onInputStatus: ((Bool) -> Void)?
     /// `.folder` answers (project picker).
     public var onFolder: ((RemoteMessage) -> Void)?
     public var onPastConversations: ((UUID, [RemotePastConversation]) -> Void)?
@@ -1351,6 +1367,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
             self.onAgentDetails?(details)
         case .settingsForm(let form, let error) where authenticated:
             self.onSettingsForm?(form, error)
+        case .inputStatus(let allowed) where authenticated:
+            self.onInputStatus?(allowed)
         case .folder where authenticated:
             self.onFolder?(message)
         case .pastConversations(let projectID, let items) where authenticated:

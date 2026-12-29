@@ -292,6 +292,12 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     case settingsForm(RemoteSettingsForm, error: String?)
     /// Phone → host: change one setting (RemoteSettings.swift); answered with `settingsForm`.
     case setSetting(key: String, value: RemoteSettingValue)
+    /// Phone → host: pointer and keyboard events, in order (RemoteInput.swift; hosts with
+    /// `Feature.input`). Answered with `inputStatus` only when that changes (or is refused).
+    case input([RemoteInput])
+    /// Host → phone: whether the Mac may post input events (macOS Accessibility permission).
+    /// false: none of them were applied; the Mac has shown its permission prompt.
+    case inputStatus(allowed: Bool)
     case ping
     case pong
     /// Either side, before closing.
@@ -537,7 +543,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         public static let terminalAgents = "terminalAgents"
         /// `settingsRequest` / `setSetting`, answered with `settingsForm` (the Mac's Settings).
         public static let settings = "settings"
-        public static let all: Set<String> = [settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// `input` / `inputStatus`: the phone as the Mac's trackpad and keyboard.
+        public static let input = "input"
+        public static let all: Set<String> = [input, settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,

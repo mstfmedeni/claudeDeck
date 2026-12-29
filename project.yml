@@ -171,6 +171,7 @@ targets:
       - Sources/ClaudeDeckCore/RemoteRoutePlan.swift
       - Sources/ClaudeDeckCore/RemoteStream.swift
       - Sources/ClaudeDeckCore/LoopbackForwarder.swift
+      - Sources/ClaudeDeckCore/RemoteInput.swift
       - Sources/ClaudeDeckCore/APNs.swift
       - Sources/ClaudeDeckCore/RemoteCrypto.swift
       - Sources/ClaudeDeckCore/RemoteDiscovery.swift

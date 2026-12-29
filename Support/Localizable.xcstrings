@@ -28511,6 +28511,296 @@
           }
         }
       }
+    },
+    "Touchpad": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchpad"
+          }
+        }
+      }
+    },
+    "The touchpad works once the app reaches your Mac.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Mac'inize ulaştığında touchpad çalışır."
+          }
+        }
+      }
+    },
+    "This Mac's ClaudeDeck doesn't take touchpad and keyboard input yet.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac'teki ClaudeDeck henüz touchpad ve klavye girişini almıyor."
+          }
+        }
+      }
+    },
+    "Touchpad Settings": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchpad Ayarları"
+          }
+        }
+      }
+    },
+    "Reconnecting to the Mac…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac'e yeniden bağlanılıyor…"
+          }
+        }
+      }
+    },
+    "Dragging · lift to drop": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürükleniyor · bırakmak için parmağını kaldır"
+          }
+        }
+      }
+    },
+    "Move one finger to move the pointer, tap to click, use two fingers to scroll.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İmleci tek parmakla hareket ettirin, tıklamak için dokunun, kaydırmak için iki parmak kullanın."
+          }
+        }
+      }
+    },
+    "Right Click": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sağ Tık"
+          }
+        }
+      }
+    },
+    "Allow ClaudeDeck on the Mac": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac'te ClaudeDeck'e İzin Verin"
+          }
+        }
+      }
+    },
+    "On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac'te: Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik › ClaudeDeck'i açın. Sonra tekrar deneyin."
+          }
+        }
+      }
+    },
+    "Option": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option"
+          }
+        }
+      }
+    },
+    "Shift": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift"
+          }
+        }
+      }
+    },
+    "Switch Apps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Değiştir"
+          }
+        }
+      }
+    },
+    "Spotlight": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        }
+      }
+    },
+    "Quit App": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamadan Çık"
+          }
+        }
+      }
+    },
+    "Close Window": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pencereyi Kapat"
+          }
+        }
+      }
+    },
+    "Speed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hız"
+          }
+        }
+      }
+    },
+    "Pointer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İmleç"
+          }
+        }
+      }
+    },
+    "Scrolling": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydırma"
+          }
+        }
+      }
+    },
+    "The system keyboard types any language and dictation; ClaudeDeck's keyboard has the Mac's keys with ⌘ ⌥ ⌃.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem klavyesi her dilde yazar ve dikte eder; ClaudeDeck klavyesinde ⌘ ⌥ ⌃ ile Mac'in tuşları var."
+          }
+        }
+      }
+    },
+    "Gestures": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hareketler"
+          }
+        }
+      }
+    },
+    "One finger: move the pointer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tek parmak: imleci hareket ettir"
+          }
+        }
+      }
+    },
+    "Tap: click · tap twice: double click": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokun: tıkla · iki kez dokun: çift tıkla"
+          }
+        }
+      }
+    },
+    "Two fingers: scroll · two-finger tap: right click": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İki parmak: kaydır · iki parmakla dokun: sağ tık"
+          }
+        }
+      }
+    },
+    "Touch and hold, then move: drag": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basılı tut, sonra kaydır: sürükle"
+          }
+        }
+      }
+    },
+    "Three fingers up: Mission Control · sideways: spaces": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üç parmak yukarı: Mission Control · yana: masaüstleri"
+          }
+        }
+      }
+    },
+    "Left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sol"
+          }
+        }
+      }
+    },
+    "Right": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sağ"
+          }
+        }
+      }
+    },
+    "Down": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aşağı"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -536,6 +536,9 @@ final class RemoteStore {
         next.onAgentDetails = { [weak self] details in
             MainActor.assumeIsolated { self?.agentDetails = details }
         }
+        next.onInputStatus = { [weak self] allowed in
+            MainActor.assumeIsolated { self?.inputAllowed = allowed }
+        }
         next.onSettingsForm = { [weak self] form, error in
             MainActor.assumeIsolated {
                 self?.macSettings = form
@@ -919,6 +922,18 @@ final class RemoteStore {
     /// Asks the Mac for its settings; `macSettings` updates when it answers.
     @discardableResult
     func loadMacSettings() -> Bool { send(.settingsRequest) }
+
+    /// The Mac takes pointer and keyboard events (Touchpad screen).
+    var supportsInput: Bool { snapshot?.supports(RemoteSnapshot.Feature.input) == true }
+    /// The Mac's answer about posting them (Accessibility permission); nil: not heard yet.
+    private(set) var inputAllowed: Bool?
+
+    /// Pointer and keyboard events for the Mac, in order (only while connected).
+    @discardableResult
+    func sendInput(_ events: [RemoteInput]) -> Bool {
+        guard !events.isEmpty, supportsInput else { return false }
+        return send(.input(events))
+    }
 
     /// Changes one of the Mac's settings; the Mac answers with the refreshed settings.
     @discardableResult

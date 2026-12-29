@@ -21,11 +21,13 @@ enum MacScreen {
     static let inbox = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE000000A")!
     /// The Portfolio (iPad's sidebar row; the iPhone has a tab).
     static let portfolio = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE000000B")!
+    /// The phone as the Mac's trackpad and keyboard (iPad's sidebar row; the iPhone has a tab).
+    static let touchpad = UUID(uuidString: "5C4EE000-5C4E-5C4E-5C4E-5C4EE000000C")!
 
     /// Not a session: the Mac never has it, and it mustn't be cleared as one it lost.
     static func isScreen(_ id: UUID) -> Bool {
         id == ScreenTab.id || id == dashboard || id == servers || id == simulators || id == decisions || id == agenda || id == agents
-            || id == approvals || id == load || id == inbox || id == portfolio
+            || id == approvals || id == load || id == inbox || id == portfolio || id == touchpad
     }
 
     @MainActor @ViewBuilder
@@ -41,6 +43,7 @@ enum MacScreen {
         case load: LoadScreen()
         case inbox: InboxScreen()
         case portfolio: PortfolioScreen()
+        case touchpad: TouchpadScreen()
         default: EmptyView()
         }
     }
