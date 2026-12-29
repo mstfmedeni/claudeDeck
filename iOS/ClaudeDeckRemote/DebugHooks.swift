@@ -7,7 +7,7 @@ import UIKit
 ///   agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
 ///   agy.txt (a prompt: Antigravity in the first project) ·
-///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
+///   input.txt (JSON [RemoteInput]: sent to the Mac) · touchpadpreview.txt (on / locked / off) · show.txt "touchpad" · track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
 ///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · relaytest.txt (ok / fail / off: Mac Screen through a test loopback relay) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
 @MainActor
 final class DebugHooks {
@@ -143,6 +143,15 @@ final class DebugHooks {
                 // Reply quoted in the composer (no text).
                 try? FileManager.default.removeItem(at: url)
                 store.inboxUI.replyTo = String(file.dropLast(11))
+            } else if file == "input.txt", let data = try? Data(contentsOf: url),
+                      let events = try? JSONDecoder().decode([RemoteInput].self, from: data) {
+                try? FileManager.default.removeItem(at: url)
+                store.sendInput(events)
+            } else if file == "touchpadpreview.txt" {
+                // "on": the pad as if a Mac took input; "locked": with the permission note; "off".
+                let mode = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                store.debugTouchpadPreview = mode == "on" ? true : mode == "locked" ? false : nil
             } else if file == "show.txt" {
                 // settings · files · newsession · addresses · licenses · homefiles · macsettings · macsettings:<category>
                 let screen = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -349,6 +358,8 @@ final class DebugHooks {
                 + "older=\(store.inboxHasOlder) cut=\(store.inboxCut.count) sending=\(store.inboxUI.sending != nil) error=\(store.inboxUI.sendError ?? "-") "
                 + "last=\(entries.last.map { "\($0.id) \($0.date.timeIntervalSince1970)" } ?? "-")")
         }
+        lines.append("input: supports=\(store.supportsInput) allowed=\(store.inputAllowed.map { String($0) } ?? "-") "
+            + "keys=\(KeyCaptureView.current.map { "window=\($0.window != nil) first=\($0.isFirstResponder) mac=\($0.inputView != nil)" } ?? "-")")
         lines.append("connectionLog: \(store.connectionLog.entries.count)")
         for (id, conversation) in store.conversations {
             let questions = conversation.entries.filter { $0.questions != nil }.map { "\($0.id.suffix(6)):\($0.questions?.count ?? 0)q:\($0.result == nil ? "open" : "done")" }

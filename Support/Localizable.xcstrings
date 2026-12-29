@@ -28801,6 +28801,16 @@
           }
         }
       }
+    },
+    "Tap to click · two fingers to scroll · hold to drag": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokun: tıkla · iki parmak: kaydır · basılı tut: sürükle"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

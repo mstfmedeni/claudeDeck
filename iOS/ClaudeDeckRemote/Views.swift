@@ -716,6 +716,7 @@ struct SessionListView: View {
             case "agents": selection = MacScreen.agents
             case "approvals": selection = MacScreen.approvals
             case "load": selection = MacScreen.load
+            case "touchpad": selection = MacScreen.touchpad
             case "newsession": newSessionRequest = NewSessionRequest(project: nil, kind: .claude)
             default: debugSheet = DebugSheet(id: screen)
             }

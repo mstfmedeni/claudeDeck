@@ -86,17 +86,20 @@ struct TouchpadScreen: View {
     @State private var typing = false
     @State private var dragging = false
     @State private var showsSettings = false
+    @State private var touched = false
 
     var body: some View {
         Group {
-            if store.connection != .connected, store.snapshot == nil {
+            if let preview = store.debugTouchpadPreview {
+                pad(previewLocked: !preview)
+            } else if store.connection != .connected, store.snapshot == nil {
                 ContentUnavailableView("Not Connected", systemImage: "wifi.slash",
                                        description: Text("The touchpad works once the app reaches your Mac."))
             } else if !store.supportsInput {
                 ContentUnavailableView("Update ClaudeDeck on the Mac", systemImage: "arrow.down.circle",
                                        description: Text("This Mac's ClaudeDeck doesn't take touchpad and keyboard input yet."))
             } else {
-                pad
+                pad(previewLocked: false)
             }
         }
         .navigationTitle("Touchpad")
@@ -109,25 +112,41 @@ struct TouchpadScreen: View {
         }
         .sheet(isPresented: $showsSettings) { TouchpadSettings(speed: $speed, scrollSpeed: $scrollSpeed, keyboard: $keyboard) }
         .onAppear { sender.store = store }
+        .onChange(of: typing) { _, on in
+            guard let view = KeyCaptureView.current else { return }
+            if on, !view.isFirstResponder { if !view.becomeFirstResponder() { typing = false } }
+            if !on, view.isFirstResponder { _ = view.resignFirstResponder() }
+        }
+        .onDisappear { typing = false }
     }
 
-    private var pad: some View {
+    private func pad(previewLocked: Bool) -> some View {
         VStack(spacing: 10) {
-            if store.inputAllowed == false { permissionNote }
-            if store.connection != .connected {
+            if store.inputAllowed == false || previewLocked { permissionNote }
+            if store.connection != .connected, store.debugTouchpadPreview == nil {
                 Label("Reconnecting to the Mac…", systemImage: "arrow.triangle.2.circlepath")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging)
+            TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging, touched: $touched)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(dragging ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: dragging ? 2 : 1)
                 }
                 .overlay(alignment: .bottom) {
-                    if dragging {
-                        Text("Dragging · lift to drop").font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.bottom, 10)
+                    // The gestures, faint, until the first touch (then only the drag note).
+                    Group {
+                        if dragging {
+                            Text("Dragging · lift to drop").foregroundStyle(.secondary)
+                        } else if !touched {
+                            Text("Tap to click · two fingers to scroll · hold to drag").foregroundStyle(.tertiary)
+                        }
                     }
+                    .font(.caption.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+                    .allowsHitTesting(false)
                 }
                 .accessibilityLabel(Text("Trackpad"))
                 .accessibilityHint(Text("Move one finger to move the pointer, tap to click, use two fingers to scroll."))
@@ -206,6 +225,7 @@ private struct TrackpadSurface: UIViewRepresentable {
     let speed: Double
     let scrollSpeed: Double
     @Binding var dragging: Bool
+    @Binding var touched: Bool
 
     func makeUIView(context: Context) -> TrackpadView {
         let view = TrackpadView()
@@ -217,6 +237,7 @@ private struct TrackpadSurface: UIViewRepresentable {
         view.speed = speed
         view.scrollSpeed = scrollSpeed
         view.onDragging = { dragging = $0 }
+        view.onTouch = { if !touched { touched = true } }
     }
 }
 
@@ -227,6 +248,7 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     var speed = 1.6
     var scrollSpeed = 1.0
     var onDragging: ((Bool) -> Void)?
+    var onTouch: (() -> Void)?
 
     private var lastPan = CGPoint.zero
     private var lastScroll = CGPoint.zero
@@ -361,6 +383,11 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
         momentum = nil
     }
 
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        onTouch?()
+    }
+
     override func willMove(toWindow newWindow: UIWindow?) {
         if newWindow == nil { stopMomentum() }
     }
@@ -454,20 +481,23 @@ private struct KeyCapture: UIViewRepresentable {
     let keyboard: TerminalKeyboardChoice
     let onEvent: (RemoteInput) -> Void
 
-    func makeUIView(context: Context) -> KeyCaptureView { KeyCaptureView() }
+    func makeUIView(context: Context) -> KeyCaptureView {
+        let view = KeyCaptureView()
+        KeyCaptureView.current = view
+        return view
+    }
 
     func updateUIView(_ view: KeyCaptureView, context: Context) {
         view.onEvent = onEvent
         view.onResign = { if typing { typing = false } }
         view.useMacKeyboard(keyboard == .claudeDeck)
-        DispatchQueue.main.async {
-            if typing, !view.isFirstResponder { view.becomeFirstResponder() }
-            if !typing, view.isFirstResponder { view.resignFirstResponder() }
-        }
     }
 }
 
 final class KeyCaptureView: UIView, UIKeyInput {
+    /// The one on screen: the keyboard button shows and hides its keyboard (a binding change
+    /// alone didn't reach `updateUIView`).
+    static weak var current: KeyCaptureView?
     var onEvent: ((RemoteInput) -> Void)?
     var onResign: (() -> Void)?
     private var macKeyboard: HostKeyboardInputView?

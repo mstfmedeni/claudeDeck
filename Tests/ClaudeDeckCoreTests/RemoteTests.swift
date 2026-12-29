@@ -187,6 +187,49 @@ import Testing
         try await waitUntil { queue.sync { snapshot.value?.sessions.isEmpty == true } }
     }
 
+    /// The phone's touchpad events reach the host in order, and the phone hears "not allowed" once
+    /// and then "allowed" when that changes, never once per batch.
+    @Test func inputEventsReachTheHostAndStatusChangesOnly() async throws {
+        let queue = DispatchQueue(label: "remote-test")
+        let key = RemotePairing.makeKey()
+        let server = RemoteServer(port: 0, queue: queue, key: { key }, acceptsPeer: Tailscale.isLoopback)
+        let received = Box<[RemoteInput]>([])
+        let allowed = Box(false)
+        server.onInput = { events, reply in
+            received.value += events
+            reply(allowed.value)
+        }
+        queue.sync {
+            server.snapshot = RemoteSnapshot(hostName: "Home", sessions: [])
+            server.start()
+        }
+        defer { queue.sync { server.stop() } }
+        let port = try await RemoteLoopbackTests.listeningPort(server, queue: queue)
+
+        let pairing = RemotePairing(id: UUID(), hostName: "Home", addresses: ["127.0.0.1"], port: port, key: key, updatedAt: Date())
+        let client = RemoteHostConnection(pairing: pairing, deviceName: "Phone", queue: queue)
+        let snapshot = Box<RemoteSnapshot?>(nil)
+        let statuses = Box<[Bool]>([])
+        client.onSnapshot = { snapshot.value = $0 }
+        client.onInputStatus = { statuses.value.append($0) }
+        queue.sync { client.start() }
+        defer { queue.sync { client.close() } }
+        try await waitUntil { queue.sync { snapshot.value != nil } }
+
+        #expect(queue.sync { client.send(.input([.move(dx: 5, dy: 1e9), .click(.left, count: 1)])) })
+        #expect(queue.sync { client.send(.input([.text("ğ")])) })
+        try await waitUntil { queue.sync { received.value.count == 3 } }
+        #expect(received.value == [.move(dx: 5, dy: RemoteInput.maxDelta), .click(.left, count: 1), .text("ğ")])
+        try await waitUntil { queue.sync { statuses.value == [false] } }
+
+        queue.sync { allowed.value = true }
+        #expect(queue.sync { client.send(.input([.scroll(dx: 0, dy: 3)])) })
+        #expect(queue.sync { client.send(.input([.scroll(dx: 0, dy: 3)])) })
+        try await waitUntil { queue.sync { received.value.count == 5 } }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(queue.sync { statuses.value } == [false, true])
+    }
+
     /// A file up into a project folder and back down, a piece at a time, over the real connection.
     @Test func transfersAFileBothWays() async throws {
         let queue = DispatchQueue(label: "remote-test-transfer")
