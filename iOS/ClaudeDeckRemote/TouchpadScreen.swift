@@ -182,8 +182,8 @@ struct TouchpadScreen: View {
             } shortcut: { key, held in
                 sender.add(.key(key, modifiers: held))
             }
+            // Dimmed but live: the keyboard toggle and ⌘⌥⌃⇧ must still close and clear offline.
             .opacity(dimmed ? 0.6 : 1)
-            .disabled(offline)
             // Takes the keyboard's typing (hidden; focus shows the keyboard).
             KeyCapture(typing: $typing, keyboard: keyboard) { event in
                 if case .text(let text) = event, !modifiers.subtracting(.shift).isEmpty, text.count == 1 {
@@ -257,6 +257,9 @@ struct TouchpadScreen: View {
         } label: {
             Text(title)
                 .font(.subheadline.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(Rectangle())

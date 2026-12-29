@@ -63,7 +63,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         LocalAlerts.registerCategories()
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        // Screenshot runs (debug hooks) skip the system prompt, which would cover the frames.
+        if ProcessInfo.processInfo.environment["CLAUDEDECK_NO_NOTIFY_PROMPT"] == nil {
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        }
         // The token doesn't depend on the alert permission; the Mac needs it either way.
         application.registerForRemoteNotifications()
         store.onConnected = { [weak store] in

@@ -511,7 +511,7 @@ struct SessionListView: View {
                 narrowedRows(query: query, all: all, running: projects, known: store.projects)
             } else {
             if !RootView.usesTabs { ScreenTabRow() }
-            if !RootView.usesTabs, store.supportsInput { TouchpadRow() }
+            if !RootView.usesTabs, store.supportsInput || store.debugTouchpadPreview != nil { TouchpadRow() }
             // A Mac with the dashboard: its card (with the usage); else the usage meter.
             if let dashboard = store.dashboard {
                 DashboardRow(dashboard: dashboard)
