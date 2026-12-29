@@ -335,6 +335,12 @@ struct RootView: View {
         }
         // `claudedeck://screen` / `vnc://`: the screen tab first, then the connection (so it doesn't
         // start behind a hidden view). The window in front takes it.
+        .onChange(of: store.debugTab) { _, tab in
+            guard let tab else { return }
+            store.debugTab = nil
+            let tabs: [String: PhoneTab] = ["sessions": .sessions, "inbox": .inbox, "portfolio": .portfolio, "screen": .screen, "touchpad": .touchpad]
+            if let target = tabs[tab] { phoneTab = target }
+        }
         .onChange(of: store.screenRequest, initial: true) { _, request in
             guard let request, store.screenRequest?.token == request.token,
                   store.activeScene == nil || store.activeScene == sceneID else { return }

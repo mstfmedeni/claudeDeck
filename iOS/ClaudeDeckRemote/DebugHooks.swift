@@ -152,6 +152,10 @@ final class DebugHooks {
                 let mode = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 try? FileManager.default.removeItem(at: url)
                 store.debugTouchpadPreview = mode == "on" ? true : mode == "locked" ? false : nil
+            } else if file == "tab.txt" {
+                let tab = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                store.debugTab = tab
             } else if file == "show.txt" {
                 // settings · files · newsession · addresses · licenses · homefiles · macsettings · macsettings:<category>
                 let screen = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -358,6 +362,7 @@ final class DebugHooks {
                 + "older=\(store.inboxHasOlder) cut=\(store.inboxCut.count) sending=\(store.inboxUI.sending != nil) error=\(store.inboxUI.sendError ?? "-") "
                 + "last=\(entries.last.map { "\($0.id) \($0.date.timeIntervalSince1970)" } ?? "-")")
         }
+        lines.append("screensharing: session=\(ScreenSharingStore.shared.hasSession)")
         lines.append("input: supports=\(store.supportsInput) allowed=\(store.inputAllowed.map { String($0) } ?? "-") "
             + "keys=\(KeyCaptureView.current.map { "window=\($0.window != nil) first=\($0.isFirstResponder) mac=\($0.inputView != nil)" } ?? "-")")
         lines.append("connectionLog: \(store.connectionLog.entries.count)")
