@@ -1,3 +1,4 @@
+import AudioToolbox
 import ScreenSharingKit
 import SwiftUI
 import UIKit
@@ -117,7 +118,7 @@ struct QuickKeysBar: View {
             }
         }
         .font(.system(size: 14, weight: .medium, design: .monospaced))
-        .buttonStyle(.plain)
+        .buttonStyle(QuickKeyPressStyle())
         .frame(height: 40)
     }
 
@@ -144,6 +145,23 @@ struct QuickKeysBar: View {
             .foregroundStyle(on ? Color.white : Color.primary)
             .background(on ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
+    }
+}
+
+/// A quick key reacts the moment the finger lands: it dims and shrinks a little, with the
+/// system keyboard click and a light haptic (iPads have no Taptic Engine, so the click is
+/// what they feel). The click follows the silent switch / mode.
+struct QuickKeyPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in
+                guard pressed else { return }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+                AudioServicesPlaySystemSound(1104)
+            }
     }
 }
 
