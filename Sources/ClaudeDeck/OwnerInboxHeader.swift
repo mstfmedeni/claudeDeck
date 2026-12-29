@@ -1,7 +1,7 @@
 import ClaudeDeckCore
 import SwiftUI
 
-/// One light line above the inbox conversation: the title, "N open ›" (a popover listing what
+/// One light line above the inbox conversation: the title, "N open" (a toggle for what
 /// waits on the owner), the search field while searching (⌘F; Esc clears), and one menu for the
 /// filters (All / Open / Unread / Done, also as a picker in the line itself; a project with its unread count) and the display (text size,
 /// message width).
@@ -54,17 +54,30 @@ struct InboxHeader: View {
         }
     }
 
+    /// "N open": a toggle that narrows the conversation to what waits on the owner (the
+    /// "Waiting on You" scope) and back to everything, as on the phone. The list of those items
+    /// stays one right-click away.
     @ViewBuilder
     private func openButton(_ open: [InboxOpenItem], short: Bool) -> some View {
-        if !open.isEmpty {
-            Button { showOpen.toggle() } label: {
+        let ui = model.inboxUI
+        let active = ui.filter.scope == .open
+        if !open.isEmpty || active {
+            Button { ui.filter.scope = active ? .all : .open } label: {
                 Group {
-                    if short { Text(verbatim: "\(open.count) ›") } else { Text("\(open.count) open ›") }
+                    if short { Text(verbatim: "\(open.count)") } else { Text("\(open.count) open") }
                 }
-                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(.orange).lineLimit(1).fixedSize()
+                .font(.system(size: 12.5, weight: .semibold)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .foregroundStyle(active ? Color.white : Color.orange)
+                .background(Capsule().fill(active ? Color.orange : Color.orange.opacity(0.14)))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help("What waits on you")
+            .help(active ? String(localized: "Show everything") : String(localized: "Show only what waits on you"))
+            .accessibilityAddTraits(active ? .isSelected : [])
+            .contextMenu {
+                if !open.isEmpty { Button("List What Waits on You…") { showOpen = true } }
+            }
             .popover(isPresented: $showOpen, arrowEdge: .bottom) { openList(open) }
         }
     }

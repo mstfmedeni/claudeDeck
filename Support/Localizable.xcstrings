@@ -26582,6 +26582,36 @@
         }
       }
     },
+    "Show everything": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepsini göster"
+          }
+        }
+      }
+    },
+    "Show only what waits on you": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca seni bekleyen işleri göster"
+          }
+        }
+      }
+    },
+    "List What Waits on You…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seni Bekleyenleri Listele…"
+          }
+        }
+      }
+    },
     "Add Agent": {
       "localizations": {
         "tr": {
