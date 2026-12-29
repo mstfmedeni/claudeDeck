@@ -249,3 +249,4 @@
   - Last one wins: new host→remote `touchpadTaken` (unknown to old phones = skipped). Mac sends it to the other remotes when input starts from a new peer or after 10 s idle; RootView ends Mac Screen on it. Test `touchpadInputTellsTheOtherRemotesOnce`.
   - Known: landscape phone + Mac keyboard leaves the pad ~68 pt (was ~95). iPad: keyboard spans the detail column only.
 - 84baa70 pushed; DesignGate r2 request sent (A6017FE3). NEXT: on PASS → bump 0.6.110/147, Mac release + RG gate → DRY_RUN=1 ios-release.sh → UPLOAD_IPA gated upload (UPLOAD_MIN_GAP_MIN=0; never pipe gated-upload output, AppFactory 12-30). On FAIL: fix, reshoot (tpshots2.sh states incl. mackblift), resend once.
+- Waiting: DesignGate review file ~/Desktop/Projects/DesignGate/docs/reviews/ClaudeDeckRemote-touchpad-r2.md; Portföy wait w_f47723d61d (close on PASS). No sims held. Owner not yet told the build is out (tell after upload, ref m_41d008a43a).
