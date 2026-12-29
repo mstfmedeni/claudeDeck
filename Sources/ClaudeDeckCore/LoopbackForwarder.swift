@@ -71,48 +71,55 @@ public final class LoopbackForwarder: @unchecked Sendable {
     /// Whether connections are still taken: not stopped, and the socket wasn't reclaimed (iOS
     /// marks a suspended app's sockets defunct; they report an error or hang-up).
     public var isListening: Bool {
-        guard lock.withLock({ !closed }) else { return false }
-        var poller = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
-        let ready = poll(&poller, 1, 0)
-        let broken = ready < 0 || poller.revents & Int16(POLLERR | POLLHUP | POLLNVAL) != 0
-        var error: Int32 = 0
-        var length = socklen_t(MemoryLayout<Int32>.size)
-        if broken || getsockopt(listener, SOL_SOCKET, SO_ERROR, &error, &length) != 0 || error != 0 {
-            stop()
-            return false
+        // Under the lock: the listener is only closed after `closed` is set.
+        let healthy: Bool? = lock.withLock {
+            guard !closed else { return nil }
+            var poller = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&poller, 1, 0)
+            let broken = ready < 0 || poller.revents & Int16(POLLERR | POLLHUP | POLLNVAL) != 0
+            var error: Int32 = 0
+            var length = socklen_t(MemoryLayout<Int32>.size)
+            return !broken && getsockopt(listener, SOL_SOCKET, SO_ERROR, &error, &length) == 0 && error == 0
         }
-        return true
+        guard let healthy else { return false }
+        if !healthy { stop() }
+        return healthy
     }
 
-    /// Stops listening and closes every connection carried.
+    /// Stops listening and ends every connection carried (their threads close them).
     public func stop() {
-        let open: Set<Int32>? = lock.withLock {
-            guard !closed else { return nil }
+        let stopping: Bool = lock.withLock {
+            guard !closed else { return false }
             closed = true
-            let open = connections
-            connections = []
-            return open
+            // Under the lock, so none of these fds is closed (and its number reused) meanwhile.
+            for fd in connections { shutdown(fd, SHUT_RDWR) }
+            return true
         }
-        guard let open else { return }
-        // The source's cancel handler closes the listener; shutdown wakes the copying threads,
-        // which close their own fds.
-        acceptSource?.cancel()
-        for fd in open { shutdown(fd, SHUT_RDWR) }
+        // The source's cancel handler closes the listener.
+        if stopping { acceptSource?.cancel() }
     }
 
     private func acceptPending() {
-        while true {
+        var aborted = 0
+        while lock.withLock({ !closed }) {
             let client = accept(listener, nil, nil)
             if client < 0 {
                 switch errno {
-                case EINTR, ECONNABORTED: continue
+                case EINTR: continue
                 case EAGAIN: return
+                // A connection reset before it was taken; many in a row: the listener is gone.
+                case ECONNABORTED where aborted < 8:
+                    aborted += 1
+                    continue
                 // The socket was reclaimed while the app was suspended (or ran out of fds).
-                default: stop(); return
+                default:
+                    stop()
+                    return
                 }
             }
+            aborted = 0
             // Accepted sockets inherit O_NONBLOCK; the copying threads block.
-            _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
+            Self.blocking(client)
             Self.noSigPipe(client)
             Self.noDelay(client)
             guard track(client) else {
@@ -127,17 +134,16 @@ public final class LoopbackForwarder: @unchecked Sendable {
                 }
                 switch result {
                 case .success(let remote):
+                    Self.blocking(remote)
                     Self.noSigPipe(remote)
                     guard self.track(remote) else {
                         close(remote)
-                        self.untrack(client)
-                        Self.reset(client)
+                        self.release(client, reset: true)
                         return
                     }
                     self.splice(client, remote)
                 case .failure:
-                    self.untrack(client)
-                    Self.reset(client)
+                    self.release(client, reset: true)
                 }
             }
         }
@@ -156,11 +162,9 @@ public final class LoopbackForwarder: @unchecked Sendable {
             thread.qualityOfService = .userInitiated
             thread.start()
         }
-        group.notify(queue: .global(qos: .utility)) { [weak self] in
-            self?.untrack(a)
-            self?.untrack(b)
-            close(a)
-            close(b)
+        group.notify(queue: .global(qos: .utility)) {
+            self.release(a, reset: false)
+            self.release(b, reset: false)
         }
     }
 
@@ -202,8 +206,16 @@ public final class LoopbackForwarder: @unchecked Sendable {
         }
     }
 
-    private func untrack(_ fd: Int32) {
-        lock.withLock { _ = connections.remove(fd) }
+    /// Closes a carried fd (once; under the lock, see `stop`).
+    private func release(_ fd: Int32, reset: Bool) {
+        lock.withLock {
+            guard connections.remove(fd) != nil else { return }
+            if reset { Self.reset(fd) } else { close(fd) }
+        }
+    }
+
+    private static func blocking(_ fd: Int32) {
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
     }
 
     private static func noSigPipe(_ fd: Int32) {

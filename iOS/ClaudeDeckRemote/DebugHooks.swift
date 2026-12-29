@@ -8,7 +8,7 @@ import UIKit
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
 ///   agy.txt (a prompt: Antigravity in the first project) ·
 ///   track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
-///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
+///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · relaytest.txt (ok / fail / off: Mac Screen through a test loopback relay) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
 @MainActor
 final class DebugHooks {
     private let store: RemoteStore
@@ -170,6 +170,12 @@ final class DebugHooks {
                 let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 try? FileManager.default.removeItem(at: url)
                 if file == "search.txt" { store.debugSearch = text } else { store.debugFilter = text }
+            } else if file == "relaytest.txt" {
+                // "ok": Mac Screen goes through a loopback forwarder to every address (plain sockets: the
+                // in-app node's stand-in); "fail": through one whose dials fail; "off": the app's own relay.
+                let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                if text == "off" { ScreenRelay.install(store.tailnet) } else { ScreenSharingRelay.current = DebugRelay(fails: text == "fail") }
             } else if file == "screen.txt" {
                 // Empty: the paired Mac's screen (like claudedeck://screen); "tab": just the tab; "add": Add to Connections; else a vnc:// URL.
                 let text = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -363,5 +369,53 @@ final class DebugHooks {
             try? "\(terminal.cols)x\(terminal.rows)\n\(text)".write(to: dir.appending(path: "screen-\(id.uuidString).txt"), atomically: true, encoding: .utf8)
         }
         try? lines.joined(separator: "\n").write(to: dir.appending(path: "remote.txt"), atomically: true, encoding: .utf8)
+    }
+}
+
+/// relaytest.txt: every address through a `LoopbackForwarder`, dialed with plain sockets (or failing).
+private final class DebugRelay: ConnectionRelay, @unchecked Sendable {
+    private let dialer: DebugDialer
+    private let lock = NSLock()
+    private var forwarders: [String: LoopbackForwarder] = [:]
+
+    init(fails: Bool) { dialer = DebugDialer(fails: fails) }
+
+    func relayedAddress(host: String, port: Int) -> (host: String, port: Int)? {
+        guard host != "127.0.0.1", let target = UInt16(exactly: port) else { return nil }
+        return lock.withLock {
+            if let forwarder = forwarders["\(host)|\(port)"], forwarder.isListening { return ("127.0.0.1", Int(forwarder.localPort)) }
+            guard let forwarder = LoopbackForwarder(host: host, port: target, dialer: dialer) else { return nil }
+            forwarders["\(host)|\(port)"] = forwarder
+            return ("127.0.0.1", Int(forwarder.localPort))
+        }
+    }
+
+    func answers(host: String, port: Int, timeout: TimeInterval) async -> Bool? {
+        guard host != "127.0.0.1" else { return nil }
+        return !dialer.fails
+    }
+}
+
+private final class DebugDialer: RemoteDialer {
+    let fails: Bool
+    init(fails: Bool) { self.fails = fails }
+
+    func dial(host: String, port: UInt16, completion: @escaping @Sendable (Result<Int32, Error>) -> Void) {
+        DispatchQueue.global().async { [fails] in
+            guard !fails else { return completion(.failure(POSIXError(.EHOSTUNREACH))) }
+            var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: 0,
+                                 ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
+            var list: UnsafeMutablePointer<addrinfo>?
+            guard getaddrinfo(host, String(port), &hints, &list) == 0, let info = list else {
+                return completion(.failure(POSIXError(.EHOSTUNREACH)))
+            }
+            defer { freeaddrinfo(list) }
+            let fd = socket(info.pointee.ai_family, SOCK_STREAM, 0)
+            guard fd >= 0, connect(fd, info.pointee.ai_addr, info.pointee.ai_addrlen) == 0 else {
+                if fd >= 0 { close(fd) }
+                return completion(.failure(POSIXError(.ECONNREFUSED)))
+            }
+            completion(.success(fd))
+        }
     }
 }
