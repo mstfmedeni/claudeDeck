@@ -298,6 +298,9 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     /// Host → phone: whether the Mac may post input events (macOS Accessibility permission).
     /// false: none of them were applied; the Mac has shown its permission prompt.
     case inputStatus(allowed: Bool)
+    /// Host → the other remotes: another device just started using the touchpad. A Mac Screen
+    /// session blanks the Mac's display, so they end theirs: the device that last asked wins.
+    case touchpadTaken
     case ping
     case pong
     /// Either side, before closing.

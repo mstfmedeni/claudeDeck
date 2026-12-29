@@ -214,6 +214,18 @@ public final class RemoteServer: @unchecked Sendable {
     private var listener: NWListener?
     private var pending: [ObjectIdentifier: PendingPeer] = [:]
     private var peers: [ObjectIdentifier: Peer] = [:]
+    /// The remote that sent the last input events, and when.
+    private var lastInput: (peer: ObjectIdentifier, at: Date)?
+
+    /// A device starting on the touchpad (another device's, or after a pause) takes the Mac:
+    /// the others end their screen sharing. Continuous use doesn't repeat it, so a device that
+    /// connects Mac Screen meanwhile keeps it until the touchpad is picked up again.
+    private func tellOthersTouchpadTaken(by id: ObjectIdentifier) {
+        let now = Date()
+        defer { lastInput = (id, now) }
+        if let last = lastInput, last.peer == id, now.timeIntervalSince(last.at) < 10 { return }
+        for (other, peer) in peers where other != id { peer.channel.send(.touchpadTaken) }
+    }
 
     private struct Peer {
         var channel: RemoteChannel
@@ -494,6 +506,8 @@ public final class RemoteServer: @unchecked Sendable {
         let tcp = NWProtocolTCP.Options()
         tcp.enableKeepalive = true
         tcp.keepaliveIdle = 30
+        // Small frames (touchpad moves, keys) go out at once instead of waiting for an ACK.
+        tcp.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
         parameters.allowLocalEndpointReuse = true
         let listener: NWListener
@@ -695,6 +709,7 @@ public final class RemoteServer: @unchecked Sendable {
                 onSettings?(nil) { [queue] form, error in queue.async { channel.send(.settingsForm(form, error: error)) } }
             case .input(let events):
                 let channel = peer.channel
+                tellOthersTouchpadTaken(by: id)
                 onInput?(events.prefix(RemoteInput.maxBatch).map(\.clamped)) { [weak self, queue] allowed in
                     queue.async {
                         guard let self, self.peers[id] != nil, self.peers[id]?.inputAllowed != allowed else { return }
@@ -946,6 +961,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
     public var onSettingsForm: ((RemoteSettingsForm, String?) -> Void)?
     /// The Mac's answer to the phone's input events (Accessibility permission granted or not).
     public var onInputStatus: ((Bool) -> Void)?
+    /// Another device took the Mac with its touchpad (end any Mac Screen session here).
+    public var onTouchpadTaken: (() -> Void)?
     /// `.folder` answers (project picker).
     public var onFolder: ((RemoteMessage) -> Void)?
     public var onPastConversations: ((UUID, [RemotePastConversation]) -> Void)?
@@ -1181,6 +1198,7 @@ public final class RemoteHostConnection: @unchecked Sendable {
             tcp.connectionTimeout = max(1, Int(timeout.rounded(.up)))
             tcp.enableKeepalive = true
             tcp.keepaliveIdle = 30
+            tcp.noDelay = true
             let endpoint: NWEndpoint = RemoteBonjour.serviceName(of: candidate.address).map(RemoteBonjour.endpoint(serviceName:))
                 ?? .hostPort(host: NWEndpoint.Host(candidate.address), port: port)
             channel = RemoteChannel(connection: NWConnection(to: endpoint, using: NWParameters(tls: nil, tcp: tcp)), queue: queue)
@@ -1369,6 +1387,8 @@ public final class RemoteHostConnection: @unchecked Sendable {
             self.onSettingsForm?(form, error)
         case .inputStatus(let allowed) where authenticated:
             self.onInputStatus?(allowed)
+        case .touchpadTaken where authenticated:
+            self.onTouchpadTaken?()
         case .folder where authenticated:
             self.onFolder?(message)
         case .pastConversations(let projectID, let items) where authenticated:

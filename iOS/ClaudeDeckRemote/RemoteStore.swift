@@ -165,6 +165,9 @@ final class RemoteStore {
     var debugTab: String?
     /// Debug: a Touchpad state for screenshots (settings · type · cmd · drag · offline · reset).
     var debugTouchpadState: String?
+    /// When another device last picked up its touchpad. A Mac Screen session here would keep the
+    /// Mac's display dark under it, so RootView ends it (Mac Screen reconnects with one tap).
+    var touchpadTakenAt: Date?
     /// Debug hooks (touchpadpreview.txt): the Touchpad screen's pad without a Mac, for screenshots.
     var debugTouchpadPreview: Bool?
     /// Simulator testing (DebugHooks' search.txt / filter.txt): the session list's search and filter.
@@ -544,6 +547,10 @@ final class RemoteStore {
         }
         next.onInputStatus = { [weak self] allowed in
             MainActor.assumeIsolated { self?.inputAllowed = allowed }
+        }
+        // Another device picked up its touchpad (RootView ends Mac Screen here).
+        next.onTouchpadTaken = { [weak self] in
+            MainActor.assumeIsolated { self?.touchpadTakenAt = Date() }
         }
         next.onSettingsForm = { [weak self] form, error in
             MainActor.assumeIsolated {

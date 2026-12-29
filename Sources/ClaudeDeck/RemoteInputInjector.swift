@@ -6,24 +6,36 @@ import CoreGraphics
 /// way a real trackpad and keyboard would. macOS lets an app do this only with the Accessibility
 /// permission (post-event access): without it nothing is posted, the system prompt is shown once
 /// per launch, and the phone is told (`inputStatus`).
-@MainActor
-final class RemoteInputInjector {
+///
+/// Everything runs on a queue of its own, not the main thread: a busy UI never holds the pointer
+/// back.
+final class RemoteInputInjector: @unchecked Sendable {
     static let shared = RemoteInputInjector()
 
+    private let queue = DispatchQueue(label: "ClaudeDeck.remote-input", qos: .userInteractive)
     private let source = CGEventSource(stateID: .hidSystemState)
     private var held: Set<RemoteMouseButton> = []
     private var askedForAccess = false
     /// The last click, for double clicks made of two taps.
     private var lastClick: (button: RemoteMouseButton, at: Date, point: CGPoint, count: Int)?
+    private let doubleClickInterval = NSEvent.doubleClickInterval
+    /// Where the last move put the pointer. The next move starts there while the system may not
+    /// have caught up yet, so no motion is lost between quick batches.
+    private var lastTarget: (point: CGPoint, at: Date)?
     /// A button left down (the phone went away mid-drag) is let go after this long without input.
-    private var releaseTask: Task<Void, Never>?
+    private var release: DispatchWorkItem?
 
-    /// Applies the events in order; false: the Mac may not post them (nothing was applied).
-    func apply(_ events: [RemoteInput]) -> Bool {
+    /// Applies the events in order on the input queue; `reply(false)`: the Mac may not post them
+    /// (nothing was applied).
+    func apply(_ events: [RemoteInput], reply: @escaping @Sendable (Bool) -> Void) {
+        queue.async { reply(self.apply(events)) }
+    }
+
+    private func apply(_ events: [RemoteInput]) -> Bool {
         guard CGPreflightPostEventAccess() else {
             if !askedForAccess {
                 askedForAccess = true
-                _ = CGRequestPostEventAccess()
+                DispatchQueue.main.async { _ = CGRequestPostEventAccess() }
             }
             return false
         }
@@ -52,8 +64,17 @@ final class RemoteInputInjector {
 
     private var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
+    /// Where a move starts: the last target if it is recent and the pointer hasn't been moved
+    /// elsewhere (a real mouse) since; else where the pointer is.
+    private var moveOrigin: CGPoint {
+        let now = pointer
+        guard let last = lastTarget, Date().timeIntervalSince(last.at) < 0.25,
+              hypot(now.x - last.point.x, now.y - last.point.y) < 40 else { return now }
+        return last.point
+    }
+
     private func move(dx: Double, dy: Double) {
-        let from = pointer
+        let from = moveOrigin
         let to = Self.clampToDisplays(CGPoint(x: from.x + dx, y: from.y + dy), from: from)
         let type: CGEventType = held.contains(.left) ? .leftMouseDragged : held.contains(.right) ? .rightMouseDragged : .mouseMoved
         let button: CGMouseButton = held.contains(.right) && !held.contains(.left) ? .right : .left
@@ -61,6 +82,7 @@ final class RemoteInputInjector {
         event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
         event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
         event.post(tap: .cghidEventTap)
+        lastTarget = (to, Date())
     }
 
     /// Keeps the pointer on a screen: off every display, it stays at the edge of the one it was on.
@@ -82,7 +104,7 @@ final class RemoteInputInjector {
         case (.right, false): .rightMouseUp
         }
         if down { held.insert(button) } else { held.remove(button) }
-        guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: pointer,
+        guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: moveOrigin,
                                   mouseButton: button == .left ? .left : .right) else { return }
         event.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
         if !modifiers.isEmpty { event.flags = Self.flags(modifiers) }
@@ -96,9 +118,9 @@ final class RemoteInputInjector {
 
     /// Two single clicks close together in time and place make a double click (then a triple).
     private func nextClickState(_ button: RemoteMouseButton) -> Int {
-        let now = Date(), point = pointer
+        let now = Date(), point = moveOrigin
         var count = 1
-        if let last = lastClick, last.button == button, now.timeIntervalSince(last.at) <= NSEvent.doubleClickInterval,
+        if let last = lastClick, last.button == button, now.timeIntervalSince(last.at) <= doubleClickInterval,
            hypot(point.x - last.point.x, point.y - last.point.y) < 6 {
             count = last.count % 3 + 1
         }
@@ -113,13 +135,15 @@ final class RemoteInputInjector {
     }
 
     private func scheduleRelease() {
-        releaseTask?.cancel()
+        release?.cancel()
+        release = nil
         guard !held.isEmpty else { return }
-        releaseTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self else { return }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
             for button in self.held { self.press(button, down: false, clickState: 1) }
         }
+        release = item
+        queue.asyncAfter(deadline: .now() + 4, execute: item)
     }
 
     // MARK: Keyboard

@@ -28811,6 +28811,36 @@
           }
         }
       }
+    },
+    "Keyboard Height": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klavye yüksekliği"
+          }
+        }
+      }
+    },
+    "Drag up or down to move the keyboard.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klavyeyi taşımak için yukarı ya da aşağı sürükle."
+          }
+        }
+      }
+    },
+    "%lld points": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nokta"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

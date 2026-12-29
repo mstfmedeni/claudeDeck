@@ -17,17 +17,22 @@ enum TouchpadDefaults {
     static let speedKey = "touchpad.speed"
     static let scrollSpeedKey = "touchpad.scrollSpeed"
     static let keyboardKey = "touchpad.keyboard"
+    /// How far ClaudeDeck's keyboard sits above the bottom edge (points).
+    static let keyboardLiftKey = "touchpad.keyboardLift"
 }
 
 /// Collects pointer moves and scrolls into one message per frame, so a fast finger costs ~60
 /// small frames a second, not one per touch event.
 @MainActor
-final class TouchpadSender {
+final class TouchpadSender: NSObject {
     weak var store: RemoteStore?
     private var pending: [RemoteInput] = []
     private var move = CGVector.zero
     private var scroll = CGVector.zero
-    private var flushScheduled = false
+    /// Motion goes out once per screen refresh, in step with the finger; the link stops after a
+    /// few still frames.
+    private var link: CADisplayLink?
+    private var idleFrames = 0
 
     func add(_ event: RemoteInput) {
         flushMotion()
@@ -37,21 +42,36 @@ final class TouchpadSender {
 
     func move(dx: CGFloat, dy: CGFloat) {
         move.dx += dx; move.dy += dy
-        scheduleFlush()
+        startLink()
     }
 
     func scroll(dx: CGFloat, dy: CGFloat) {
         scroll.dx += dx; scroll.dy += dy
-        scheduleFlush()
+        startLink()
     }
 
-    private func scheduleFlush() {
-        guard !flushScheduled else { return }
-        flushScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in
-            self?.flushScheduled = false
-            self?.flushMotion()
-            self?.flush()
+    func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    private func startLink() {
+        idleFrames = 0
+        guard link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        flushMotion()
+        if pending.isEmpty {
+            idleFrames += 1
+            if idleFrames > 30 { stop() }
+        } else {
+            idleFrames = 0
+            flush()
         }
     }
 
@@ -88,6 +108,10 @@ struct TouchpadScreen: View {
     @State private var showsSettings = false
     @State private var touched = false
     @State private var debugOffline = false
+    @AppStorage(TouchpadDefaults.keyboardLiftKey) private var keyboardLift = 0.0
+    /// ClaudeDeck's keyboard lives in the layout (not as a text view's input view), so it can sit
+    /// higher than the bottom edge; the system keyboard comes with the hidden text view's focus.
+    @State private var macKeys = HostKeyboardModel()
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -108,6 +132,8 @@ struct TouchpadScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         // Landscape phone with a keyboard up: every point of height goes to the pad.
         .toolbar(squeezed ? .hidden : .automatic, for: .navigationBar)
+        // ClaudeDeck's keyboard takes the tab bar's place, as the system keyboard covers it.
+        .toolbar(macTyping ? .hidden : .automatic, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -117,16 +143,14 @@ struct TouchpadScreen: View {
         .sheet(isPresented: $showsSettings) { TouchpadSettings(speed: $speed, scrollSpeed: $scrollSpeed, keyboard: $keyboard) }
         .onAppear {
             sender.store = store
+            macKeys.onKey = { event in if let input = KeyCaptureView.input(for: event) { typed(input) } }
             // A screen sharing session blanks the Mac's own display; the touchpad is for using the
             // Mac while looking at it, so it never keeps one open.
             if ScreenSharingStore.shared.hasSession { ScreenSharingStore.shared.disconnect() }
         }
-        .onChange(of: typing) { _, on in
-            guard let view = KeyCaptureView.current else { return }
-            if on, !view.isFirstResponder { if !view.becomeFirstResponder() { typing = false } }
-            if !on, view.isFirstResponder { _ = view.resignFirstResponder() }
-        }
-        .onDisappear { typing = false }
+        .onChange(of: typing) { _, on in syncFocus(typing: on) }
+        .onChange(of: keyboard) { _, _ in syncFocus(typing: typing) }
+        .onDisappear { typing = false; sender.stop() }
         .onChange(of: store.debugTouchpadState) { _, state in
             guard let state else { return }
             store.debugTouchpadState = nil
@@ -138,6 +162,8 @@ struct TouchpadScreen: View {
             case "offline": debugOffline = true
             case "kb:system": keyboard = .system
             case "kb:mac": keyboard = .claudeDeck
+            case let lift where lift.hasPrefix("lift:"):
+                keyboardLift = Double(lift.dropFirst(5)) ?? 0
             default: showsSettings = false; typing = false; modifiers = []; dragging = false; debugOffline = false
             }
         }
@@ -185,22 +211,42 @@ struct TouchpadScreen: View {
             // Dimmed but live: the keyboard toggle and ⌘⌥⌃⇧ must still close and clear offline.
             .opacity(dimmed ? 0.6 : 1)
             // Takes the keyboard's typing (hidden; focus shows the keyboard).
-            KeyCapture(typing: $typing, keyboard: keyboard) { event in
-                if case .text(let text) = event, !modifiers.subtracting(.shift).isEmpty, text.count == 1 {
-                    sender.add(.key(text, modifiers: modifiers))
-                } else if case .key(let key, let held) = event {
-                    sender.add(.key(key, modifiers: held.union(modifiers)))
-                } else {
-                    sender.add(event)
-                }
-                modifiers = []
-            }
-            .frame(width: 1, height: 1)
-            .opacity(0.01)
+            KeyCapture(typing: $typing, keyboard: keyboard) { typed($0) }
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if macTyping {
+                MacKeyboardDock(model: macKeys, lift: $keyboardLift, roomy: verticalSizeClass != .compact)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .animation(.snappy(duration: 0.28), value: macTyping)
+    }
+
+    private var macTyping: Bool { typing && keyboard == .claudeDeck }
+
+    /// The hidden text view holds focus only for the system keyboard.
+    private func syncFocus(typing on: Bool) {
+        guard let view = KeyCaptureView.current else { return }
+        let wantsFocus = on && keyboard == .system
+        if wantsFocus, !view.isFirstResponder { if !view.becomeFirstResponder() { typing = false } }
+        if !wantsFocus, view.isFirstResponder { _ = view.resignFirstResponder() }
+    }
+
+    /// A typed key or text, with the lit ⌘⌥⌃⇧ (then cleared).
+    private func typed(_ event: RemoteInput) {
+        if case .text(let text) = event, !modifiers.subtracting(.shift).isEmpty, text.count == 1 {
+            sender.add(.key(text, modifiers: modifiers))
+        } else if case .key(let key, let held) = event {
+            sender.add(.key(key, modifiers: held.union(modifiers)))
+        } else {
+            sender.add(event)
+        }
+        modifiers = []
     }
 
     /// What the pad says: the lost connection or the permission first, else the drag note, else
@@ -327,6 +373,7 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     private var swiped = false
     private var momentum: CADisplayLink?
     private var velocity = CGPoint.zero
+    private var smoothedSpeed: CGFloat = 0
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     override init(frame: CGRect) {
@@ -355,14 +402,16 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     /// Faster finger, farther pointer (like macOS's own acceleration), from the pan's speed.
+    /// The pan's velocity jumps from one report to the next; smoothed, the pointer speeds up and
+    /// slows down evenly instead of stuttering.
     private func gain(_ velocity: CGPoint) -> CGFloat {
-        let speedNow = hypot(velocity.x, velocity.y)
-        return CGFloat(speed) * (0.8 + min(speedNow / 900, 2.2))
+        smoothedSpeed += (hypot(velocity.x, velocity.y) - smoothedSpeed) * 0.35
+        return CGFloat(speed) * (0.8 + min(smoothedSpeed / 900, 2.2))
     }
 
     @objc private func pointerPan(_ pan: UIPanGestureRecognizer) {
         let point = pan.translation(in: self)
-        if pan.state == .began { lastPan = .zero; stopMomentum() }
+        if pan.state == .began { lastPan = .zero; smoothedSpeed = 0; stopMomentum() }
         if pan.state == .ended { onTouch?() }
         let gain = gain(pan.velocity(in: self))
         sender?.move(dx: (point.x - lastPan.x) * gain, dy: (point.y - lastPan.y) * gain)
@@ -579,10 +628,9 @@ private struct KeyCapture: UIViewRepresentable {
 
     func updateUIView(_ view: KeyCaptureView, context: Context) {
         view.onEvent = onEvent
-        view.onResign = { if typing { typing = false } }
+        view.onResign = { if typing, keyboard == .system { typing = false } }
         // UIKit gives the keyboard back by itself (after a sheet closes): the button follows.
-        view.onFocus = { if !typing { typing = true } }
-        view.useMacKeyboard(keyboard == .claudeDeck)
+        view.onFocus = { if !typing, keyboard == .system { typing = true } }
     }
 }
 
@@ -593,7 +641,6 @@ final class KeyCaptureView: UIView, UIKeyInput {
     var onEvent: ((RemoteInput) -> Void)?
     var onResign: (() -> Void)?
     var onFocus: (() -> Void)?
-    private var macKeyboard: HostKeyboardInputView?
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
@@ -606,20 +653,6 @@ final class KeyCaptureView: UIView, UIKeyInput {
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var keyboardType: UIKeyboardType = .default
-
-    override var inputView: UIView? { macKeyboard }
-
-    func useMacKeyboard(_ on: Bool) {
-        guard on != (macKeyboard != nil) else { return }
-        if on {
-            let keyboard = HostKeyboardInputView(compact: UIDevice.current.userInterfaceIdiom == .phone)
-            keyboard.model.onKey = { [weak self] event in self?.macKey(event) }
-            macKeyboard = keyboard
-        } else {
-            macKeyboard = nil
-        }
-        if isFirstResponder { reloadInputViews() }
-    }
 
     func insertText(_ text: String) {
         if text == "\n" { onEvent?(.key(RemoteKey.return, modifiers: [])) } else { onEvent?(.text(text)) }
@@ -639,7 +672,8 @@ final class KeyCaptureView: UIView, UIKeyInput {
         return resigned
     }
 
-    private func macKey(_ event: HostKeyEvent) {
+    /// A key from ClaudeDeck's (the Mac) keyboard as an input event.
+    static func input(for event: HostKeyEvent) -> RemoteInput? {
         var held: RemoteModifiers = []
         if event.command { held.insert(.command) }
         if event.option { held.insert(.option) }
@@ -647,10 +681,69 @@ final class KeyCaptureView: UIView, UIKeyInput {
         if event.shift { held.insert(.shift) }
         switch event.kind {
         case .text(let text):
-            if held.subtracting(.shift).isEmpty { onEvent?(.text(text)) } else { onEvent?(.key(text, modifiers: held)) }
+            return held.subtracting(.shift).isEmpty ? .text(text) : .key(text, modifiers: held)
         case .keysym(let keysym):
-            if let name = RemoteKey.name(forKeysym: keysym) { onEvent?(.key(name, modifiers: held)) }
+            return RemoteKey.name(forKeysym: keysym).map { .key($0, modifiers: held) }
         }
+    }
+}
+
+// MARK: - ClaudeDeck's keyboard
+
+/// The Mac keyboard (as in Mac Screen) at the bottom of the touchpad, with a handle on top that
+/// raises it off the bottom edge; the height is kept. No handle in compact height (landscape
+/// phone): there every point goes to the pad.
+private struct MacKeyboardDock: View {
+    let model: HostKeyboardModel
+    @Binding var lift: Double
+    let roomy: Bool
+    @State private var dragStart: Double?
+    private static let background = Color(white: 0.08)
+    /// Small phones barely lift (the pad needs the room); tall screens up to 200 pt.
+    private static var maxLift: Double {
+        let height = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.max() ?? 800
+        return min(200, max(0, (Double(height) - 600) * 0.6)).rounded()
+    }
+    private var compact: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if roomy { handle }
+            HostKeyboardView(model: model, compact: compact)
+                .frame(height: HostKeyboardView.height(compact: compact))
+            if roomy { Self.background.frame(height: min(max(lift, 0), Self.maxLift)) }
+        }
+        .background(Self.background.ignoresSafeArea(edges: .bottom))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var handle: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.35))
+            .frame(width: 40, height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: 24)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        let start = dragStart ?? min(lift, Self.maxLift)
+                        dragStart = start
+                        lift = min(max(start - value.translation.height, 0), Self.maxLift).rounded()
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(Text("Keyboard Height"))
+            .accessibilityValue(Text("\(Int(lift)) points"))
+            .accessibilityHint(Text("Drag up or down to move the keyboard."))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: lift = min(min(lift, Self.maxLift) + 24, Self.maxLift)
+                case .decrement: lift = max(min(lift, Self.maxLift) - 24, 0)
+                @unknown default: break
+                }
+            }
     }
 }
 

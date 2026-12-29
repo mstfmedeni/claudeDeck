@@ -230,6 +230,49 @@ import Testing
         #expect(queue.sync { statuses.value } == [false, true])
     }
 
+    /// Touchpad input from one device tells the other devices (they end Mac Screen), once per
+    /// start of use, never the sender itself.
+    @Test func touchpadInputTellsTheOtherRemotesOnce() async throws {
+        let queue = DispatchQueue(label: "remote-test-taken")
+        let key = RemotePairing.makeKey()
+        let server = RemoteServer(port: 0, queue: queue, key: { key }, acceptsPeer: Tailscale.isLoopback)
+        let received = Box(0)
+        server.onInput = { events, reply in
+            received.value += events.count
+            reply(true)
+        }
+        queue.sync {
+            server.snapshot = RemoteSnapshot(hostName: "Home", sessions: [])
+            server.start()
+        }
+        defer { queue.sync { server.stop() } }
+        let port = try await RemoteLoopbackTests.listeningPort(server, queue: queue)
+        let pairing = RemotePairing(id: UUID(), hostName: "Home", addresses: ["127.0.0.1"], port: port, key: key, updatedAt: Date())
+
+        let phone = RemoteHostConnection(pairing: pairing, deviceName: "Phone", queue: queue)
+        let tablet = RemoteHostConnection(pairing: pairing, deviceName: "iPad", queue: queue)
+        let phoneTold = Box(0), tabletTold = Box(0)
+        let phoneUp = Box(false), tabletUp = Box(false)
+        phone.onSnapshot = { _ in phoneUp.value = true }
+        tablet.onSnapshot = { _ in tabletUp.value = true }
+        phone.onTouchpadTaken = { phoneTold.value += 1 }
+        tablet.onTouchpadTaken = { tabletTold.value += 1 }
+        queue.sync { phone.start(); tablet.start() }
+        defer { queue.sync { phone.close(); tablet.close() } }
+        try await waitUntil { queue.sync { phoneUp.value && tabletUp.value } }
+
+        #expect(queue.sync { phone.send(.input([.move(dx: 3, dy: 0)])) })
+        #expect(queue.sync { phone.send(.input([.move(dx: 3, dy: 0)])) })
+        try await waitUntil { queue.sync { received.value == 2 && tabletTold.value == 1 } }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(queue.sync { tabletTold.value } == 1)
+        #expect(queue.sync { phoneTold.value } == 0)
+
+        // The iPad picks up its own touchpad: now the phone is told.
+        #expect(queue.sync { tablet.send(.input([.click(.left, count: 1)])) })
+        try await waitUntil { queue.sync { phoneTold.value == 1 } }
+    }
+
     /// A file up into a project folder and back down, a piece at a time, over the real connection.
     @Test func transfersAFileBothWays() async throws {
         let queue = DispatchQueue(label: "remote-test-transfer")

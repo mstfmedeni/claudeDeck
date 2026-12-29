@@ -610,7 +610,7 @@ final class RemoteController {
                 }
             }
             server.onInput = { events, reply in
-                MainActor.assumeIsolated { reply(RemoteInputInjector.shared.apply(events)) }
+                RemoteInputInjector.shared.apply(events, reply: reply)
             }
             server.onSettings = { [weak self] change, reply in
                 MainActor.assumeIsolated {
