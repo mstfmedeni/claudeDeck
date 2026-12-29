@@ -137,7 +137,7 @@ private struct MacSettingRow: View {
             } label: { title }
             .pickerStyle(.menu)
         case .text(let value, let placeholder):
-            MacSettingTextField(title: item.title, value: value, placeholder: placeholder) { send(.string($0)) }
+            MacSettingTextField(title: item.title, value: value, placeholder: placeholder, multiline: item.multiline == true) { send(.string($0)) }
         case .number(let value, let placeholder):
             MacSettingTextField(title: item.title, value: Self.format(value), placeholder: placeholder, numeric: true) { text in
                 if let number = Double(text.replacingOccurrences(of: ",", with: ".")) { send(.number(number)) }
@@ -177,6 +177,8 @@ private struct MacSettingTextField: View {
     let value: String
     let placeholder: String?
     var numeric = false
+    /// Several lines (Return adds a line; Save sends it).
+    var multiline = false
     let commit: (String) -> Void
     @State private var draft: String?
     @FocusState private var focused: Bool
@@ -185,9 +187,11 @@ private struct MacSettingTextField: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: title)
             HStack {
-                TextField(text: Binding(get: { draft ?? value }, set: { draft = $0 }), prompt: placeholder.map { Text(verbatim: $0) }) {
+                TextField(text: Binding(get: { draft ?? value }, set: { draft = $0 }), prompt: placeholder.map { Text(verbatim: $0) },
+                          axis: multiline ? .vertical : .horizontal) {
                     Text(verbatim: title)
                 }
+                .lineLimit(multiline ? 3...12 : 1...1)
                 .keyboardType(numeric ? .decimalPad : .default)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)

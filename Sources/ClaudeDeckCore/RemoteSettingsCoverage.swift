@@ -15,13 +15,13 @@ public enum RemoteSettingsCoverage {
         "sessionsMayRestartProjectTerminals", "tellStarterOnClose", "autoResumeOnDelivery", "maxStartedSessions",
         "startedSessionsTurnGoesToStarter", "terminalProgramStatus", "simulators", "serverPlanURL",
         "serverPlanProjectRows", "serverPlanBalanceAlert", "serverPlanContainerAlerts", "keepSessionsRunning",
-        "newSessionAccount", "accountSwitchMode", "accountNearLimitPercent", "accountReserve", "load",
+        "newSessionAccount", "accountSwitchMode", "accountNearLimitPercent", "accountReserve", "load", "agents",
     ]
 
     /// Fields deliberately not changeable from the phone.
     public static let macOnlyFields: Set<String> = [
         "remoteAddresses", // the phone keeps its own address order
-        "agents", "agentRegistrations", // agent profiles and webhooks: edited on the Mac
+        "agentRegistrations", // approved or rejected from the phone's pending agents, not a setting
         "accounts", "accountOrder", // logins happen in a terminal on the Mac (the order is shown and movable)
         "terminalFontSize", // ⌘+ / ⌘- in the Mac's terminals
         "compactThresholdKB", // superseded by compactThresholdTokens

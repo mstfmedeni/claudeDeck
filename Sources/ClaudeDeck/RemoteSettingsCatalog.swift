@@ -7,12 +7,12 @@ import ServiceManagement
 /// effects included (refreshing the agent API, the remote host, iCloud sync…).
 ///
 /// Left out on purpose, so the phone can neither leak nor lock itself out:
-/// - secrets: the xAI key, the ServerPlan token, the remote password, the local API token, the
+/// - secrets (write-only exceptions: the xAI key and agent webhooks): the ServerPlan token, the remote password, the local API token, the
 ///   APNs key, pairing codes and the Duet relay key (rows say only whether one is set);
 /// - the phone's own link: "Let my other Macs see…" (remote host) and the local network switch;
 /// - logins and file pickers that need the Mac's screen (adding Claude accounts, Codex, APNs .p8);
 /// - destructive one-offs: New Key, Forget Pairing, Uninstall hooks, Disconnect
-///   ServerPlan, Revoke Duet connections, agent profile editing.
+///   ServerPlan, Revoke Duet connections.
 @MainActor
 struct RemoteSettingsCatalog {
     let model: AppModel
@@ -353,17 +353,24 @@ struct RemoteSettingsCatalog {
 
     private func agents() -> [SectionSpec] {
         let settings = model.deck.settings
+        let keySet = AgentKeychain.xaiKey?.isEmpty == false
         var list: [Entry] = [
-            info("agents.xaiKey", String(localized: "xAI API key"), AgentKeychain.xaiKey?.isEmpty == false ? String(localized: "Set") : String(localized: "Not set")),
+            secret("agents.xaiKey", String(localized: "xAI API key"), isSet: keySet, placeholder: "xai-…") { AgentKeychain.setXAIKey($0) },
         ]
-        for agent in model.agents {
-            let detail = agent.usesWebhook ? (agent.webhookURL ?? "") : (agent.model.isEmpty ? String(localized: "No model picked") : agent.model)
-            list.append(info("agents.agent.\(agent.id.uuidString)", agent.name, detail))
+        if keySet {
+            list.append(action("agents.xaiKey.clear", String(localized: "Remove xAI API Key"), destructive: true,
+                               confirm: String(localized: "Remove xAI API Key")) { AgentKeychain.setXAIKey(nil) })
         }
+        list.append(action("agents.add", String(localized: "Add Agent")) {
+            model.mutate(userInitiated: false) { $0.settings.agents.append(AgentProfile(name: String(localized: "New Agent"))) }
+        })
         var sections = [
             SectionSpec(title: String(localized: "Agents"),
-                        footer: String(localized: "Agents are added and edited on the Mac (Settings › Agents)."),
+                        footer: String(localized: "Grok bots (a system prompt and a model, through the xAI API) or any service behind a webhook. Secrets (the xAI key, a webhook's URL and Authorization header) can be replaced here but are never shown."),
                         entries: list),
+        ]
+        sections += model.agents.map(agentSection)
+        sections += [
             SectionSpec(title: String(localized: "Approvals"),
                         footer: String(localized: "How long a ServerPlan action or a domain purchase a session asks for waits for your answer before it's refused. The session doesn't wait on it: it hears the result once you answer, and approvals are kept when ClaudeDeck restarts."),
                         entries: [
@@ -405,6 +412,118 @@ struct RemoteSettingsCatalog {
                                         entries: stallRows()))
         }
         return sections
+    }
+
+    /// One agent profile, editable like the Mac's agent editor (AgentEditor). Secrets are
+    /// write-only: the webhook URL (it may carry a token) and its Authorization header.
+    private func agentSection(_ agent: AgentProfile) -> SectionSpec {
+        let key = "agents.p.\(agent.id.uuidString)"
+        let id = agent.id
+        func update(_ change: @escaping (inout AgentProfile) -> Void) {
+            model.mutate(userInitiated: false) { deck in
+                guard let index = deck.settings.agents.firstIndex(where: { $0.id == id }) else { return }
+                change(&deck.settings.agents[index])
+            }
+        }
+        func flag(_ field: String, _ title: String, _ path: WritableKeyPath<AgentProfile, Bool>, caption: String? = nil) -> Entry {
+            toggle("\(key).\(field)", title, agent[keyPath: path], caption: caption) { on in
+                update { $0[keyPath: path] = on }
+                return nil
+            }
+        }
+        var rows: [Entry] = [
+            checkedText("\(key).name", String(localized: "Name"), agent.name, placeholder: String(localized: "New Agent")) { text in
+                let name = text.trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty else { return String(localized: "An agent needs a name.") }
+                update { $0.name = name }
+                return nil
+            },
+            text("\(key).description", String(localized: "Description"), agent.description,
+                 placeholder: String(localized: "What it is and does, e.g. Grok bot: web and X search"), multiline: true) { text in
+                update { $0.description = text }
+            },
+        ]
+        let host = agent.webhookURL.flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces))?.host() }
+        rows.append(secret("\(key).webhook", String(localized: "Webhook URL"), isSet: agent.usesWebhook,
+                           placeholder: "https://… or http://127.0.0.1:…",
+                           setPlaceholder: String(localized: "Set (\(host ?? "…")); type a new one to replace it"),
+                           caption: agent.usesWebhook ? nil : String(localized: "Empty: it runs on the xAI API (Grok).")) { url in
+            update { $0.webhookURL = url }
+        })
+        if agent.usesWebhook {
+            rows.append(info("\(key).runsOn", String(localized: "Runs on"), String(localized: "Webhook (\(host ?? "…"))")))
+            rows.append(flag("async", String(localized: "Asynchronous (the answer comes later through the local API)"), \.async))
+            let authSet = AgentKeychain.webhookAuthorization(id)?.isEmpty == false
+            rows.append(secret("\(key).auth", String(localized: "Authorization header (optional)"), isSet: authSet,
+                               placeholder: "Bearer … (added if you paste just the token)") { value in
+                AgentKeychain.setWebhookAuthorization(value, for: id)
+            })
+            if authSet {
+                rows.append(action("\(key).auth.clear", String(localized: "Remove Authorization Header"), destructive: true,
+                                   confirm: String(localized: "Remove Authorization Header")) {
+                    AgentKeychain.setWebhookAuthorization(nil, for: id)
+                })
+            }
+            rows.append(action("\(key).toXAI", String(localized: "Run on the xAI API Instead"),
+                               caption: String(localized: "Removes the webhook URL and its Authorization header."), destructive: true,
+                               confirm: String(localized: "Run on the xAI API Instead")) {
+                AgentKeychain.setWebhookAuthorization(nil, for: id)
+                update { $0.webhookURL = nil }
+            })
+        } else {
+            rows.append(modelRow(agent, key: key, update: update))
+        }
+        rows.append(flag("auto", String(localized: "Asks by itself when a session finishes a turn or waits on a permission or a question"), \.autoTrigger))
+        if agent.autoTrigger {
+            if agent.autoProjects.isEmpty {
+                rows.append(note("\(key).noProjects", String(localized: "No project chosen: it isn't asked by itself anywhere.")))
+            }
+            for project in model.deck.projects {
+                let projectID = project.id
+                rows.append(toggle("\(key).follow.\(projectID.uuidString)", String(localized: "Follows \(project.name)"),
+                                   agent.autoProjects.contains(projectID)) { on in
+                    update { profile in
+                        profile.autoProjects.removeAll { $0 == projectID }
+                        if on { profile.autoProjects.append(projectID) }
+                    }
+                    return nil
+                })
+            }
+        }
+        rows.append(flag("direct", String(localized: "May type into Claude through the local API (otherwise its texts become notes)"), \.canSendDirectly))
+        rows.append(flag("claudeAsk", String(localized: "Claude may ask it from its session (claudedeck-ask; the answer goes back to that session)"), \.claudeCanAsk))
+        rows.append(text("\(key).prompt", String(localized: "Instructions (system prompt)"), agent.systemPrompt, placeholder: nil,
+                         multiline: true) { text in
+            update { $0.systemPrompt = text }
+        })
+        let testing = RemoteAgentEdits.testing.contains(id)
+        rows.append(action("\(key).test", testing ? String(localized: "Testing…") : String(localized: "Test"),
+                           caption: RemoteAgentEdits.tests[id] ?? String(localized: "Pull down to see the answer."), enabled: !testing) {
+            RemoteAgentEdits.test(id, model: model)
+        })
+        rows.append(action("\(key).delete", String(localized: "Delete \(agent.name)"), destructive: true,
+                           confirm: String(localized: "Delete \(agent.name)")) {
+            AgentKeychain.setWebhookAuthorization(nil, for: id)
+            model.mutate(userInitiated: false) { $0.settings.agents.removeAll { $0.id == id } }
+        })
+        return SectionSpec(title: agent.name, footer: nil, entries: rows)
+    }
+
+    /// The xAI model: picked from the API's list once it's loaded, typed until then.
+    private func modelRow(_ agent: AgentProfile, key: String, update: @escaping (@escaping (inout AgentProfile) -> Void) -> Void) -> Entry {
+        RemoteAgentEdits.loadModelsIfNeeded()
+        var models = RemoteAgentEdits.models
+        guard !models.isEmpty else {
+            return text("\(key).model", String(localized: "Model"), agent.model, placeholder: "grok-…",
+                        caption: RemoteAgentEdits.modelsError) { text in
+                update { $0.model = text.trimmingCharacters(in: .whitespaces) }
+            }
+        }
+        if !agent.model.isEmpty, !models.contains(agent.model) { models.insert(agent.model, at: 0) }
+        let options = [("", String(localized: "No model picked"))] + models.map { ($0, $0) }
+        return choice("\(key).model", String(localized: "Model"), current: agent.model, options: options) { picked in
+            update { $0.model = picked }
+        }
     }
 
     private func cliRows() -> [Entry] {
@@ -893,9 +1012,32 @@ struct RemoteSettingsCatalog {
     }
 
     private func text(_ key: String, _ title: String, _ value: String, placeholder: String?, caption: String? = nil,
-                      set: @escaping (String) -> Void) -> Entry {
+                      multiline: Bool = false, set: @escaping (String) -> Void) -> Entry {
+        Entry(item: RemoteSettingItem(id: key, title: title, caption: caption, control: .text(value, placeholder: placeholder),
+                                      multiline: multiline ? true : nil)) { value in
+            guard let text = value.string else { return Self.badValue }
+            set(text)
+            return nil
+        }
+    }
+
+    /// Free text whose setter can refuse it.
+    private func checkedText(_ key: String, _ title: String, _ value: String, placeholder: String?, caption: String? = nil,
+                             set: @escaping (String) -> String?) -> Entry {
         Entry(item: RemoteSettingItem(id: key, title: title, caption: caption, control: .text(value, placeholder: placeholder))) { value in
             guard let text = value.string else { return Self.badValue }
+            return set(text)
+        }
+    }
+
+    /// A write-only secret: the phone gets an empty field (the placeholder says whether one is
+    /// set) and can only replace it; an empty value is ignored (removing is a separate action).
+    private func secret(_ key: String, _ title: String, isSet: Bool, placeholder: String, setPlaceholder: String? = nil,
+                        caption: String? = nil, set: @escaping (String) -> Void) -> Entry {
+        let hint = isSet ? (setPlaceholder ?? String(localized: "Set; type a new one to replace it")) : placeholder
+        return Entry(item: RemoteSettingItem(id: key, title: title, caption: caption, control: .text("", placeholder: hint))) { value in
+            guard let text = value.string?.trimmingCharacters(in: .whitespacesAndNewlines) else { return Self.badValue }
+            guard !text.isEmpty else { return nil }
             set(text)
             return nil
         }
@@ -982,6 +1124,44 @@ struct RemoteSettingsCatalog {
         case .duet: "mint"
         case .simulators: "cyan"
         case .claudeCode: "brown"
+        }
+    }
+}
+
+/// What the phone's agent rows need that can't be read at once: the xAI model list (fetched
+/// once, in the background) and the last Test answer per agent. The phone sees them the next
+/// time it loads the settings.
+@MainActor
+enum RemoteAgentEdits {
+    static private(set) var models: [String] = []
+    static private(set) var modelsError: String?
+    static private var loadingModels = false
+    static private(set) var tests: [UUID: String] = [:]
+    static private(set) var testing: Set<UUID> = []
+
+    static func loadModelsIfNeeded() {
+        guard models.isEmpty, !loadingModels, AgentKeychain.xaiKey?.isEmpty == false else { return }
+        loadingModels = true
+        Task { @MainActor in
+            do {
+                models = try await AgentRunner.xaiModels()
+                modelsError = nil
+            } catch {
+                modelsError = error.localizedDescription
+            }
+            loadingModels = false
+        }
+    }
+
+    static func test(_ id: UUID, model: AppModel) {
+        guard let profile = model.agents.first(where: { $0.id == id }), !testing.contains(id) else { return }
+        testing.insert(id)
+        tests[id] = nil
+        Task { @MainActor in
+            let answer: String
+            do { answer = try await AgentRunner.test(profile) } catch { answer = error.localizedDescription }
+            tests[id] = String(answer.prefix(600))
+            testing.remove(id)
         }
     }
 }

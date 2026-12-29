@@ -93,13 +93,17 @@ public struct RemoteSettingItem: Codable, Sendable, Equatable, Identifiable {
     public var control: RemoteSettingControl
     /// False: shown dimmed and not sent (it depends on another setting, as on the Mac).
     public var enabled: Bool
+    /// `.text` that may run over several lines (an agent's instructions); nil from older Macs.
+    public var multiline: Bool?
 
-    public init(id: String, title: String, caption: String? = nil, control: RemoteSettingControl, enabled: Bool = true) {
+    public init(id: String, title: String, caption: String? = nil, control: RemoteSettingControl, enabled: Bool = true,
+                multiline: Bool? = nil) {
         self.id = id
         self.title = title
         self.caption = caption
         self.control = control
         self.enabled = enabled
+        self.multiline = multiline
     }
 }
 

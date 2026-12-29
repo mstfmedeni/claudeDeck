@@ -26582,12 +26582,142 @@
         }
       }
     },
-    "%lld open": {
+    "Add Agent": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld açık iş"
+            "value": "Ajan Ekle"
+          }
+        }
+      }
+    },
+    "An agent needs a name.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajanın bir adı olmalı."
+          }
+        }
+      }
+    },
+    "Delete %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ajanını sil"
+          }
+        }
+      }
+    },
+    "Empty: it runs on the xAI API (Grok).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş: xAI API (Grok) üzerinde çalışır."
+          }
+        }
+      }
+    },
+    "Follows %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ projesini takip eder"
+          }
+        }
+      }
+    },
+    "Grok bots (a system prompt and a model, through the xAI API) or any service behind a webhook. Secrets (the xAI key, a webhook's URL and Authorization header) can be replaced here but are never shown.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok botları (xAI API üzerinden bir sistem istemi ve bir model) ya da webhook arkasındaki herhangi bir servis. Gizli bilgiler (xAI anahtarı, webhook adresi ve Authorization başlığı) buradan değiştirilebilir ama hiç gösterilmez."
+          }
+        }
+      }
+    },
+    "Pull down to see the answer.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevabı görmek için aşağı çekin."
+          }
+        }
+      }
+    },
+    "Remove Authorization Header": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authorization Başlığını Kaldır"
+          }
+        }
+      }
+    },
+    "Remove xAI API Key": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xAI API Anahtarını Kaldır"
+          }
+        }
+      }
+    },
+    "Removes the webhook URL and its Authorization header.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook adresini ve Authorization başlığını kaldırır."
+          }
+        }
+      }
+    },
+    "Run on the xAI API Instead": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunun Yerine xAI API'de Çalıştır"
+          }
+        }
+      }
+    },
+    "Set (%@); type a new one to replace it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlı (%@); değiştirmek için yenisini yazın"
+          }
+        }
+      }
+    },
+    "Set; type a new one to replace it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlı; değiştirmek için yenisini yazın"
+          }
+        }
+      }
+    },
+    "Webhook (%@)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook (%@)"
           }
         }
       }
