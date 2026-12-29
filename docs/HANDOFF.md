@@ -206,3 +206,7 @@
 - Now: waiting for owner's pick (recommended 1+2; needs a new iOS widget target + DesignGate PASS). Still next: ship 0.6.105 (see line above).
 - 2026-12-29: DONE 0.6.105 (142) LIVE on Mac (appcast), iOS uploaded to TestFlight. Contains phone Remove Account, usage watchdog, phone open-items toggle.
 - Now: waiting for owner's Orbit pick (m_d4705c1151; recommended 1 iPhone widget + 2 Live Activity). Nothing else in progress.
+- 2026-12-29: 0.6.106 LIVE (Mac + iOS TestFlight): phone edits/adds/tests/deletes agent profiles (Mac Settings › Agents via RemoteSettingsCatalog; secrets write-only; multiline text rows). Owner was angry that agent settings were Mac-only: parity gaps are bugs, check RemoteSettingsCoverage.macOnlyFields first.
+- Unreleased: Mac inbox "N open" toggle (like phone), iPad key click + press effect (fork commit + ac506ba).
+- Owner rule (directive 170 rev 2): uploads he asks for never wait for the 60-min gap.
+- Now: screen sharing stability (owner: "ekran yansıtma stabil değil, orijinal repoyu kontrol et"). Upstream nekohasekai/open-screen-sharing v1.1.1 is 57 commits ahead (remote `upstream` added in submodule). Plan: (1) app-side in ScreenTab.swift: NWPathMonitor reconnect, keep retrying while foreground (now 6 tries ~31 s), don't close a live session when only the host string differs, in-app Tailscale 100.x host unreachable by the screen client; (2) cherry-pick d007a52 (hi-res freeze), acb87f7 (8 h session end), 90c500a, 3a091cc; (3) later full merge (31 conflicts, sing-ffi build switch).
