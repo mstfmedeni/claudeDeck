@@ -9,8 +9,8 @@ extension SessionCLI {
     #!/bin/sh
     # claudedeck: ClaudeDeck from inside the terminals it starts. `claudedeck help` for usage.
     # Exit codes: 0 ok/finished, 1 failed or error, 2 usage, 3 blocked, 4 refused, 5 unknown id,
-    # 6 limited (wait: the session waits for its usage limit to reset), 75 an owner approval is
-    # pending (server --no-wait, approval wait --timeout), 124 timeout
+    # 6 limited (wait: the session waits for its usage limit to reset), 7 unconfirmed (send: typed
+    # but not seen taken), 75 an owner approval is pending (server --no-wait, approval wait --timeout), 124 timeout
     # (docs/agents.md in the ClaudeDeck repository).
 
     usage() {
@@ -33,7 +33,10 @@ extension SessionCLI {
           A Claude session gets it submitted (queued if it's working; --no-enter only types it);
           a plain terminal only with --enter. Another Claude session gets it as a note unless
           the user lets sessions type into Claude (a shared project's sessions always take it,
-          and one a session stopped resumes for it: see project set).
+          and one a session stopped resumes for it: see project set). A Claude session's
+          transcript is checked for the text (up to 12 s): while ClaudeDeck compacts it, or when
+          it didn't take the text, it waits in ClaudeDeck's queue ("queued for", exit 0, don't
+          resend); exit 7 when it isn't seen and may be lost.
       claudedeck capture ID [--lines N] [--trim] [--json]
           The screen and scrollback as text.
       claudedeck wait ID [--timeout SECONDS] [--json]
@@ -297,7 +300,8 @@ extension SessionCLI {
 
     ID: an id from `claudedeck list`, its first 8 characters, or "self".
     Exit codes: 0 ok/finished, 1 failed (or another error), 2 usage, 3 blocked (needs the user),
-    4 refused, 5 unknown id, 6 limited (waits for its usage limit to reset), 75 an owner approval
+    4 refused, 5 unknown id, 6 limited (waits for its usage limit to reset), 7 unconfirmed (send
+    --enter: typed, but the session's transcript doesn't show it taken), 75 an owner approval
     is pending (server --no-wait, approval wait --timeout), 124 timeout.
     EOF
     }
@@ -2641,6 +2645,7 @@ extension SessionCLI {
     | 4 | Refused: not allowed, the setting is off, a rate limit, or the user said no |
     | 5 | Unknown id, project, server or deployment |
     | 6 | `wait`: the Claude session stopped on its usage limit and waits for the reset |
+    | 7 | `send --enter` into a Claude session: typed, but after 12 s its transcript doesn't record it, it isn't in its prompt box, and the session moved on. It may be lost: check before resending |
     | 124 | `wait` timed out; the process is still running. `heavy`, `slot acquire --wait`: no build slot in time |
 
     ## Claude accounts and usage limits

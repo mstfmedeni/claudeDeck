@@ -34,6 +34,10 @@ public enum SessionCLI {
         /// reset (no other account to move to, or moving is off). One that moves to another
         /// account keeps running: `wait` keeps waiting for it.
         case limited = 6
+        /// For `send --enter` into a Claude session: typed, but its transcript doesn't record it
+        /// after 12 s, it isn't in its prompt box, and the session moved on meanwhile. It may be
+        /// lost: check (`capture`, the transcript) before sending it again.
+        case unconfirmed = 7
         /// An owner approval is still pending: `claudedeck server … --no-wait`, the first answer of
         /// a gated call (the script then long-polls `approval wait`), or `approval wait --timeout`
         /// that ran out. The call goes on in ClaudeDeck once the owner answers.
@@ -995,16 +999,22 @@ public struct SessionCLIOpened: Encodable, Sendable, Equatable {
 
 /// `POST /v1/cli/sessions/{ref}/send`: `terminal`, `claude` or `note`.
 public struct SessionCLISent: Encodable, Sendable, Equatable {
-    /// `claude`, `terminal`, `note`; for a stopped Claude session a session closed: `resumed`
+    /// `claude`, `terminal`, `note`, `queued` (a running Claude session that compacts or didn't
+    /// take the text: in ClaudeDeck's queue); for a stopped Claude session a session closed: `resumed`
     /// (it's resuming with the text as its first message) or `resume_queued` (it waits in the
     /// start queue, `queueId`, and the text with it).
     public var delivered: String
     public var noteId: UUID?
     public var queueId: String?
-    public init(delivered: String, noteId: UUID? = nil, queueId: String? = nil) {
+    /// `send --enter` into a running Claude session: true when its transcript recorded the text,
+    /// false when it didn't (`delivered` "queued": it went into ClaudeDeck's queue instead; exit 7:
+    /// unconfirmed); nil when not checked.
+    public var confirmed: Bool?
+    public init(delivered: String, noteId: UUID? = nil, queueId: String? = nil, confirmed: Bool? = nil) {
         self.delivered = delivered
         self.noteId = noteId
         self.queueId = queueId
+        self.confirmed = confirmed
     }
 }
 

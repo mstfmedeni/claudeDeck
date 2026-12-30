@@ -14,12 +14,12 @@ extension AppModel {
                                      global: deck.settings.liveCompactTokens)
     }
 
-    /// Nothing else is typing into it, nobody waits on it, and it is up.
+    /// Nothing else is typing into it (nor checking a sent text), nobody waits on it, and it is up.
     private func liveCompactMayType(_ id: UUID) -> Bool {
         terminals.isRunning(id) && !terminals.readOnlySessions.contains(id)
             && !cliCompactsPending.contains(id) && !switchingAccounts.contains(id) && !accountSwitchPending(id)
             && !resumeTyping.contains(id) && !pendingCompact.contains(id) && !pendingContinue.contains(id)
-            && !cliExiting.contains(id) && !remoteControlOffPending.contains(id)
+            && !cliExiting.contains(id) && !remoteControlOffPending.contains(id) && !sendsConfirming.contains(id)
             && !status(of: id).display.isBlocked
             && SessionCLI.compactHold(hookStatuses[id]?.backgroundTasks, heldFor: 0) == nil
     }

@@ -15,14 +15,14 @@ extension AppModel {
     /// The owner's words (an inbox reply or message, a decision's answer, a done mark) go in at
     /// once, also while Claude is working: Claude Code takes text typed during a turn into that
     /// turn at its next step, so the agent reads it within moments instead of after its whole
-    /// task. Only a prompt or question on screen, a stopped or just-started process, or an
-    /// account move keep it in the queue. "delivered" or "queued".
+    /// task. Only a prompt or question on screen, a stopped or just-started process, a compaction
+    /// or an account move keep it in the queue. "delivered" or "queued".
     func deliverOwnerNow(_ id: UUID, text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, deck.session(id)?.kind == .claude else { return "queued" }
         let starting = launchedAt[id].map { (hookStatuses[id]?.updatedAt ?? .distantPast) < $0 } ?? false
         guard terminals.isRunning(id), !starting, !status(of: id).display.isBlocked,
-              !holdForAccountMove(id) else {
+              !compactionUnderway(id), !holdForAccountMove(id) else {
             enqueue(id, text: trimmed)
             return "queued"
         }
@@ -63,6 +63,9 @@ extension AppModel {
             guard terminals.isRunning(id) else { continue }
             // Being moved to another account: once it is back and has started up.
             if switchingAccounts.contains(id) || pendingAccountMoves.contains(id) { continue }
+            // Compacting (its clearDraft would wipe the text, Claude Code ignores it), or a send's
+            // text is still being checked: after that.
+            if compactionUnderway(id) || sendsConfirming.contains(id) { continue }
             if let launched = launchedAt[id], (hookStatuses[id]?.updatedAt ?? .distantPast) < launched { continue }
             let display = status(of: id).display
             if let sentAt = queueAwaiting[id] {

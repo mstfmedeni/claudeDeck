@@ -256,6 +256,25 @@ claudedeck skill setup [--user|--project] [--force]
   last message still sits in the box, it presses Return. It never types into a permission prompt,
   a question or a working session. Each rescue, and each stuck queue it can't rescue, is written
   to the Activity Log as `queue stuck Ns in <session>: <reason> → …`.
+  **Delivery check (Claude sessions, with Return):** typed text is not always taken: its Return
+  can be lost (for example right as a turn ends), a draft left in the prompt box is cleared when
+  ClaudeDeck next types into it (before `/compact` or its HANDOFF message), and during `/compact`
+  Claude Code takes no input. So:
+  - While ClaudeDeck compacts the session (`claudedeck compact`, auto-compact, the compact after
+    an automatic resume, including the HANDOFF turn before it) or a `/compact` typed by anyone
+    is running, the text goes into ClaudeDeck's queue instead and in after the compaction:
+    `claude: queued for <name> (compacting; …)`, exit 0. Owner messages and the queue wait the
+    same way.
+  - Otherwise, after typing, the session's transcript is read for up to 12 s until it records the
+    text (a prompt, or Claude Code's own queue). Meanwhile, if the text still sits in the prompt
+    box, Return is pressed again every 3 s, and ClaudeDeck doesn't compact the session.
+    Recorded: `claude: typed into <name>` (`--json`: `"confirmed": true`).
+  - Not recorded after 12 s and still in the box, or gone without the session doing anything
+    since: it is cleared out of the box and put in ClaudeDeck's queue (`claude: queued for
+    <name> (…)`, exit 0, `"delivered": "queued"`). Don't send it again.
+  - Not recorded, not in the box, and the session moved on (a prompt or tool ran since): exit 7
+    (`unconfirmed`, HTTP 202). It may be lost or taken in a form not recognised; check (`capture`)
+    before resending. With no transcript known the text is typed unchecked, as before.
 - **capture:** the screen and up to 1000 lines of scrollback (or `--lines N`, the last N), trailing
   spaces cut; `--trim` also drops blank lines at the top and bottom.
 - **wait:** until the terminal's command finishes, or a Claude session is idle or needs you. A
@@ -316,6 +335,7 @@ claudedeck skill setup [--user|--project] [--force]
 | 4 | Refused: the session's token doesn't allow it, the tool or the command's setting is off, too many requests, a rate limit or cap, the owner said no, or ServerPlan doesn't offer it |
 | 5 | Unknown id, project, server, container, deployment, skill, queue id, decision or account |
 | 6 | `wait`: the Claude session stopped on its plan's usage limit and waits for the reset (a session being moved to another account isn't this: it counts as running) |
+| 7 | `send --enter` into a Claude session: typed, but after 12 s its transcript doesn't record it, it isn't in its prompt box, and the session moved on. It may be lost: check before resending |
 | 75 | an owner approval is still pending: `server … --no-wait` (prints `pending approval a_…`), or `approval wait --timeout` ran out. The command goes on in ClaudeDeck once the owner answers. |
 | 124 | `wait` timed out; still running; `close`: Claude was still there 15 s after `/exit` (`remove` on a running session is exit 1 `still_running`: close it) |
 

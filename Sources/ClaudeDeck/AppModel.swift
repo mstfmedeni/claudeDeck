@@ -240,6 +240,8 @@ final class AppModel {
     @ObservationIgnored private(set) var pendingCompact: Set<UUID> = []
     /// Sessions with a `claudedeck compact` waiting for their turn to end (AppModel+SessionCLICompact).
     @ObservationIgnored var cliCompactsPending: Set<UUID> = []
+    /// Sessions a `claudedeck send` is checking its text in (AppModel+SendConfirm): not compacted meanwhile.
+    @ObservationIgnored var sendsConfirming: Set<UUID> = []
     /// Live auto-compact (AppModel+LiveCompact): sessions that fired and wait for their context to
     /// drop below the threshold, the last turn end checked per session, and reads in flight.
     @ObservationIgnored var liveCompactDisarmed: Set<UUID> = []

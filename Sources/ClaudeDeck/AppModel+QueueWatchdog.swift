@@ -55,6 +55,7 @@ extension AppModel {
             let hook = hookStatuses[id]
             let starting = launchedAt[id].map { (hook?.updatedAt ?? .distantPast) < $0 } ?? false
             let held = starting || switchingAccounts.contains(id) || pendingAccountMoves.contains(id) || restartingSessions.contains(id)
+                || compactionUnderway(id) || sendsConfirming.contains(id)
             let facts = QueueWatchdog.Facts(
                 hookState: status(of: id).display.activityValue, hookUpdatedAt: hook?.updatedAt,
                 awaitingSince: queueAwaiting[id], lastDelivery: queueDeliveredAt[id] ?? launchedAt[id],

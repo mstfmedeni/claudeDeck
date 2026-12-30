@@ -209,7 +209,7 @@ import Testing
         #expect(SessionCLI.Progress.running.exit == .timeout)
         // Stable numbers: documented in docs/agents.md and the skill.
         #expect(SessionCLI.Progress.limited(nil).exit == .limited)
-        #expect(SessionCLI.Exit.allCases.map(\.rawValue) == [0, 1, 2, 3, 4, 5, 6, 75, 124])
+        #expect(SessionCLI.Exit.allCases.map(\.rawValue) == [0, 1, 2, 3, 4, 5, 6, 7, 75, 124])
         #expect(SessionCLI.exit(status: 200, header: "124") == .timeout)
         #expect(SessionCLI.exit(status: 200, header: nil) == .ok)
         #expect(SessionCLI.exit(status: 400, header: nil) == .usage)

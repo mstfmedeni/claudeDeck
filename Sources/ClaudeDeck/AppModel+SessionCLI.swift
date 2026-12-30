@@ -61,7 +61,7 @@ extension AppModel {
             return cliOpen(caller, form: form, json: json)
         case .send(let ref):
             switch target(ref, caller: caller) {
-            case .success(let session): return cliSend(caller, to: session, form: form, json: json)
+            case .success(let session): return await cliSend(caller, to: session, form: form, json: json)
             case .failure(let refusal):
                 // A session removed from the list may come back for it (automatic resume).
                 if SessionCLI.errorCode(of: refusal.response) == "unknown_session",
@@ -319,7 +319,7 @@ extension AppModel {
         return SessionCLI.answer(200, opened, text: id.uuidString, exit: .ok, json: json)
     }
 
-    private func cliSend(_ caller: UUID, to target: DeckSession, form: [String: String], json: Bool) -> AgentHTTPResponse {
+    private func cliSend(_ caller: UUID, to target: DeckSession, form: [String: String], json: Bool) async -> AgentHTTPResponse {
         let text = form["text"] ?? ""
         // Text typed into Claude but never submitted just sits in its input box, so a Claude
         // session gets Return unless the caller says --no-enter; a plain terminal only with --enter.
@@ -380,8 +380,20 @@ extension AppModel {
             let delivered: String
             if target.kind == .claude {
                 guard !status(of: target.id).display.isBlocked else { return SessionCLI.failure(409, "blocked", exit: .blocked) }
+                if enter, compactionUnderway(target.id), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // Compacting: Claude Code ignores input meanwhile and ClaudeDeck's clearDraft
+                    // wipes a draft; the queue types it once the compaction is over.
+                    rememberAgentPrompt(text, in: target.id)
+                    enqueue(target.id, text: text)
+                    logAgent(sender, inbound: true, "claudedeck send → queued (compacting) · \(target.name)")
+                    cli.sentAt[target.id] = Date()
+                    return SessionCLI.answer(200, SessionCLISent(delivered: "queued"),
+                                             text: "claude: queued for \(target.name) (compacting; it goes in once that is over)", exit: .ok, json: json)
+                }
                 if enter {
                     rememberAgentPrompt(text, in: target.id)
+                    let mark = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : transcriptMark(target.id)
+                    let typedAt = Date()
                     if typePrompt(text, into: target.id) != nil { return SessionCLI.failure(409, "blocked", exit: .blocked) }
                     // Held for an account move (typePrompt queued it): say so, not "typed into".
                     if pendingAccountMoves.contains(target.id) || switchingAccounts.contains(target.id) {
@@ -389,6 +401,23 @@ extension AppModel {
                         cli.sentAt[target.id] = Date()
                         return SessionCLI.answer(200, SessionCLISent(delivered: "claude"),
                                                  text: "claude: queued for \(target.name) (it is moving to another account)", exit: .ok, json: json)
+                    }
+                    logAgent(sender, inbound: true, "claudedeck send → Claude · \(target.name)")
+                    cli.sentAt[target.id] = Date()
+                    switch await confirmTyped(text, into: target.id, mark: mark, sentAt: typedAt, sender: sender) {
+                    case .confirmed:
+                        return SessionCLI.answer(200, SessionCLISent(delivered: "claude", confirmed: true),
+                                                 text: "claude: typed into \(target.name)", exit: .ok, json: json)
+                    case .unchecked:
+                        return SessionCLI.answer(200, SessionCLISent(delivered: "claude"), text: "claude: typed into \(target.name)", exit: .ok, json: json)
+                    case .queued:
+                        return SessionCLI.answer(200, SessionCLISent(delivered: "queued", confirmed: false),
+                                                 text: "claude: queued for \(target.name) (it didn't take the text in \(Int(SendConfirm.window)) s; it goes in once it is free, don't resend)",
+                                                 exit: .ok, json: json)
+                    case .unconfirmed:
+                        return SessionCLI.answer(202, SessionCLISent(delivered: "claude", confirmed: false),
+                                                 text: "claude: typed into \(target.name), but its transcript doesn't show it after \(Int(SendConfirm.window)) s and it isn't in its prompt box: it may be lost; check (capture) before resending",
+                                                 exit: .unconfirmed, json: json)
                     }
                 } else {
                     terminals.type(text, into: target.id)

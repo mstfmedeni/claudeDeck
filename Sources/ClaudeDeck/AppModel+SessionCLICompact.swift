@@ -158,6 +158,8 @@ extension AppModel {
     /// "/compact" would be appended to it and sent as a message.
     /// `wait` then counts it as working until Claude is idle again.
     func typeCompact(_ id: UUID) async {
+        // A `send` still checking its text: clearDraft would wipe it if it sits in the box.
+        for _ in 0..<40 where sendsConfirming.contains(id) { try? await Task.sleep(for: .milliseconds(500)) }
         await clearDraft(id)
         guard terminals.isRunning(id) else { return }
         cli.sentAt[id] = Date()
