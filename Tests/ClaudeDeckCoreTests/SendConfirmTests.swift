@@ -58,6 +58,9 @@ import Testing
         #expect(SendConfirm.holds(text, screen: ["", rule, "> AppFactory: AppCore 00e376f'te iki teklif", rule, "  ? for shortcuts"]))
         #expect(SendConfirm.holds(text, screen: ["", rule, "> [Pasted text #1 +12 lines]", rule]))
         #expect(!SendConfirm.holds(text, screen: ["", rule, ">", rule]))
+        // A placeholder above the box (history), or inside someone's own draft, isn't this text.
+        #expect(!SendConfirm.holds(text, screen: ["> [Pasted text #1 +12 lines]", rule, ">", rule]))
+        #expect(!SendConfirm.holds(text, screen: ["", rule, "> see [Pasted text #2 +3 lines] and fix it", rule]))
         #expect(!SendConfirm.holds(text, screen: ["✻ Working… (esc to interrupt)", rule, "> AppFactory: AppCore", rule]))
     }
 

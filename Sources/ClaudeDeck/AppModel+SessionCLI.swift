@@ -388,13 +388,23 @@ extension AppModel {
                     logAgent(sender, inbound: true, "claudedeck send → queued (compacting) · \(target.name)")
                     cli.sentAt[target.id] = Date()
                     return SessionCLI.answer(200, SessionCLISent(delivered: "queued"),
-                                             text: "claude: queued for \(target.name) (compacting; it goes in once that is over)", exit: .ok, json: json)
+                                             text: "claude: queued for \(target.name) (compacting; it goes in when the session is next free after that)", exit: .ok, json: json)
                 }
                 if enter {
                     rememberAgentPrompt(text, in: target.id)
                     let mark = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : transcriptMark(target.id)
                     let typedAt = Date()
+                    let queuedBefore = deck.session(target.id)?.queue.count ?? 0
                     if typePrompt(text, into: target.id) != nil { return SessionCLI.failure(409, "blocked", exit: .blocked) }
+                    // typePrompt queued it instead (Claude Code's "belongs to another account" dialog):
+                    // nothing was typed to check, and checking would queue it a second time.
+                    if (deck.session(target.id)?.queue.count ?? 0) > queuedBefore,
+                       !(pendingAccountMoves.contains(target.id) || switchingAccounts.contains(target.id)) {
+                        logAgent(sender, inbound: true, "claudedeck send → queued (account dialog) · \(target.name)")
+                        cli.sentAt[target.id] = Date()
+                        return SessionCLI.answer(200, SessionCLISent(delivered: "queued"),
+                                                 text: "claude: queued for \(target.name) (it showed a dialog first; it goes in once it is free)", exit: .ok, json: json)
+                    }
                     // Held for an account move (typePrompt queued it): say so, not "typed into".
                     if pendingAccountMoves.contains(target.id) || switchingAccounts.contains(target.id) {
                         logAgent(sender, inbound: true, "claudedeck send → queued (moving to another account) · \(target.name)")

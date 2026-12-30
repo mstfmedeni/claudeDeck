@@ -29,22 +29,30 @@ public enum QueueWatchdog {
     public static func screen(lines: [String], typed: String?) -> Screen {
         let rows = Array(lines.suffix(16))
         if rows.contains(where: { $0.localizedCaseInsensitiveContains("to interrupt") }) { return .busy }
+        guard let box = promptBox(lines: rows) else { return .noPrompt }
+        if box.isEmpty || box.hasPrefix("Try \"") { return .emptyPrompt }
+        if let typed = probe(typed), typed.count >= 3, box.contains(typed) { return .holdsTyped }
+        return .otherText
+    }
+
+    /// The prompt box's text (between the last two ─── rules of the bottom rows, after the prompt
+    /// marker, spaces squeezed); nil when there is no box.
+    public static func promptBox(lines: [String]) -> String? {
+        let rows = Array(lines.suffix(16))
         let rules = rows.indices.filter { index in
             let line = rows[index].trimmingCharacters(in: .whitespaces)
             return line.count >= 20 && line.allSatisfy { $0 == "─" }
         }
-        guard rules.count >= 2, let bottom = rules.last else { return .noPrompt }
+        guard rules.count >= 2, let bottom = rules.last else { return nil }
         let top = rules[rules.count - 2]
-        guard bottom - top > 1 else { return .noPrompt }
+        guard bottom - top > 1 else { return nil }
         var box = rows[(top + 1)..<bottom].joined(separator: " ")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         // The prompt marker, then the text (or Claude Code's placeholder hint).
         for marker in [">", "❯"] where box.hasPrefix(marker) {
             box = String(box.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
         }
-        if box.isEmpty || box.hasPrefix("Try \"") { return .emptyPrompt }
-        if let typed = probe(typed), typed.count >= 3, box.contains(typed) { return .holdsTyped }
-        return .otherText
+        return box
     }
 
     /// The start of a message, spaces squeezed, as it shows in the prompt box.

@@ -69,10 +69,14 @@ public enum SendConfirm {
 
     /// The prompt box still holds the typed text: as itself, or as Claude Code's placeholder for
     /// a long paste ("[Pasted text #1 +12 lines]").
+    /// Only the box counts, and a placeholder only when it is all the box holds (not the owner's
+    /// own draft with a paste in it).
     public static func holds(_ text: String, screen lines: [String]) -> Bool {
         switch QueueWatchdog.screen(lines: lines, typed: text) {
         case .holdsTyped: return true
-        case .otherText: return lines.suffix(16).contains { $0.contains("[Pasted text") }
+        case .otherText:
+            guard let box = QueueWatchdog.promptBox(lines: lines) else { return false }
+            return box.range(of: #"^\[Pasted text #\d+( \+\d+ lines)?\]$"#, options: .regularExpression) != nil
         default: return false
         }
     }

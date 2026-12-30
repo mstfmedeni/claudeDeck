@@ -259,12 +259,14 @@ claudedeck skill setup [--user|--project] [--force]
   **Delivery check (Claude sessions, with Return):** typed text is not always taken: its Return
   can be lost (for example right as a turn ends), a draft left in the prompt box is cleared when
   ClaudeDeck next types into it (before `/compact` or its HANDOFF message), and during `/compact`
-  Claude Code takes no input. So:
+  Claude Code takes no input. So (only for text `send` types into a running session; a session
+  that is starting, stopped or resuming gets it through its queue, as before):
   - While ClaudeDeck compacts the session (`claudedeck compact`, auto-compact, the compact after
     an automatic resume, including the HANDOFF turn before it) or a `/compact` typed by anyone
-    is running, the text goes into ClaudeDeck's queue instead and in after the compaction:
-    `claude: queued for <name> (compacting; …)`, exit 0. Owner messages and the queue wait the
-    same way.
+    is running, the text goes into ClaudeDeck's queue instead: `claude: queued for <name>
+    (compacting; …)`, exit 0. The queue types it when the session is next idle after the
+    compaction (after the turn its continue message starts). Owner messages, which otherwise go
+    in at once, wait the same way.
   - Otherwise, after typing, the session's transcript is read for up to 12 s until it records the
     text (a prompt, or Claude Code's own queue). Meanwhile, if the text still sits in the prompt
     box, Return is pressed again every 3 s, and ClaudeDeck doesn't compact the session.
