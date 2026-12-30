@@ -220,6 +220,9 @@ struct ConversationKeys: View {
             if choice == .claudeDeck {
                 HostKeyboardView(model: keyboard, compact: sizeClass == .compact)
                     .frame(height: HostKeyboardView.height(compact: sizeClass == .compact))
+                    // The keys' background stays behind them: the edge below (and the sides on a
+                    // phone) is filled here, not into an iPad's sidebar.
+                    .background(Color(white: 0.08).ignoresSafeArea(edges: UIDevice.current.userInterfaceIdiom == .phone ? [.bottom, .horizontal] : .bottom))
             }
         }
         .background(.bar)

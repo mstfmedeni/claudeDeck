@@ -102,7 +102,8 @@ struct TouchpadScreen: View {
     @AppStorage(TouchpadDefaults.scrollSpeedKey) private var scrollSpeed = 1.0
     @AppStorage(TouchpadDefaults.keyboardKey) private var keyboard = TerminalKeyboardChoice.claudeDeck
     @State private var sender = TouchpadSender()
-    @State private var modifiers: RemoteModifiers = []
+    /// The key row's lit ⌘⌥⌃⇧; with the Mac keyboard's (`macKeys`) one state for keys and clicks.
+    @State private var latch = TouchpadModifierLatch()
     @State private var typing = false
     @State private var dragging = false
     @State private var showsSettings = false
@@ -112,6 +113,11 @@ struct TouchpadScreen: View {
     /// ClaudeDeck's keyboard lives in the layout (not as a text view's input view), so it can sit
     /// higher than the bottom edge; the system keyboard comes with the hidden text view's focus.
     @State private var macKeys = HostKeyboardModel()
+    /// The pad's height with the Mac keyboard open and not raised, measured: the lift's limit.
+    @State private var padRest: Double?
+    /// An iPhone Duo fold across the pad (x range): text and the click buttons keep off it.
+    @State private var fold: ClosedRange<CGFloat>?
+    @State private var padWidth: CGFloat = 0
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -150,6 +156,11 @@ struct TouchpadScreen: View {
         }
         .onChange(of: typing) { _, on in syncFocus(typing: on) }
         .onChange(of: keyboard) { _, _ in syncFocus(typing: typing) }
+        // The row hides ⌘⌥⌃⇧ while the Mac keyboard is open: nothing stays lit where it can't be seen.
+        .onChange(of: macTyping) { _, on in
+            latch.keyboardToggled()
+            if !on { macKeys.clearModifiers() }
+        }
         .onDisappear { typing = false; sender.stop() }
         .onChange(of: store.debugTouchpadState) { _, state in
             guard let state else { return }
@@ -157,14 +168,14 @@ struct TouchpadScreen: View {
             switch state {
             case "settings": showsSettings = true
             case "type": typing = true
-            case "cmd": modifiers = [.command]
+            case "cmd": latch.row = [.command]
             case "drag": dragging = true; touched = true
             case "offline": debugOffline = true
             case "kb:system": keyboard = .system
             case "kb:mac": keyboard = .claudeDeck
             case let lift where lift.hasPrefix("lift:"):
                 keyboardLift = Double(lift.dropFirst(5)) ?? 0
-            default: showsSettings = false; typing = false; modifiers = []; dragging = false; debugOffline = false
+            default: showsSettings = false; typing = false; latch = TouchpadModifierLatch(); dragging = false; debugOffline = false
             }
         }
     }
@@ -179,34 +190,51 @@ struct TouchpadScreen: View {
         // Controls that would do nothing on the Mac look it (the pad stays live: a touch asks again).
         let dimmed = locked || offline
         return VStack(spacing: 10) {
-            TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging, touched: $touched, modifiers: $modifiers)
+            TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging, touched: $touched,
+                            takeModifiers: { takeModifiers() }, fold: $fold)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(dragging ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: dragging ? 2 : 1)
                 }
                 // Status inside the pad, so its frame never moves under the finger.
-                .overlay { padStatus(locked: locked, offline: offline).allowsHitTesting(false) }
+                .overlay { padStatus(locked: locked, offline: offline).padding(foldInsets).allowsHitTesting(false) }
                 .animation(.easeInOut(duration: 0.25), value: locked)
                 .animation(.easeInOut(duration: 0.25), value: offline)
                 .animation(.easeInOut(duration: 0.25), value: touched)
                 .animation(.easeInOut(duration: 0.2), value: dragging)
                 .accessibilityLabel(Text("Touchpad"))
                 .accessibilityHint(Text("Move one finger to move the pointer, tap to click, use two fingers to scroll."))
+                // The lift's limit comes from the height the pad really has (any window, fold or
+                // rotation), so a raised keyboard always leaves it at least `minPad`.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { padWidth = $0 }
+                .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { height in
+                    guard macTyping, roomy else { return }
+                    let rest = height + appliedLift
+                    if padRest.map({ abs($0 - rest) > 0.5 }) ?? true {
+                        withAnimation(.snappy(duration: 0.28)) { padRest = rest }
+                    }
+                }
             if roomForButtons {
                 HStack(spacing: 10) {
-                    clickButton(.left, title: "Click")
-                    clickButton(.right, title: "Right Click")
+                    if let fold, fold.lowerBound > 60, padWidth - fold.upperBound > 60 {
+                        // One button each side of the fold, none across it.
+                        clickButton(.left, title: "Click").frame(width: fold.lowerBound)
+                        Spacer(minLength: 0)
+                        clickButton(.right, title: "Right Click").frame(width: padWidth - fold.upperBound)
+                    } else {
+                        clickButton(.left, title: "Click")
+                        clickButton(.right, title: "Right Click")
+                    }
                 }
                 .frame(height: 52)
                 .opacity(dimmed ? 0.6 : 1)
                 .disabled(offline)
             }
-            TouchpadKeysBar(modifiers: $modifiers, typing: $typing, keyboard: keyboard) { key in
-                sender.add(.key(key, modifiers: modifiers))
-                modifiers = []
+            TouchpadKeysBar(modifiers: $latch.row, typing: $typing, keyboard: keyboard) { key in
+                sender.add(.key(key, modifiers: takeModifiers()))
             } shortcut: { key, held in
-                sender.add(.key(key, modifiers: held))
+                sender.add(.key(key, modifiers: takeModifiers(holding: held)))
             }
             // Dimmed but live: the keyboard toggle and ⌘⌥⌃⇧ must still close and clear offline.
             .opacity(dimmed ? 0.6 : 1)
@@ -220,7 +248,7 @@ struct TouchpadScreen: View {
         .padding(.bottom, 6)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if macTyping {
-                MacKeyboardDock(model: macKeys, lift: $keyboardLift, roomy: verticalSizeClass != .compact)
+                MacKeyboardDock(model: macKeys, lift: $keyboardLift, maxLift: maxLift, roomy: roomy, dimmed: dimmed)
                     .transition(.move(edge: .bottom))
             }
         }
@@ -228,6 +256,38 @@ struct TouchpadScreen: View {
     }
 
     private var macTyping: Bool { typing && keyboard == .claudeDeck }
+    /// Keeps the pad's text on the wider side of a fold.
+    private var foldInsets: EdgeInsets {
+        guard let fold else { return EdgeInsets() }
+        return fold.lowerBound >= padWidth - fold.upperBound
+            ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: padWidth - fold.lowerBound)
+            : EdgeInsets(top: 0, leading: fold.upperBound, bottom: 0, trailing: 0)
+    }
+    /// Room for the keyboard's handle and lift (not a landscape phone).
+    private var roomy: Bool { verticalSizeClass != .compact }
+    /// The least height the pad keeps under a raised keyboard.
+    private static let minPad = 150.0
+    private var maxLift: Double {
+        guard let padRest else { return 0 }
+        return min(200, max(0, padRest - Self.minPad)).rounded(.down)
+    }
+    /// The lift on screen: the saved one within this layout's limit (the saved one is kept for
+    /// a taller window, an unfolded Duo or the other orientation).
+    private var appliedLift: Double { macTyping && roomy ? min(max(keyboardLift, 0), maxLift) : 0 }
+
+    /// The lit ⌘⌥⌃⇧ for the next key, click or shortcut: the row's and the Mac keyboard's, plus
+    /// `own` (a shortcut's). The sticky ones clear.
+    private func takeModifiers(holding own: RemoteModifiers = []) -> RemoteModifiers {
+        var keyboardHeld: RemoteModifiers = []
+        if macTyping {
+            let lit = macKeys.takeModifiers()
+            if lit.command { keyboardHeld.insert(.command) }
+            if lit.option { keyboardHeld.insert(.option) }
+            if lit.control { keyboardHeld.insert(.control) }
+            if lit.shift { keyboardHeld.insert(.shift) }
+        }
+        return latch.take(keyboard: keyboardHeld, holding: own)
+    }
 
     /// The hidden text view holds focus only for the system keyboard.
     private func syncFocus(typing on: Bool) {
@@ -239,14 +299,15 @@ struct TouchpadScreen: View {
 
     /// A typed key or text, with the lit ⌘⌥⌃⇧ (then cleared).
     private func typed(_ event: RemoteInput) {
-        if case .text(let text) = event, !modifiers.subtracting(.shift).isEmpty, text.count == 1 {
-            sender.add(.key(text, modifiers: modifiers))
+        // The Mac keyboard's own lit keys come with its events; only the row's are added here.
+        let row = latch.take()
+        if case .text(let text) = event, !row.subtracting(.shift).isEmpty, text.count == 1 {
+            sender.add(.key(text, modifiers: row))
         } else if case .key(let key, let held) = event {
-            sender.add(.key(key, modifiers: held.union(modifiers)))
+            sender.add(.key(key, modifiers: held.union(row)))
         } else {
             sender.add(event)
         }
-        modifiers = []
     }
 
     /// What the pad says: the lost connection or the permission first, else the drag note, else
@@ -254,18 +315,21 @@ struct TouchpadScreen: View {
     @ViewBuilder
     private func padStatus(locked: Bool, offline: Bool) -> some View {
         if offline {
-            statusText {
-                Label("Reconnecting to the Mac…", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.subheadline.weight(.medium))
-            }
+            let reconnecting = Label("Reconnecting to the Mac…", systemImage: "arrow.triangle.2.circlepath")
+                .font(.subheadline.weight(.medium))
+            statusText { reconnecting } short: { reconnecting }
         } else if locked {
+            let title = Text("Allow ClaudeDeck on the Mac").font(.subheadline.weight(.semibold))
+            let steps = Text("On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then touch the pad again.")
+                .font(.footnote).foregroundStyle(Color.primary.opacity(0.8))
             statusText {
                 VStack(spacing: 8) {
                     Image(systemName: "lock.shield").font(.title2).foregroundStyle(.orange)
-                    Text("Allow ClaudeDeck on the Mac").font(.subheadline.weight(.semibold))
-                    Text("On the Mac: System Settings › Privacy & Security › Accessibility › turn on ClaudeDeck. Then touch the pad again.")
-                        .font(.footnote).foregroundStyle(Color.primary.opacity(0.8))
+                    title
+                    steps
                 }
+            } short: {
+                VStack(spacing: 2) { title; steps }
             }
         } else if dragging {
             hint("Dragging · lift to drop")
@@ -274,20 +338,27 @@ struct TouchpadScreen: View {
         }
     }
 
-    private func statusText(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            // The pad can't scroll (touches belong to it): the largest sizes shrink to fit.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            .minimumScaleFactor(0.6)
-            .multilineTextAlignment(.center)
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.opacity)
+    /// `full` when it fits the pad, else `short` (no icon, thin margins: a landscape phone with a
+    /// keyboard up leaves ~70 pt), shrunk to fit if it must.
+    private func statusText(@ViewBuilder _ full: () -> some View, @ViewBuilder short: () -> some View) -> some View {
+        ViewThatFits(in: .vertical) {
+            full().padding(24)
+            short().padding(.horizontal, 16).padding(.vertical, 6)
+        }
+        // The pad can't scroll (touches belong to it): the largest sizes shrink to fit.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .minimumScaleFactor(0.6)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .transition(.opacity)
     }
 
     private func hint(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.caption.weight(.medium))
+            // A raised keyboard leaves ~150 pt: the largest sizes stop growing and shrink to fit.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .minimumScaleFactor(0.6)
             .foregroundStyle(Color.primary.opacity(0.7))
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
@@ -298,8 +369,7 @@ struct TouchpadScreen: View {
 
     private func clickButton(_ button: RemoteMouseButton, title: LocalizedStringKey) -> some View {
         Button {
-            sender.add(.click(button, count: 1, modifiers: modifiers))
-            modifiers = []
+            sender.add(.click(button, count: 1, modifiers: takeModifiers()))
         } label: {
             Text(title)
                 .font(.subheadline.weight(.medium))
@@ -332,7 +402,9 @@ private struct TrackpadSurface: UIViewRepresentable {
     let scrollSpeed: Double
     @Binding var dragging: Bool
     @Binding var touched: Bool
-    @Binding var modifiers: RemoteModifiers
+    /// The lit ⌘⌥⌃⇧ for a tap's click (then cleared).
+    let takeModifiers: () -> RemoteModifiers
+    @Binding var fold: ClosedRange<CGFloat>?
 
     func makeUIView(context: Context) -> TrackpadView {
         let view = TrackpadView()
@@ -345,11 +417,8 @@ private struct TrackpadSurface: UIViewRepresentable {
         view.scrollSpeed = scrollSpeed
         view.onDragging = { dragging = $0 }
         view.onTouch = { if !touched { touched = true } }
-        view.clickModifiers = {
-            let held = modifiers
-            if !held.isEmpty { modifiers = [] }
-            return held
-        }
+        view.clickModifiers = takeModifiers
+        view.onFold = { if fold != $0 { fold = $0 } }
     }
 }
 
@@ -361,6 +430,24 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     var scrollSpeed = 1.0
     var onDragging: ((Bool) -> Void)?
     var onTouch: (() -> Void)?
+    /// The x range an active fold (iPhone Duo's inner display) takes across the pad, with its
+    /// margins for interactive content; nil when none does.
+    var onFold: ((ClosedRange<CGFloat>?) -> Void)?
+    private var reportedFold: ClosedRange<CGFloat>??
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        var fold: ClosedRange<CGFloat>?
+        if #available(iOS 27.1, *) {
+            // Inactive too: flat open, the crease is still there under the finger and the eye.
+            fold = reservedRegions(kind: .division, options: .includeInactive)
+                .first { $0.frame.minX > 0 && $0.frame.maxX < bounds.width && $0.frame.height >= bounds.height / 2 }
+                .map { $0.frame.minX...$0.frame.maxX }
+        }
+        guard reportedFold != .some(fold) else { return }
+        reportedFold = fold
+        DispatchQueue.main.async { [weak self] in self?.onFold?(fold) }
+    }
     /// The lit ⌘⌥⌃⇧ for a tap's click (and then cleared).
     var clickModifiers: (() -> RemoteModifiers)?
     /// While dragging, a still finger still tells the Mac the button is held (it lets go after 4 s
@@ -696,25 +783,34 @@ final class KeyCaptureView: UIView, UIKeyInput {
 private struct MacKeyboardDock: View {
     let model: HostKeyboardModel
     @Binding var lift: Double
+    /// From the pad's measured height (`TouchpadScreen.maxLift`).
+    let maxLift: Double
     let roomy: Bool
+    /// Offline or without permission: the keys do nothing on the Mac.
+    let dimmed: Bool
+    /// The lift when the drag began; cleared when the gesture ends in any way (`dragging`).
     @State private var dragStart: Double?
+    @GestureState private var dragging = false
     private static let background = Color(white: 0.08)
-    /// Small phones barely lift (the pad needs the room); tall screens up to 200 pt.
-    private static var maxLift: Double {
-        let height = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.max() ?? 800
-        return min(200, max(0, (Double(height) - 600) * 0.6)).rounded()
-    }
-    private var compact: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private static let handleHeight = 24.0
+    /// The handle's touch area reaches up into the free space above it, away from the number row.
+    private static let handleHit = 40.0
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private var shown: Double { roomy ? min(max(lift, 0), maxLift) : 0 }
 
     var body: some View {
         VStack(spacing: 0) {
             if roomy { handle }
-            HostKeyboardView(model: model, compact: compact)
-                .frame(height: HostKeyboardView.height(compact: compact))
-            if roomy { Self.background.frame(height: min(max(lift, 0), Self.maxLift)) }
+            HostKeyboardView(model: model, compact: phone)
+                .frame(height: HostKeyboardView.height(compact: phone))
+                .opacity(dimmed ? 0.6 : 1)
+            if roomy { Color.clear.frame(height: shown) }
         }
-        .background(Self.background.ignoresSafeArea(edges: .bottom))
+        // The one background: to the bottom edge, and on a phone to the sides (a Duo's cover has
+        // side insets); on iPad not into the sidebar.
+        .background(Self.background.ignoresSafeArea(edges: phone ? [.bottom, .horizontal] : .bottom))
         .environment(\.colorScheme, .dark)
+        .onChange(of: dragging) { _, active in if !active { dragStart = nil } }
     }
 
     private var handle: some View {
@@ -722,25 +818,30 @@ private struct MacKeyboardDock: View {
             .fill(Color.white.opacity(0.35))
             .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity)
-            .frame(height: 24)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 1)
-                    .onChanged { value in
-                        let start = dragStart ?? min(lift, Self.maxLift)
-                        dragStart = start
-                        lift = min(max(start - value.translation.height, 0), Self.maxLift).rounded()
-                    }
-                    .onEnded { _ in dragStart = nil }
-            )
+            .frame(height: Self.handleHeight)
+            .overlay(alignment: .bottom) {
+                Color.clear
+                    .frame(height: Self.handleHit)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        // Global: the handle moves with the lift, so its own space would cancel the drag.
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .updating($dragging) { _, active, _ in active = true }
+                            .onChanged { value in
+                                let start = dragStart ?? shown
+                                dragStart = start
+                                lift = min(max(start - value.translation.height, 0), maxLift).rounded()
+                            }
+                    )
+            }
             .accessibilityElement()
             .accessibilityLabel(Text("Keyboard Height"))
-            .accessibilityValue(Text("\(Int(lift)) points"))
+            .accessibilityValue(Text("\(Int(shown)) points"))
             .accessibilityHint(Text("Drag up or down to move the keyboard."))
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: lift = min(min(lift, Self.maxLift) + 24, Self.maxLift)
-                case .decrement: lift = max(min(lift, Self.maxLift) - 24, 0)
+                case .increment: lift = min(shown + 24, maxLift)
+                case .decrement: lift = max(shown - 24, 0)
                 @unknown default: break
                 }
             }
@@ -753,6 +854,13 @@ private struct TouchpadSettings: View {
     @Binding var speed: Double
     @Binding var scrollSpeed: Double
     @Binding var keyboard: TerminalKeyboardChoice
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var keyboardPicker: some View {
+        Picker("Keyboard", selection: $keyboard) {
+            ForEach(TerminalKeyboardChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+    }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -763,8 +871,26 @@ private struct TouchpadSettings: View {
                     LabeledContent("Scrolling") { Slider(value: $scrollSpeed, in: 0.3...3) }
                 }
                 Section {
-                    Picker("Keyboard", selection: $keyboard) {
-                        ForEach(TerminalKeyboardChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                    if typeSize.isAccessibilitySize {
+                        // A menu's value doesn't fit beside its title at these sizes: one row each.
+                        // A row each, sized so "ClaudeDeck" isn't broken mid-word beside the checkmark.
+                        Text("Keyboard")
+                        ForEach(TerminalKeyboardChoice.allCases, id: \.self) { choice in
+                            Button { keyboard = choice } label: {
+                                HStack {
+                                    Text(choice.title)
+                                        // The type-size cap doesn't reach a Form row: a fixed large size instead.
+                                        .font(.system(size: 38))
+                                    Spacer(minLength: 8)
+                                    if keyboard == choice { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(.primary)
+                            .accessibilityAddTraits(keyboard == choice ? .isSelected : [])
+                        }
+                    } else {
+                        keyboardPicker
                     }
                 } footer: {
                     Text("ClaudeDeck's keyboard is the Mac's, as in Mac Screen, with ⌘ ⌥ ⌃. The system keyboard types any language and takes dictation.")

@@ -3,6 +3,22 @@ import Testing
 @testable import ClaudeDeckCore
 
 struct RemoteInputTests {
+    @Test func aLitRowModifierClearsWhenTheMacKeyboardOpens() {
+        var latch = TouchpadModifierLatch()
+        latch.row = [.command]
+        latch.keyboardToggled()
+        // The row's ⌘ is hidden now: the next "q" must not reach the Mac as ⌘Q.
+        #expect(latch.take() == [])
+    }
+
+    @Test func theMacKeyboardsLitModifiersReachAClick() {
+        var latch = TouchpadModifierLatch()
+        #expect(latch.take(keyboard: [.command]) == [.command])
+        latch.row = [.option]
+        #expect(latch.take(keyboard: [.command], holding: [.shift]) == [.command, .option, .shift])
+        #expect(latch.row == [])
+    }
+
     @Test func messagesSurviveTheWire() throws {
         let events: [RemoteInput] = [
             .move(dx: 3, dy: -4), .button(.left, down: true), .click(.right, count: 1),

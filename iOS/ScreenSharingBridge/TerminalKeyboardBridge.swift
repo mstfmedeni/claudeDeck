@@ -42,6 +42,21 @@ public final class HostKeyboardModel: MacKeyboardInput {
                             shift: held.contains(.shift), command: held.contains(.command)))
     }
 
+    /// The lit modifiers for something that isn't one of its keys (a touchpad click or the key
+    /// row): sticky ones clear as after a key; locked and pressed ones stay.
+    public func takeModifiers() -> (command: Bool, option: Bool, control: Bool, shift: Bool) {
+        let held = active
+        stickyModifiers = []
+        return (held.contains(.command), held.contains(.option), held.contains(.control), held.contains(.shift))
+    }
+
+    /// Clears every lit modifier (the keyboard is closing).
+    public func clearModifiers() {
+        stickyModifiers = []
+        lockedModifiers = []
+        pressedModifiers = []
+    }
+
     func enterText(_ text: String) { emit(.text(text)) }
 
     func typeKey(_ key: MacKey) {
@@ -88,7 +103,8 @@ public struct HostKeyboardView: View {
     public var body: some View {
         MacKeyboardView(controller: model, layout: AppSettings.shared.macKeyboardLayout,
                         rowHeight: Self.rowHeight(compact: compact), isCompact: compact)
-            .background(Color(white: 0.08))
+            // Only behind the keys: the host (input view or the touchpad's dock) fills the edges.
+            .background(Color(white: 0.08), ignoresSafeAreaEdges: [])
     }
 }
 
@@ -102,6 +118,8 @@ public final class HostKeyboardInputView: UIInputView {
         host = UIHostingController(rootView: HostKeyboardView(model: model, compact: compact))
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: height), inputViewStyle: .keyboard)
         allowsSelfSizing = true
+        // The keys' own background stops at the safe area: this fills under the home indicator.
+        backgroundColor = UIColor(white: 0.08, alpha: 1)
         host.view.backgroundColor = UIColor(white: 0.08, alpha: 1)
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host.view)

@@ -59,6 +59,27 @@ public struct RemoteModifiers: OptionSet, Codable, Sendable, Hashable {
     public static let shift = RemoteModifiers(rawValue: 8)
 }
 
+/// The touchpad's lit ⌘⌥⌃⇧ as one state: the key row's sticky ones and the Mac keyboard's.
+/// The row hides its modifier keys while the Mac keyboard is open, so opening or closing it
+/// clears them (nothing stays lit unseen); a key, click or shortcut takes both sets.
+public struct TouchpadModifierLatch: Sendable, Equatable {
+    /// The key row's lit modifiers.
+    public var row: RemoteModifiers = []
+
+    public init() {}
+
+    /// The Mac keyboard opened or closed.
+    public mutating func keyboardToggled() { row = [] }
+
+    /// The modifiers for the next key, click or shortcut: the row's, the Mac keyboard's lit ones
+    /// (`keyboard`, already taken from it) and any the action holds itself. The row's then clear.
+    public mutating func take(keyboard: RemoteModifiers = [], holding own: RemoteModifiers = []) -> RemoteModifiers {
+        let all = row.union(keyboard).union(own)
+        row = []
+        return all
+    }
+}
+
 /// Named keys (`RemoteInput.key`) and their macOS virtual key codes (ANSI layout).
 public enum RemoteKey {
     public static let `return` = "return"
