@@ -57,7 +57,9 @@ struct ConversationTextSizeCommands: Commands {
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let store = RemoteStore()
+    #if DEBUG || targetEnvironment(simulator)
     private var debug: DebugHooks?
+    #endif
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
@@ -73,7 +75,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             guard let store else { return }
             PushRegistration.shared.register(with: store)
         }
+        #if DEBUG || targetEnvironment(simulator)
         debug = DebugHooks.startIfRequested(store: store)
+        #endif
         return true
     }
 

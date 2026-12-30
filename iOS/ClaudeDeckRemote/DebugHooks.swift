@@ -1,3 +1,6 @@
+// Simulator testing only: the hooks (file-driven input, approvals, the touchpad's key log)
+// are compiled out of device builds, so no App Store or TestFlight binary contains them.
+#if DEBUG || targetEnvironment(simulator)
 import ScreenSharingKit
 import SwiftTerm
 import UIKit
@@ -458,3 +461,4 @@ private final class DebugDialer: RemoteDialer {
         }
     }
 }
+#endif
