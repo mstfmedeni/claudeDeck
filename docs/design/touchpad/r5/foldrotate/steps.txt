@@ -1,0 +1,5 @@
+2s 1-raised-portrait
+13s 2-folded
+20s 3-reopened
+27s 4-landscape
+34s 5-portrait-again
