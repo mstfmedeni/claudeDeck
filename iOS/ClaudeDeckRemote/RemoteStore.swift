@@ -944,6 +944,7 @@ final class RemoteStore {
     /// Pointer and keyboard events for the Mac, in order (only while connected).
     @discardableResult
     func sendInput(_ events: [RemoteInput]) -> Bool {
+        if !events.isEmpty { onInput?(events) }
         guard !events.isEmpty, supportsInput else { return false }
         return send(.input(events))
     }
@@ -1186,6 +1187,8 @@ final class RemoteStore {
 
     /// Every conversation page as it arrives (DebugHooks' latency log).
     @ObservationIgnored var onHistoryPage: ((UUID, ChatPage) -> Void)?
+    /// Simulator testing (`DebugHooks`): every input the touchpad hands over, sent or not.
+    @ObservationIgnored var onInput: (([RemoteInput]) -> Void)?
 
     private func received(_ page: ChatPage, for id: UUID) {
         onHistoryPage?(id, page)

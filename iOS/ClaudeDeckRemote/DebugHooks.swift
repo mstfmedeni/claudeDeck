@@ -7,7 +7,7 @@ import UIKit
 ///   agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
 ///   agy.txt (a prompt: Antigravity in the first project) ·
-///   input.txt (JSON [RemoteInput]: sent to the Mac) · touchpadpreview.txt (on / locked / off) · show.txt "touchpad" · track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
+///   input.txt (JSON [RemoteInput]: sent to the Mac) · inputs.txt (written: the touchpad's key and text inputs, one JSON line each) · touchpadpreview.txt (on / locked / off) · show.txt "touchpad" · track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
 ///   homefiles.txt (a folder in the Mac's home) · addresses.txt (one per line; empty: automatic) · pair.txt (a claudedeck:// link) · screen.txt (empty: the Mac's screen; or a vnc:// URL) · relaytest.txt (ok / fail / off: Mac Screen through a test loopback relay) · <id>.open · <id>.window (new window) · <id>.mode (Shift+Tab) · <project-id>.pin (toggle) / .rename (new name) · <id>.attach (an off-screen terminal, for .type and screen-<id>.txt) · <id>.answer (JSON [QuestionAnswer]) · <id>.files (text, sent with a photo and a file) · <id>.approve / <id>.deny · <id>.type (text, "\r" = Enter)
 @MainActor
 final class DebugHooks {
@@ -28,6 +28,19 @@ final class DebugHooks {
         hooks.watchMainThread()
         let arrivals = hooks.dir.appending(path: "arrivals.txt")
         try? FileManager.default.removeItem(at: arrivals)
+        // inputs.txt: one JSON line per key or text input (pointer motion left out), for checks
+        // of what a key press sends without a Mac.
+        let inputs = hooks.dir.appending(path: "inputs.txt")
+        try? FileManager.default.removeItem(at: inputs)
+        store.onInput = { events in
+            let typed = events.filter { if case .key = $0 { return true }; if case .text = $0 { return true }; return false }
+            guard !typed.isEmpty, let data = try? JSONEncoder().encode(typed) else { return }
+            if !FileManager.default.fileExists(atPath: inputs.path) { FileManager.default.createFile(atPath: inputs.path, contents: nil) }
+            guard let handle = try? FileHandle(forWritingTo: inputs) else { return }
+            handle.seekToEndOfFile()
+            handle.write(data + Data("\n".utf8))
+            try? handle.close()
+        }
         store.onHistoryPage = { id, page in
             // When each entry (and each filled-in result) reached the phone, for latency checks.
             let now = Date().timeIntervalSince1970

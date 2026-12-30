@@ -117,7 +117,12 @@ struct TouchpadScreen: View {
     @State private var padRest: Double?
     /// An iPhone Duo fold across the pad (x range): text and the click buttons keep off it.
     @State private var fold: ClosedRange<CGFloat>?
-    @State private var padWidth: CGFloat = 0
+    /// An iPhone Duo fold running across the screen (the open Duo held in portrait), as a y range
+    /// in the global space: text, click buttons and the key row keep off it.
+    @State private var foldAcross: ClosedRange<CGFloat>?
+    /// The pad's frame in the global space.
+    @State private var padFrame: CGRect = .zero
+    private var padWidth: CGFloat { padFrame.width }
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -189,9 +194,9 @@ struct TouchpadScreen: View {
         let roomForButtons = !squeezed
         // Controls that would do nothing on the Mac look it (the pad stays live: a touch asks again).
         let dimmed = locked || offline
-        return VStack(spacing: 10) {
+        return VStack(spacing: Self.spacing) {
             TrackpadSurface(sender: sender, speed: speed, scrollSpeed: scrollSpeed, dragging: $dragging, touched: $touched,
-                            takeModifiers: { takeModifiers() }, fold: $fold)
+                            takeModifiers: { takeModifiers() }, fold: $fold, foldAcross: $foldAcross)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -207,7 +212,7 @@ struct TouchpadScreen: View {
                 .accessibilityHint(Text("Move one finger to move the pointer, tap to click, use two fingers to scroll."))
                 // The lift's limit comes from the height the pad really has (any window, fold or
                 // rotation), so a raised keyboard always leaves it at least `minPad`.
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { padWidth = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { padFrame = $0 }
                 .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { height in
                     guard macTyping, roomy else { return }
                     let rest = height + appliedLift
@@ -261,10 +266,21 @@ struct TouchpadScreen: View {
     private var macTyping: Bool { typing && keyboard == .claudeDeck }
     /// Keeps the pad's text on the wider side of a fold.
     private var foldInsets: EdgeInsets {
-        guard let fold else { return EdgeInsets() }
-        return fold.lowerBound >= padWidth - fold.upperBound
-            ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: padWidth - fold.lowerBound)
-            : EdgeInsets(top: 0, leading: fold.upperBound, bottom: 0, trailing: 0)
+        if let fold {
+            return fold.lowerBound >= padWidth - fold.upperBound
+                ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: padWidth - fold.lowerBound)
+                : EdgeInsets(top: 0, leading: fold.upperBound, bottom: 0, trailing: 0)
+        }
+        // A fold across the pad: the text keeps to the taller half.
+        if let foldAcross {
+            let top = foldAcross.lowerBound - padFrame.minY
+            let bottom = padFrame.maxY - foldAcross.upperBound
+            guard top < padFrame.height, bottom < padFrame.height else { return EdgeInsets() }
+            return top >= bottom
+                ? EdgeInsets(top: 0, leading: 0, bottom: padFrame.height - max(top, 0), trailing: 0)
+                : EdgeInsets(top: padFrame.height - max(bottom, 0), leading: 0, bottom: 0, trailing: 0)
+        }
+        return EdgeInsets()
     }
     /// Room for the keyboard's handle and lift (not a landscape phone).
     private var roomy: Bool { verticalSizeClass != .compact }
@@ -272,8 +288,20 @@ struct TouchpadScreen: View {
     private static let minPad = 150.0
     private var maxLift: Double {
         guard let padRest else { return 0 }
-        return min(200, max(0, padRest - Self.minPad)).rounded(.down)
+        var limit = min(200, padRest - Self.minPad)
+        // A fold across the screen (the open Duo held in portrait) above the click buttons: they
+        // and the key row rise no further than just under it.
+        if let foldAcross {
+            let controlsTop = Double(padFrame.minY) + padRest + Self.spacing
+            let foldBottom = Double(foldAcross.upperBound)
+            if Double(foldAcross.lowerBound) >= Double(padFrame.minY), foldBottom <= controlsTop {
+                limit = min(limit, controlsTop - foldBottom)
+            }
+        }
+        return max(0, limit).rounded(.down)
     }
+    /// The space between the pad, the click buttons and the key row.
+    private static let spacing = 10.0
     /// The lift on screen: the saved one within this layout's limit (the saved one is kept for
     /// a taller window, an unfolded Duo or the other orientation).
     private var appliedLift: Double { macTyping && roomy ? min(max(keyboardLift, 0), maxLift) : 0 }
@@ -408,6 +436,7 @@ private struct TrackpadSurface: UIViewRepresentable {
     /// The lit ⌘⌥⌃⇧ for a tap's click (then cleared).
     let takeModifiers: () -> RemoteModifiers
     @Binding var fold: ClosedRange<CGFloat>?
+    @Binding var foldAcross: ClosedRange<CGFloat>?
 
     func makeUIView(context: Context) -> TrackpadView {
         let view = TrackpadView()
@@ -422,6 +451,7 @@ private struct TrackpadSurface: UIViewRepresentable {
         view.onTouch = { if !touched { touched = true } }
         view.clickModifiers = takeModifiers
         view.onFold = { if fold != $0 { fold = $0 } }
+        view.onFoldAcross = { if foldAcross != $0 { foldAcross = $0 } }
     }
 }
 
@@ -436,20 +466,37 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     /// The x range an active fold (iPhone Duo's inner display) takes across the pad, with its
     /// margins for interactive content; nil when none does.
     var onFold: ((ClosedRange<CGFloat>?) -> Void)?
+    /// The y range (window space, with its margins) of a fold running across the screen: the
+    /// open iPhone Duo held in portrait; nil when none does.
+    var onFoldAcross: ((ClosedRange<CGFloat>?) -> Void)?
     private var reportedFold: ClosedRange<CGFloat>??
+    private var reportedFoldAcross: ClosedRange<CGFloat>??
 
     override func layoutSubviews() {
         super.layoutSubviews()
         var fold: ClosedRange<CGFloat>?
-        if #available(iOS 27.1, *) {
-            // Inactive too: flat open, the crease is still there under the finger and the eye.
-            fold = reservedRegions(kind: .division, options: .includeInactive)
-                .first { $0.frame.minX > 0 && $0.frame.maxX < bounds.width && $0.frame.height >= bounds.height / 2 }
-                .map { $0.frame.minX...$0.frame.maxX }
+        var across: ClosedRange<CGFloat>?
+        if #available(iOS 27.1, *), let window {
+            // Asked of the window, so a fold above or below the pad is seen too. Inactive too:
+            // flat open, the crease is still there under the finger and the eye.
+            for region in window.reservedRegions(kind: .division, options: .includeInactive) {
+                let frame = region.frame
+                if frame.height >= frame.width {
+                    let local = convert(frame, from: window)
+                    if local.minX > 0, local.maxX < bounds.width { fold = local.minX...local.maxX }
+                } else {
+                    across = frame.minY...frame.maxY
+                }
+            }
         }
-        guard reportedFold != .some(fold) else { return }
-        reportedFold = fold
-        DispatchQueue.main.async { [weak self] in self?.onFold?(fold) }
+        if reportedFold != .some(fold) {
+            reportedFold = fold
+            DispatchQueue.main.async { [weak self] in self?.onFold?(fold) }
+        }
+        if reportedFoldAcross != .some(across) {
+            reportedFoldAcross = across
+            DispatchQueue.main.async { [weak self] in self?.onFoldAcross?(across) }
+        }
     }
     /// The lit ⌘⌥⌃⇧ for a tap's click (and then cleared).
     var clickModifiers: (() -> RemoteModifiers)?
@@ -627,10 +674,15 @@ private struct TouchpadKeysBar: View {
     var body: some View {
         HStack(spacing: 0) {
             Button { typing.toggle() } label: {
-                Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
+                // One view that stays in the row while it moves: the symbol and fill change in place.
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(typing ? Color.accentColor : Color(uiColor: .secondarySystemBackground))
                     .frame(width: 44, height: 34)
-                    .background(typing ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
-                    .foregroundStyle(typing ? Color.white : Color.primary)
+                    .overlay {
+                        Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
+                            .contentTransition(.symbolEffect(.replace))
+                            .foregroundStyle(typing ? Color.white : Color.primary)
+                    }
                     .frame(height: 44)
                     .contentShape(Rectangle())
             }
@@ -665,6 +717,9 @@ private struct TouchpadKeysBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .buttonStyle(QuickKeyPressStyle())
         .frame(height: 44)
+        // The row moves as one piece when the Mac keyboard opens or closes (else the scrolling
+        // keys jumped to their new place while the keyboard button slid behind them).
+        .geometryGroup()
     }
 
     private func sticky(_ symbol: String, _ modifier: RemoteModifiers, label: LocalizedStringKey) -> some View {
