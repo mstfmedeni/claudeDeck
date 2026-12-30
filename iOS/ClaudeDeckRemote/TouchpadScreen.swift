@@ -238,6 +238,9 @@ struct TouchpadScreen: View {
             }
             // Dimmed but live: the keyboard toggle and ⌘⌥⌃⇧ must still close and clear offline.
             .opacity(dimmed ? 0.6 : 1)
+            // On an iPhone Duo the row (it scrolls) ends before the fold.
+            .frame(width: fold.map { $0.lowerBound > 200 ? $0.lowerBound : nil } ?? nil, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // Takes the keyboard's typing (hidden; focus shows the keyboard).
             KeyCapture(typing: $typing, keyboard: keyboard) { typed($0) }
                 .frame(width: 1, height: 1)
