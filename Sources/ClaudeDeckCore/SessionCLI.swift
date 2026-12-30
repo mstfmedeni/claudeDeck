@@ -38,6 +38,11 @@ public enum SessionCLI {
         /// after 12 s, it isn't in its prompt box, and the session moved on meanwhile. It may be
         /// lost: check (`capture`, the transcript) before sending it again.
         case unconfirmed = 7
+        /// The token isn't one ClaudeDeck knows (HTTP 401): its session was removed, or 5 newer
+        /// tokens of its session were used since, or it was given before ClaudeDeck kept tokens
+        /// across restarts (0.6.111). A script that outlives its session should report this
+        /// rather than retry.
+        case unauthorized = 8
         /// An owner approval is still pending: `claudedeck server … --no-wait`, the first answer of
         /// a gated call (the script then long-polls `approval wait`), or `approval wait --timeout`
         /// that ran out. The call goes on in ClaudeDeck once the owner answers.
@@ -52,7 +57,8 @@ public enum SessionCLI {
         switch status {
         case 200..<300: return .ok
         case 400: return .usage
-        case 401, 403, 429: return .refused
+        case 401: return .unauthorized
+        case 403, 429: return .refused
         case 404: return .unknown
         default: return .failed
         }
@@ -362,7 +368,7 @@ public enum SessionCLI {
     /// The token first (401), then the route (404/405), then the token's scope (403).
     public static func resolve(_ request: AgentHTTPRequest, book: SessionCLIBook) -> Result<(caller: UUID, route: Route), AgentHTTPRequestRefusal> {
         guard let caller = book.caller(for: request.header("authorization")) else {
-            return .failure(.init(failure(401, "unauthorized", exit: .refused)))
+            return .failure(.init(failure(401, "unauthorized", exit: .unauthorized)))
         }
         switch match(method: request.method, path: request.path) {
         case .notFound: return .failure(.init(failure(404, "not_found", exit: .unknown)))
@@ -893,7 +899,9 @@ public struct SessionCLIInfo: Encodable, Sendable, Equatable {
 }
 
 /// What the app keeps for the command: each session's token and scopes, and what `wait` goes by.
-/// In memory only: a session gets a new token whenever it starts.
+/// Tokens live in memory; `known` keeps only their hashes across launches (SessionCLIKnownTokens),
+/// so a script a session left running still gets in after ClaudeDeck restarts, until the session
+/// is removed.
 public struct SessionCLIBook: Sendable {
     public struct Grant: Sendable, Equatable {
         public var token: String
@@ -901,6 +909,8 @@ public struct SessionCLIBook: Sendable {
     }
 
     public private(set) var grants: [UUID: Grant] = [:]
+    /// Hashes of this and earlier launches' tokens (saved by the app when it changes).
+    public var known = SessionCLIKnownTokens()
     /// Terminals `open` started with a command, until it writes its exit code here.
     public var exitFiles: [UUID: URL] = [:]
     /// That command's exit code.
@@ -927,12 +937,14 @@ public struct SessionCLIBook: Sendable {
     public mutating func token(for session: UUID, scopes: Set<SessionCLI.Scope>) -> String {
         let token = grants[session]?.token ?? AgentBearer.newToken()
         grants[session] = Grant(token: token, scopes: scopes)
+        known.remember(token, for: session, scopes: scopes)
         return token
     }
 
     /// A session reattached from the session helper keeps the token its process was started with.
     public mutating func adopt(_ token: String, for session: UUID, scopes: Set<SessionCLI.Scope>) {
         grants[session] = Grant(token: token, scopes: scopes)
+        known.remember(token, for: session, scopes: scopes)
     }
 
     /// Whose token this is (`Authorization: Bearer …`), compared in constant time.
@@ -940,7 +952,8 @@ public struct SessionCLIBook: Sendable {
         guard let presented = AgentBearer.credential(from: header) else { return nil }
         var found: (UUID, Set<SessionCLI.Scope>)?
         for (session, grant) in grants where AgentBearer.matches(presented, expected: grant.token) { found = (session, grant.scopes) }
-        return found
+        // A token from an earlier start or launch, with the scopes it was given.
+        return found ?? known.caller(for: presented)
     }
 
     /// The terminal starts again: what `wait` knew was about the previous run (the token stays).
@@ -951,8 +964,10 @@ public struct SessionCLIBook: Sendable {
         sentAt[session] = nil
     }
 
+    /// The session was removed: every token it had stops working.
     public mutating func forget(_ session: UUID) {
         grants[session] = nil
+        known.forget(session)
         exitFiles[session] = nil
         commandExits[session] = nil
         processExits[session] = nil

@@ -338,8 +338,21 @@ claudedeck skill setup [--user|--project] [--force]
 | 5 | Unknown id, project, server, container, deployment, skill, queue id, decision or account |
 | 6 | `wait`: the Claude session stopped on its plan's usage limit and waits for the reset (a session being moved to another account isn't this: it counts as running) |
 | 7 | `send --enter` into a Claude session: typed, but after 12 s its transcript doesn't record it, it isn't in its prompt box, and the session moved on. It may be lost: check before resending |
+| 8 | Unauthorized (HTTP 401): ClaudeDeck doesn't know this token. Its session was removed, or the session has had 5 newer tokens used since, or the token is from before ClaudeDeck 0.6.111. A script that outlives its session should report it, not retry |
 | 75 | an owner approval is still pending: `server … --no-wait` (prints `pending approval a_…`), or `approval wait --timeout` ran out. The command goes on in ClaudeDeck once the owner answers. |
 | 124 | `wait` timed out; still running; `close`: Claude was still there 15 s after `/exit` (`remove` on a running session is exit 1 `still_running`: close it) |
+
+**How long a token works.** Until its session is removed (`close --remove`, `remove`), not until
+it stops: a detached script a session started (a watcher, a daemon) may keep using the session's
+`CLAUDEDECK_CLI_TOKEN` days later, across ClaudeDeck restarts and updates (0.6.111 and later). A
+running session keeps its token through a restart (the session helper keeps its process); a
+stopped one gets a new token when it starts again after a restart. The 5 tokens of a session used
+most recently all work, with the scopes each was given (one still in use never ages out). ClaudeDeck keeps only their SHA-256 on disk (`cli-tokens.json` beside
+the deck's data, mode 0600), never a token; a damaged file means no earlier token is accepted.
+A token it doesn't know answers 401, exit 8: the script should tell someone (e.g. `inbox post`
+from a session that still works, or a notification of its own) instead of retrying; the same for exit 5
+(the session is gone). Tokens given before 0.6.111 were kept only in memory: the update to 0.6.111
+ends those of sessions that are not running at that moment, once.
 
 **Who may do what.** Each terminal gets its own token (`CLAUDEDECK_CLI_TOKEN`; never the API's
 token, and the API's token isn't accepted here). Its scopes:

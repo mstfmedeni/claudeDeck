@@ -10,7 +10,8 @@ extension SessionCLI {
     # claudedeck: ClaudeDeck from inside the terminals it starts. `claudedeck help` for usage.
     # Exit codes: 0 ok/finished, 1 failed or error, 2 usage, 3 blocked, 4 refused, 5 unknown id,
     # 6 limited (wait: the session waits for its usage limit to reset), 7 unconfirmed (send: typed
-    # but not seen taken), 75 an owner approval is pending (server --no-wait, approval wait --timeout), 124 timeout
+    # but not seen taken), 8 unauthorized (the token isn't known: its session was removed),
+    # 75 an owner approval is pending (server --no-wait, approval wait --timeout), 124 timeout
     # (docs/agents.md in the ClaudeDeck repository).
 
     usage() {
@@ -301,7 +302,8 @@ extension SessionCLI {
     ID: an id from `claudedeck list`, its first 8 characters, or "self".
     Exit codes: 0 ok/finished, 1 failed (or another error), 2 usage, 3 blocked (needs the user),
     4 refused, 5 unknown id, 6 limited (waits for its usage limit to reset), 7 unconfirmed (send
-    --enter: typed, but the session's transcript doesn't show it taken), 75 an owner approval
+    --enter: typed, but the session's transcript doesn't show it taken), 8 unauthorized (this
+    token isn't known to ClaudeDeck: its session was removed), 75 an owner approval
     is pending (server --no-wait, approval wait --timeout), 124 timeout.
     EOF
     }
@@ -351,7 +353,8 @@ extension SessionCLI {
                die "the command-line tool is off in ClaudeDeck (Settings > Agents)." 4 ;;
           2??) code=0 ;;
           400|405) code=2 ;;
-          401|403|429) code=4 ;;
+          401) code=8 ;;
+          403|429) code=4 ;;
           *) code=1 ;;
         esac
       fi
@@ -402,6 +405,7 @@ extension SessionCLI {
               serverplan_off) hint=" (ServerPlan isn't set up in ClaudeDeck)" ;;
               not_available) hint="" ;;
               not_allowed) hint=" (this session's token doesn't allow that)" ;;
+              unauthorized) hint=" (ClaudeDeck doesn't know this token: its session was removed, or it is from before ClaudeDeck 0.6.111; start the script again from a session)" ;;
               not_yours) case "$command_name" in
                   close|remove) hint=" (only this session, the sessions it started and the terminals it opened)" ;;
                   resume) hint=" (only Claude sessions this session started, or ones they started, or ones of a shared project)" ;;
@@ -2646,6 +2650,7 @@ extension SessionCLI {
     | 5 | Unknown id, project, server or deployment |
     | 6 | `wait`: the Claude session stopped on its usage limit and waits for the reset |
     | 7 | `send --enter` into a Claude session: typed, but after 12 s its transcript doesn't record it, it isn't in its prompt box, and the session moved on. It may be lost: check before resending |
+    | 8 | Unauthorized (HTTP 401): ClaudeDeck doesn't know this token. Its session was removed, or the session has had 5 newer tokens used since, or the token is from before ClaudeDeck 0.6.111. A script that outlives its session should report it, not retry |
     | 124 | `wait` timed out; the process is still running. `heavy`, `slot acquire --wait`: no build slot in time |
 
     ## Claude accounts and usage limits

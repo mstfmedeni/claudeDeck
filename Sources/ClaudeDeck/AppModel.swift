@@ -101,6 +101,8 @@ final class AppModel {
     @ObservationIgnored var askLimiter = AgentAskLimiter()
     /// `claudedeck` (AppModel+SessionCLI): each session's token and scopes, and what `wait` goes by.
     @ObservationIgnored var cli = SessionCLIBook()
+    /// What `cli.known` last wrote to disk (only a change is written).
+    @ObservationIgnored var savedCLITokens = SessionCLIKnownTokens()
     /// Drains `claudedeck new --queue` while anything waits (AppModel+SessionCLILaunch).
     @ObservationIgnored var cliQueueDrainer: Task<Void, Never>?
     /// `claudedeck sim`: the simulators sessions hold (AppModel+SessionCLISimulators).
@@ -380,6 +382,7 @@ final class AppModel {
     // MARK: Lifecycle
 
     func start() {
+        loadCLITokens() // before anything reattaches a session or answers a request
         ptyd.model = self
         if !Self.isDemo { installHooks() }
         startResourcesDropWatch()
@@ -977,6 +980,7 @@ final class AppModel {
         // The claudedeck token it was started with (the process still has it in its environment).
         if let token = info.meta["cliToken"], !token.isEmpty, deck.settings.sessionCLIEnabled {
             cli.adopt(token, for: id, scopes: SessionCLI.scopes(openedBy: session.openedBy, kind: session.kind, agent: session.terminalAgent != nil))
+            saveCLITokens()
         }
         terminals.attachHelper(id, cwd: session.workingDirectory ?? project.path, isClaude: session.kind == .claude,
                                client: client, readOnly: readOnly, known: info)
@@ -1281,6 +1285,7 @@ final class AppModel {
         releaseSlots(of: id)
         stallTrackers[id] = nil
         cli.forget(id)
+        saveCLITokens()
         scheduleSave()
         onCountsChanged?()
     }

@@ -11,6 +11,31 @@ extension AppModel {
     /// Where the commands `claudedeck open` starts leave their exit codes.
     var cliRunDirectory: URL { DeckDataStore.default().url.deletingLastPathComponent().appending(path: "cli-runs") }
 
+    /// Hashes of the tokens sessions were given (SessionCLIKnownTokens), beside the deck's data.
+    var cliTokensURL: URL { store.url.deletingLastPathComponent().appending(path: "cli-tokens.json") }
+
+    /// On launch: tokens from earlier launches are recognised again; sessions removed meanwhile lose theirs.
+    func loadCLITokens() {
+        cli.known = SessionCLIKnownTokens.load(from: cliTokensURL)
+        savedCLITokens = cli.known
+        // An empty deck (first launch, or one that didn't load) prunes nothing: no token gets in
+        // without its session anyway.
+        guard !deck.sessions.isEmpty else { return }
+        cli.known.keepOnly(Set(deck.sessions.map(\.id)))
+        saveCLITokens()
+    }
+
+    /// Writes the hashes when they changed (a new token, a removed session).
+    func saveCLITokens() {
+        guard cli.known != savedCLITokens else { return }
+        do {
+            try cli.known.write(to: cliTokensURL)
+            savedCLITokens = cli.known
+        } catch {
+            logAgent("ClaudeDeck", inbound: false, "couldn't save claudedeck token hashes: \(error.localizedDescription)", ok: false)
+        }
+    }
+
     /// Written on launch and when the setting is turned on, so it matches this version.
     func installCLIScript() {
         guard deck.settings.sessionCLIEnabled else { return }
@@ -30,6 +55,7 @@ extension AppModel {
     func cliEnvironment(for id: UUID) -> [String: String] {
         guard deck.settings.sessionCLIEnabled, let session = deck.session(id) else { return [:] }
         let token = cli.token(for: id, scopes: SessionCLI.scopes(openedBy: session.openedBy, kind: session.kind, agent: session.terminalAgent != nil))
+        saveCLITokens()
         let bin = cliScriptURL.deletingLastPathComponent().path
         let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         return [
@@ -49,6 +75,10 @@ extension AppModel {
         switch SessionCLI.resolve(request, book: cli) {
         case .failure(let refusal): return refusal.response
         case .success(let resolved): (caller, route) = resolved
+        }
+        // A token in use doesn't age out of the session's last ones (SessionCLIKnownTokens).
+        if let presented = AgentBearer.credential(from: request.header("authorization")), cli.known.touch(presented, for: caller) {
+            saveCLITokens()
         }
         guard deck.session(caller) != nil else { return SessionCLI.failure(404, "unknown_session", exit: .unknown) }
         guard request.body.count <= 256 * 1024 else { return SessionCLI.failure(413, "too_large", exit: .usage) }
