@@ -848,6 +848,14 @@ struct SessionMenu: View {
                     set: { value in model.mutate { $0.updateSession(session.id) { $0.autoStart = value } } }
                 ))
             }
+            // An agent terminal the owner opened: his agents of this project may type into it
+            // (`claudedeck send`) unless he turns it off here. Only this menu sets it.
+            if session.terminalAgent != nil, session.openedBy == nil {
+                Toggle("Agents of This Project May Type Here", isOn: Binding(
+                    get: { model.deck.session(session.id)?.openToProjectAgents ?? false },
+                    set: { value in model.mutate { $0.updateSession(session.id) { $0.agentsMayType = value ? nil : false } } }
+                ))
+            }
             // On or off for this terminal; back to the default in Settings when it matches it.
             Toggle("Show Program Status", isOn: Binding(
                 get: { model.deck.showsProgramStatus(session.id) },

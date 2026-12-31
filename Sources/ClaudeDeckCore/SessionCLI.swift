@@ -425,17 +425,32 @@ public enum SessionCLI {
     /// requests, so it's typed whatever "May type into Claude" says (its plain terminals aren't).
     /// `callerAgentOf`: the caller is a coding agent's terminal (Antigravity, Codex) and this is
     /// the session that started it; its answer is typed into that session.
+    /// `projectAgentTerminal`: the target is an agent terminal the owner opened and left open to
+    /// his agents (`DeckSession.openToProjectAgents`), and the caller is a session of its project
+    /// or of a coordinator project. The owner's plain terminals stay closed.
+    /// `projectAgentReply`: the caller is such an agent terminal and the target a Claude session
+    /// of its project; its answer is typed in.
     public static func delivery(caller: UUID, target: UUID, targetKind: SessionKind, targetOpenedBy: UUID?,
                                 besideCaller: Bool, mayTypeIntoClaude: Bool, targetStartedBy: UUID? = nil,
                                 projectCommandTerminal: Bool = false, targetShared: Bool = false,
-                                callerAgentOf: UUID? = nil) -> Delivery {
+                                callerAgentOf: UUID? = nil, projectAgentTerminal: Bool = false,
+                                projectAgentReply: Bool = false) -> Delivery {
         guard target != caller else { return .refuse("cannot_send_to_self") }
         switch targetKind {
         case .shell:
-            return targetOpenedBy == caller || besideCaller || projectCommandTerminal ? .type : .refuse("not_yours")
+            return targetOpenedBy == caller || besideCaller || projectCommandTerminal || projectAgentTerminal
+                ? .type : .refuse("not_yours")
         case .claude:
-            return mayTypeIntoClaude || targetShared || targetStartedBy == caller || callerAgentOf == target ? .type : .note
+            return mayTypeIntoClaude || targetShared || targetStartedBy == caller || callerAgentOf == target
+                || projectAgentReply ? .type : .note
         }
+    }
+
+    /// Whether `delivery`'s `projectAgentTerminal` holds: an owner-opened agent terminal open to
+    /// agents, and a caller of its project or of a coordinator project.
+    public static func isProjectAgentTerminal(_ target: DeckSession, callerProject: UUID?, callerIsCoordinator: Bool) -> Bool {
+        guard target.openToProjectAgents, let callerProject else { return false }
+        return callerProject == target.projectID || callerIsCoordinator
     }
 
     // MARK: Closing

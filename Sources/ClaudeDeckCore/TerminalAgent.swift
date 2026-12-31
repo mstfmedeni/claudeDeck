@@ -137,8 +137,8 @@ public enum TerminalAgent: String, Codable, Sendable, CaseIterable {
     }
 
     /// Codex's flags (unquoted words): never the update offer at start; the folder trusted for this
-    /// run only (an inline `projects` table: the dotted key form breaks on paths with dots), so
-    /// ~/.codex/config.toml is left alone. Modes: ask → `-a untrusted`; auto and accept-edits →
+    /// run (an inline `projects` table: the dotted key form breaks on paths with dots); Codex
+    /// 0.180 also wants it saved in ~/.codex/config.toml, which CodexTrust does before the start. Modes: ask → `-a untrusted`; auto and accept-edits →
     /// workspace-write sandbox, asks on request; plan → read-only.
     /// Codex 0.162 knows only `-a on-request|never`; auto is `--approve-for-me` (an automatic review
     /// answers its approval requests in the workspace-write sandbox), the owner's "don't ask every

@@ -136,6 +136,10 @@ public struct DeckSession: Codable, Identifiable, Sendable, Equatable {
     public var agentOptions: TerminalAgentOptions?
     /// Agent sessions: the agent's conversation id, when known (resumes that conversation).
     public var agentConversationID: String?
+    /// Agent terminals the owner opened: whether sessions of its project (and coordinator
+    /// sessions) may type into it with `claudedeck send`. nil: yes (the default); only the owner
+    /// sets it, from the session's menu (SessionCLI.delivery).
+    public var agentsMayType: Bool?
 
     public init(id: UUID = UUID(), projectID: UUID, name: String, kind: SessionKind = .claude, claudeSessionID: String? = nil,
                 createdAt: Date = Date(), lastActivityAt: Date? = nil, isOpen: Bool = true, worktreeName: String? = nil) {
@@ -188,10 +192,15 @@ public struct DeckSession: Codable, Identifiable, Sendable, Equatable {
         agent = try? c.decodeIfPresent(TerminalAgent.self, forKey: .agent)
         agentOptions = try? c.decodeIfPresent(TerminalAgentOptions.self, forKey: .agentOptions)
         agentConversationID = try? c.decodeIfPresent(String.self, forKey: .agentConversationID)
+        agentsMayType = try? c.decodeIfPresent(Bool.self, forKey: .agentsMayType)
     }
 
     /// A terminal running a coding agent (`agent` set on a shell session).
     public var terminalAgent: TerminalAgent? { kind == .shell && serverPlanTerminal == nil ? agent : nil }
+
+    /// An agent terminal (Codex, Antigravity) the owner opened himself, open to his agents
+    /// unless he turned that off (`agentsMayType`).
+    public var openToProjectAgents: Bool { terminalAgent != nil && openedBy == nil && (agentsMayType ?? true) }
 }
 
 /// The server a ServerPlan terminal session connects to.

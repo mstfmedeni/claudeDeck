@@ -18,6 +18,13 @@ extension AppModel {
                 && (other.workingDirectory ?? deck.project(other.projectID)?.path) == cwd
         }
         let continues = resume && promptFile == nil && !sibling
+        if agent == .codex {
+            do {
+                if try CodexTrust.trust(cwd) { logAgent("ClaudeDeck", inbound: false, "Codex: \(cwd) saved as trusted in ~/.codex/config.toml") }
+            } catch {
+                logAgent("ClaudeDeck", inbound: false, "Codex: couldn't save the folder's trust: \(error.localizedDescription)", ok: false)
+            }
+        }
         // Auto mode unless the session chose otherwise; the folder is trusted for this run.
         return agent.command(options: (session.agentOptions ?? .init()).withDefaultMode, resume: continues,
                              conversationID: continues ? session.agentConversationID : nil, promptFile: promptFile,

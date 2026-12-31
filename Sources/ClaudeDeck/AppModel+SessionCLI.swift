@@ -378,12 +378,21 @@ extension AppModel {
         let projectCommandTerminal = deck.settings.sessionsMayRestartProjectTerminals
             && SessionCLI.isProjectCommandTerminal(callerProject: deck.session(caller)?.projectID, targetKind: target.kind,
                                                    targetProject: target.projectID, targetCommand: target.startupCommand)
+        // An agent terminal the owner opened (Codex, Antigravity) takes text from his agents of
+        // its project and from coordinator sessions, unless he turned that off for it.
+        let callerProject = callerSession?.projectID
+        let projectAgentTerminal = target.kind == .shell && SessionCLI.isProjectAgentTerminal(
+            target, callerProject: callerProject,
+            callerIsCoordinator: callerProject.flatMap { deck.project($0) }?.isCoordinator ?? false)
         let delivery = SessionCLI.delivery(caller: caller, target: target.id, targetKind: target.kind, targetOpenedBy: target.openedBy,
                                            besideCaller: panes.contains(caller) && panes.contains(target.id),
                                            mayTypeIntoClaude: deck.settings.sessionsMayTypeIntoClaude, targetStartedBy: target.startedBy,
                                            projectCommandTerminal: projectCommandTerminal,
                                            targetShared: target.kind == .claude && isSharedTarget(target.id),
-                                           callerAgentOf: callerAgent == nil ? nil : callerSession?.startedBy ?? callerSession?.openedBy)
+                                           callerAgentOf: callerAgent == nil ? nil : callerSession?.startedBy ?? callerSession?.openedBy,
+                                           projectAgentTerminal: projectAgentTerminal,
+                                           projectAgentReply: callerSession.map { $0.openToProjectAgents && target.kind == .claude
+                                               && target.projectID == $0.projectID } ?? false)
         switch delivery {
         case .refuse(let reason):
             return reason == "cannot_send_to_self"
@@ -465,11 +474,18 @@ extension AppModel {
                 logAgent(sender, inbound: true, "claudedeck send → Claude · \(target.name)")
                 delivered = "claude"
             } else {
+                // An agent asking for approval keeps its prompt for the owner: typed text (and
+                // Return) would answer it.
+                if target.terminalAgent != nil, status(of: target.id).display.isBlocked {
+                    return SessionCLI.failure(409, "blocked", exit: .blocked)
+                }
                 terminals.timeOutput(of: target.id)
                 terminals.type(text + (enter ? "\r" : ""), into: target.id)
                 // What `wait` reports is now about the typed command, not the first one.
                 if enter { cli.commandExits[target.id] = nil }
-                if projectCommandTerminal, target.openedBy != caller {
+                if projectAgentTerminal, target.openedBy != caller {
+                    logAgent(sender, inbound: true, "claudedeck send → agent terminal · \(target.name)" + (enter ? " (with Return)" : ""))
+                } else if projectCommandTerminal, target.openedBy != caller {
                     logAgent(sender, inbound: true, "claudedeck send → project terminal · \(target.name)" + (enter ? " (with Return)" : ""))
                 }
                 delivered = "terminal"

@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Agents of This Project May Type Here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Projenin Ajanları Buraya Yazabilir"
+          }
+        }
+      }
+    },
     "Adding an account and logging in happen on the Mac (Settings › Accounts).": {
       "localizations": {
         "tr": {
