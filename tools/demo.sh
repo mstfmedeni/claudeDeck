@@ -15,6 +15,7 @@
 # app's 47647; it and the command-line tool for sessions (claudedeck) are on with CLAUDEDECK_DEMO_CLI=1.
 # CLAUDEDECK_DEMO_SHELL_COMMAND adds a terminal to acme-storefront that runs that command at launch
 # (in the second pane).
+# CLAUDEDECK_DEMO_QUEUE=1 seeds prompt queues (the queue strip's Send All / Remove All).
 # CLAUDEDECK_DEMO_AGENTS=1 seeds agent trees (startedBy links, launch options, a decision, a held
 # simulator, a queued start) for the Agents tab.
 #
@@ -739,6 +740,21 @@ EOF
       ancestors: [], answerHistory: []}]}' > "$ROOT/data/decisions.json"
   jq -n --arg s5 "$S5" --argjson at "$((REF - 600))" '{holds: [{udid: "D3M0D3M0-0000-0000-0000-000000000001", name: "ClaudeDeck · iPhone 17",
       session: $s5, at: $at, created: true}], created: ["D3M0D3M0-0000-0000-0000-000000000001"]}' > "$ROOT/data/simulator-holds.json"
+fi
+
+# CLAUDEDECK_DEMO_QUEUE=1 seeds prompt queues for the queue strip's screenshots: three messages for
+# acme-storefront (a permission prompt on screen: Send All is off) and acme-storefront · 2
+# (working: Send All is on), one for swift-markdown-kit (no bulk buttons).
+if [ -n "${CLAUDEDECK_DEMO_QUEUE:-}" ]; then
+  jq --arg s1 "$S1" --arg s2 "$S2" --arg s6 "$S6" --argjson now "$NOW" '
+    def q($texts): [$texts | to_entries[] | {id: ("E0000000-0000-0000-0000-00000000000" + (.key + 1 | tostring)), text: .value,
+                    createdAt: ($now - 60 + .key)}];
+    .sessions |= map(
+        if .id == $s1 or .id == $s2 then . + {queue: q(["Run the checkout tests again once the fix is in",
+                                                         "Then update the PR description with what changed",
+                                                         "Ping me when CI is green"])}
+        elif .id == $s6 then . + {queue: q(["Add a test for tables with empty cells"])}
+        else . end)' "$ROOT/data/deck.json" > "$ROOT/data/deck.json.tmp" && mv "$ROOT/data/deck.json.tmp" "$ROOT/data/deck.json"
 fi
 
 # --- ServerPlan: CLAUDEDECK_SERVERPLAN_DEMO=1 starts tools/serverplan-mock.py (made-up servers, a

@@ -59,6 +59,11 @@ struct QueueStrip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(.bar)
+        .onAppear {
+            // Demo screenshots only: open the Remove All question.
+            if AppModel.isDemo, ProcessInfo.processInfo.environment["CLAUDEDECK_DEMO_ASK_REMOVE_QUEUE"] != nil,
+               session.queue.count > 1 { confirmRemoveAll = true }
+        }
     }
 
     private var title: some View {
