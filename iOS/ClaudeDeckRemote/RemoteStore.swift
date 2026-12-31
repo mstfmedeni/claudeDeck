@@ -1452,6 +1452,12 @@ extension RemoteStore {
         if blocked { session.queueSendBlocker = String(localized: "Answer the prompt on screen first.") }
         var demo = RemoteSnapshot(hostName: "Demo Mac", sessions: [session])
         demo.features = RemoteSnapshot.Feature.all
+        // The session screens need a pairing. A made-up one, kept in memory only and never
+        // connected to: 192.0.2.1 is a documentation address (RFC 5737), never a real Mac.
+        if pairing == nil {
+            pairing = RemotePairing(id: UUID(), hostName: "Demo Mac", addresses: ["192.0.2.1"], port: RemotePairing.defaultPort,
+                                    key: Data(repeating: 0, count: 32), updatedAt: Date())
+        }
         connection = .connected
         received(demo)
         open(id)
