@@ -327,6 +327,13 @@ import Testing
         #expect(gate(host: host, helper: live("helper-A", [])) == .ended(nil))
     }
 
+    /// The same helper's list misses it but its recorded process still runs (a list read in the
+    /// middle of a reconnect after an in-place upgrade): held, never a second `claude --resume`.
+    @Test func sameHelperMissingButProcessAliveIsHeld() {
+        #expect(gate(host: host, helper: live("helper-A", []), alive: true) == .hold(.processStillRunning))
+        #expect(gate(host: host, helper: live("helper-A", [exitedInfo]), alive: true) == .hold(.processStillRunning))
+    }
+
     /// Helper crash: its children got SIGHUP. Resume only once the old process is really gone.
     @Test func crashFallback() {
         #expect(gate(host: host, helper: .gone, alive: false) == .proceed)

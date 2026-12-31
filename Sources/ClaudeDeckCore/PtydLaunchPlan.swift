@@ -81,6 +81,10 @@ public enum PtydLaunchPlan {
             return .hold(.helperUnresponsive)
         case .live(let instance, _, let sessions) where instance == host.instance:
             // The same helper that started it doesn't have it alive: it exited while we were away.
+            // Unless its recorded process still runs (a list read mid-reconnect, e.g. right after
+            // an in-place upgrade): a second `claude --resume` would write the same transcript
+            // (0.6.112 update, ReleaseGate twice). Held until the helper says again.
+            if processAlive(host) { return .hold(.processStillRunning) }
             return .ended(sessions[sessionID.uuidString])
         case .live, .gone:
             // The helper that had it is gone; its children got SIGHUP. One that didn't exit
