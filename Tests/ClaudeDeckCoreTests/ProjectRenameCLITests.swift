@@ -275,20 +275,16 @@ import Testing
         #expect(body["dry_run"] as? Bool == true && body["confirm"] == nil)
     }
 
-    @Test func realRunWaitsForTheOwner() async throws {
+    @Test func realRunGoesAheadWithoutACard() async throws {
+        // It deletes nothing (owner, 2026-12-31): the panel's 428 is confirmed at once, nobody asked.
         let transport = Transport(["POST /paths/relocate": [(428, Self.confirm), (200, Self.realAnswer)]])
         let asked = Box<[String]>([])
-        let outcome = try await runner(transport, me: Self.meWith, approve: true, asked: asked)
+        let outcome = try await runner(transport, me: Self.meWith, approve: false, asked: asked)
             .run("paths-relocate", method: "POST", form: ["old": "/a/WhatsCode", "new": "/a/Pasporo", "dry_run": "0"])
         #expect(outcome.status == 200)
         #expect(outcome.text.contains("changed 1 path(s)") && outcome.text.contains("warning: Eski klasor"))
-        #expect(asked.value == ["paths-relocate /a/WhatsCode | 1 kayittaki yerel yol degisecek: /a/WhatsCode → /a/Pasporo"])
+        #expect(asked.value.isEmpty)
         #expect(transport.requests.count == 2 && transport.body(1)["confirm"] as? String == "/a/WhatsCode")
-
-        let refusedTransport = Transport(["POST /paths/relocate": [(428, Self.confirm)]])
-        let refused = try await runner(refusedTransport, me: Self.meWith, approve: false, asked: Box([]))
-            .run("paths-relocate", method: "POST", form: ["old": "/a/WhatsCode", "new": "/a/Pasporo"])
-        #expect(refused.status == 403 && refused.exit == .refused && refusedTransport.requests.count == 1)
     }
 
     @Test func notOfferedWithoutTheFeature() async throws {
