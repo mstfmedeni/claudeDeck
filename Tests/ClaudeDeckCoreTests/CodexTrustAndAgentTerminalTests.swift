@@ -89,3 +89,26 @@ struct OwnerAgentTerminalTests {
         #expect(try JSONDecoder().decode(DeckSession.self, from: data).agentsMayType == false)
     }
 }
+
+struct QueueAllTests {
+    @Test func sendAllJoinsEveryMessageInOrderAndEmptiesTheQueue() {
+        let queue = [QueuedPrompt(text: "one"), QueuedPrompt(text: "two"), QueuedPrompt(text: "three")]
+        let result = queue.applying(.sendAll, to: UUID())
+        #expect(result.queue.isEmpty)
+        #expect(result.sent?.text == "one\n\ntwo\n\nthree")
+        #expect([QueuedPrompt]().applying(.sendAll, to: UUID()).sent == nil)
+    }
+
+    @Test func removeAllEmptiesTheQueueAndSendsNothing() {
+        let result = [QueuedPrompt(text: "one"), QueuedPrompt(text: "two")].applying(.removeAll, to: UUID())
+        #expect(result.queue.isEmpty)
+        #expect(result.sent == nil)
+    }
+
+    @Test func theNewActionsRoundTrip() throws {
+        for action in [QueueAction.sendAll, .removeAll] {
+            let data = try JSONEncoder().encode(action)
+            #expect(try JSONDecoder().decode(QueueAction.self, from: data) == action)
+        }
+    }
+}

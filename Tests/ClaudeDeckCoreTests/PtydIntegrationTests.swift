@@ -403,3 +403,37 @@ struct PtydIntegrationTests {
 
     private func paths(_ helper: HelperProcess) -> PtydPaths { helper.paths }
 }
+
+@Suite(.serialized, .enabled(if: helperBinary != nil, "claudedeck-ptyd not built"))
+struct PtydInFlightLossTests {
+    /// A request in flight when the helper goes away fails while `failingInFlightRequests` is
+    /// true (the app leaves the session to the connection-loss path); one made after the loss
+    /// was reported, or on a connection closed on purpose, sees false.
+    @Test func inFlightFailuresAreMarkedUntilTheLossIsReported() throws {
+        let helper = try HelperProcess()
+        #expect(helper.waitUntilListening())
+        let collector = Collector()
+        let client = try helper.connect(collector)
+        let spawn = shellSpawn(tickLoop)
+        _ = try sync { client.spawn(spawn, $0) }
+
+        // Frozen: the attach gets no answer before the helper dies.
+        Darwin.kill(helper.process.processIdentifier, SIGSTOP)
+        let semaphore = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var inFlight: (failed: Bool, marked: Bool)?
+        client.attach(spawn.id) { result in
+            if case .failure(.disconnected) = result { inFlight = (true, client.failingInFlightRequests) }
+            semaphore.signal()
+        }
+        usleep(200_000)
+        helper.kill()
+        #expect(semaphore.wait(timeout: .now() + 5) == .success)
+        #expect(inFlight?.failed == true)
+        #expect(inFlight?.marked == true)
+        #expect(waitFor { collector.isDisconnected })
+
+        let later = try? sync { client.attach(spawn.id, $0) }
+        #expect(later == nil)
+        #expect(!client.failingInFlightRequests)
+    }
+}

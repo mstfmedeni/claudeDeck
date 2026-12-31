@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Send All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Gönder"
+          }
+        }
+      }
+    },
+    "Remove All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Kaldır"
+          }
+        }
+      }
+    },
+    "Send every queued message now, as one message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuyruktaki tüm mesajları şimdi tek mesaj olarak gönder"
+          }
+        }
+      }
+    },
+    "Remove every queued message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuyruktaki tüm mesajları kaldır"
+          }
+        }
+      }
+    },
     "Agents of This Project May Type Here": {
       "localizations": {
         "tr": {

@@ -20,11 +20,25 @@ public enum QueueAction: Codable, Sendable, Equatable {
     /// Typed in now, while Claude works (Claude Code takes it in at its next step).
     case sendNow
     case moveUp
+    /// Every queued message typed in now as one message (blank lines between them); the
+    /// prompt id is ignored. Hosts with `RemoteSnapshot.Feature.queueAll`.
+    case sendAll
+    /// The whole queue removed; the prompt id is ignored. Hosts with `Feature.queueAll`.
+    case removeAll
 }
 
 extension [QueuedPrompt] {
     /// The queue after `action` on `id`; `sent` is the message to type in now (`sendNow`).
     public func applying(_ action: QueueAction, to id: UUID) -> (queue: [QueuedPrompt], sent: QueuedPrompt?) {
+        switch action {
+        case .sendAll:
+            guard !isEmpty else { return (self, nil) }
+            return ([], QueuedPrompt(text: map(\.text).joined(separator: "\n\n")))
+        case .removeAll:
+            return ([], nil)
+        default:
+            break
+        }
         guard let index = firstIndex(where: { $0.id == id }) else { return (self, nil) }
         var queue = self
         switch action {
@@ -38,6 +52,8 @@ extension [QueuedPrompt] {
             return (queue, sent)
         case .moveUp:
             if index > 0 { queue.swapAt(index, index - 1) }
+        case .sendAll, .removeAll:
+            break
         }
         return (queue, nil)
     }

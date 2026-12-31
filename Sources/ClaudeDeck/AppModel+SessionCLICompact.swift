@@ -87,11 +87,15 @@ extension AppModel {
     /// idle) and for its background work, then types `/compact`. Given up when the session ends or after `compactLimit` (logged).
     private func compactLater(_ id: UUID, name: String, by callerName: String, requestedAt: Date) {
         cliCompactsPending.insert(id)
+        cliCompactsWaiting.insert(id)
         Task { @MainActor [weak self] in
             // Time for the HTTP answer to reach the command.
             try? await Task.sleep(for: .milliseconds(500))
             guard let self else { return }
-            defer { self.cliCompactsPending.remove(id) }
+            defer {
+                self.cliCompactsPending.remove(id)
+                self.cliCompactsWaiting.remove(id)
+            }
             var deadline = ContinuousClock.now + .seconds(Int(SessionCLI.compactLimit))
             var heldSince: Date?
             var logged = false
@@ -124,6 +128,8 @@ extension AppModel {
                     let progress = SessionCLI.claudeProgress(state: state, updatedAt: self.hookStatuses[id]?.updatedAt,
                                                              sentAt: requestedAt)
                     if progress == .finished(0) {
+                        // From here on messages wait: `/compact` and the continue message go first.
+                        self.cliCompactsWaiting.remove(id)
                         self.logAgent(callerName, inbound: true, "claudedeck compact · \(name): /compact typed after the turn")
                         await self.compactThenContinue(id, name: name, by: callerName)
                         return

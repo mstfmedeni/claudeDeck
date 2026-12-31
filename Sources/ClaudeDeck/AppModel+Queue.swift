@@ -38,10 +38,13 @@ extension AppModel {
     func queueAction(_ id: UUID, prompt: UUID, action: QueueAction) {
         guard let session = deck.session(id) else { return }
         // Not into a permission prompt or a question: it stays queued.
-        if action == .sendNow, !terminals.isRunning(id) || status(of: id).display.isBlocked { return }
+        if action == .sendNow || action == .sendAll, !terminals.isRunning(id) || status(of: id).display.isBlocked { return }
         let result = session.queue.applying(action, to: prompt)
         mutate(userInitiated: false) { $0.updateSession(id) { $0.queue = result.queue } }
-        if let sent = result.sent, typePrompt(sent.text, into: id) == nil { queuedMessageTyped(sent.text, into: id) }
+        guard let sent = result.sent, typePrompt(sent.text, into: id) == nil else { return }
+        // Send All: each message's inbox post or decision is marked delivered.
+        let parts = action == .sendAll ? session.queue.map(\.text) : [sent.text]
+        for text in parts { queuedMessageTyped(text, into: id) }
     }
 
     /// A queued owner's answer went into its session: the decision says "delivered" instead of

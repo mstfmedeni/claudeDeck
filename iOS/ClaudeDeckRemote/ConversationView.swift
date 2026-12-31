@@ -433,8 +433,18 @@ struct ConversationView: View {
     @ViewBuilder
     private func queueList(_ queue: [QueuedPrompt]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("Queue · \(queue.count)", systemImage: "text.line.first.and.arrowtriangle.forward")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Label("Queue · \(queue.count)", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if queue.count > 1, store.snapshot?.supports(RemoteSnapshot.Feature.queueAll) == true {
+                    Button("Send All") { store.queueAction(sessionID, prompt: UUID(), .sendAll) }
+                        .font(.caption.weight(.semibold))
+                    Button("Remove All", role: .destructive) { store.queueAction(sessionID, prompt: UUID(), .removeAll) }
+                        .font(.caption)
+                }
+            }
+            .buttonStyle(.borderless)
             ForEach(Array(queue.enumerated()), id: \.element.id) { index, prompt in
                 HStack(spacing: 6) {
                     Text("\(index + 1).").font(.caption.monospacedDigit()).foregroundStyle(.secondary)

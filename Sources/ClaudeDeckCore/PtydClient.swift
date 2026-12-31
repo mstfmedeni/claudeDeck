@@ -358,11 +358,23 @@ public final class PtydClient: @unchecked Sendable {
         outbox = []
         let waiting = pending.values
         pending = [:]
+        if notify { lossLock.withLock { lossNoticePending = true } }
         callbackQueue.async {
             for completion in waiting { completion(.failure(.disconnected)) }
-            if notify { self.onDisconnect?() }
+            if notify {
+                self.onDisconnect?()
+                self.lossLock.withLock { self.lossNoticePending = false }
+            }
         }
     }
+
+    /// True while the requests that were in flight when the connection dropped get their
+    /// `.disconnected` failure, before `onDisconnect` runs. Such a failure says nothing about
+    /// the session (the helper may have only re-exec'd into an update): the connection-loss
+    /// handler decides. False for a connection closed on purpose and for requests made later.
+    public var failingInFlightRequests: Bool { lossLock.withLock { lossNoticePending } }
+    private let lossLock = NSLock()
+    private var lossNoticePending = false
 }
 
 extension PtydClient {

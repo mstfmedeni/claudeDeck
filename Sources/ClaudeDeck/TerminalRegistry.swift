@@ -581,6 +581,11 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
                     // Already running there (e.g. started by another copy of the app): attach,
                     // never a second process.
                     self.attachHelper(id, client: helper, readOnly: false, known: info)
+                case .failure(.disconnected) where helper.failingInFlightRequests:
+                    // The helper may have started it before the connection dropped: running it
+                    // here too could make a twin. The connection-loss path attaches it if the
+                    // helper has it, or recovers it.
+                    break
                 case .failure(let error):
                     // No helper after all: run it here, as with the setting off.
                     ptydLog.error("helper spawn failed for \(id, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -624,6 +629,12 @@ final class TerminalRegistry: NSObject, LocalProcessTerminalViewDelegate {
                     view.replay(replay, cols: info.cols, rows: info.rows) { [weak self] in
                         self?.onResize?(id) // remote viewers get the replayed screen
                     }
+                case .failure(.disconnected) where client.failingInFlightRequests:
+                    // The connection dropped under the attach (e.g. the helper re-exec'd into an
+                    // update right after launch): not an end. The connection-loss path reattaches
+                    // it to the same helper or recovers it (0.6.112 update: ~24 sessions shown
+                    // stopped, one resumed a second time).
+                    break
                 case .failure:
                     // Gone in the meantime: it ended.
                     self.helperEnded(id, exitCode: nil)

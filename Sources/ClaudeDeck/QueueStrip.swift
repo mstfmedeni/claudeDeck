@@ -14,6 +14,16 @@ struct QueueStrip: View {
                 Text("Queue · \(session.queue.count)").font(.caption.weight(.semibold))
                 Text("Sent one at a time, when it's your turn").font(.caption).foregroundStyle(.tertiary)
                 Spacer()
+                if session.queue.count > 1 {
+                    Button("Send All") { model.queueAction(session.id, prompt: UUID(), action: .sendAll) }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .help("Send every queued message now, as one message")
+                    Button("Remove All") { model.queueAction(session.id, prompt: UUID(), action: .removeAll) }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .help("Remove every queued message")
+                }
                 Button { QueueStrip.askToQueue(session.id, model: model) } label: { Image(systemName: "plus") }
                     .buttonStyle(.borderless)
                     .help("Queue a Message…")

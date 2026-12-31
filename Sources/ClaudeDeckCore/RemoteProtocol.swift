@@ -552,7 +552,9 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         /// or ended terminal), so a remote doesn't guess from silence: a hidden prompt (a password
         /// or key that isn't echoed) answers nothing and is not a dropped key.
         public static let droppedInputNotice = "droppedInputNotice"
-        public static let all: Set<String> = [droppedInputNotice, input, settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// `QueueAction.sendAll` / `.removeAll`: the whole queue at once.
+        public static let queueAll = "queueAll"
+        public static let all: Set<String> = [queueAll, droppedInputNotice, input, settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,

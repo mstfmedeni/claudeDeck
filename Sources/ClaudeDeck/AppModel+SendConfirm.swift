@@ -8,7 +8,7 @@ extension AppModel {
     /// turn, the compact and continue after an automatic resume), or a `/compact` is running.
     /// Text typed now would be wiped by `clearDraft` or ignored by Claude Code: it waits in the queue.
     func compactionUnderway(_ id: UUID) -> Bool {
-        if cliCompactsPending.contains(id) || resumeTyping.contains(id) { return true }
+        if (cliCompactsPending.contains(id) && !cliCompactsWaiting.contains(id)) || resumeTyping.contains(id) { return true }
         let hook = hookStatuses[id]
         return SendConfirm.hookCompacting(event: hook?.event, state: hook?.state, detail: hook?.detail,
                                           updatedAt: hook?.updatedAt, now: Date())
