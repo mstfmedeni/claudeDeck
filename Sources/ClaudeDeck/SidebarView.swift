@@ -304,9 +304,13 @@ struct SidebarView: View {
         }
         layoutController.offer(model.sidebarLayout(filter: filter), userActionAt: model.lastUserLayoutAction)
         Task { @MainActor in
-            // Let the expanded project / group and the applied layout render first.
-            try? await Task.sleep(for: .milliseconds(120))
-            withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
+            // Let the expanded project / group and the applied layout render first. No animation:
+            // an animated scroll while the table still inserts the opened rows crashed AppKit
+            // (NSTableRowData constraint update, 0.6.110, a session opened from search).
+            try? await Task.sleep(for: .milliseconds(250))
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { proxy.scrollTo(id, anchor: .center) }
         }
     }
 }
