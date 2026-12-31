@@ -943,8 +943,9 @@ would stop its background agents). Without an ID it compacts the caller itself.
 - **Background work:** while the session (itself or one it started) has agents or workflows
   running, `/compact` waits for them: `compact deferred: 2 agents running; compacts once
   finished` (`--json`: `"waitingFor":["…"]`). Other background work (shells, monitors,
-  teammates) is waited for at most 10 minutes, since a dev server never ends; compacting doesn't
-  stop it. Given up after 6 hours with agents still running. What runs comes from Claude Code's
+  teammates) is waited for at most 1 minute (`compacts within a minute (they keep running)`),
+  since a dev server or a watcher never ends; compacting doesn't stop it. Messages sent while
+  the compaction waits are typed in as usual (0.6.113); they wait only once `/compact` is typed. Given up after 6 hours with agents still running. What runs comes from Claude Code's
   Stop hook (`background_tasks`), plus what the current turn has started so far; a session whose
   Claude Code doesn't report it compacts after the turn.
 - **Then it continues:** once the compaction has finished (a hook newer than `/compact` says

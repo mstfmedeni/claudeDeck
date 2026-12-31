@@ -1540,7 +1540,8 @@ import Testing
         #expect(hold.text == "compact deferred: 2 agents, 1 background task running; compacts once finished")
         #expect(SessionCLI.compactHold([agent], heldFor: 0)?.text == "compact deferred: 1 agent running; compacts once finished")
         // A shell that never ends doesn't hold it for ever; an agent does.
-        #expect(SessionCLI.compactHold([shell], heldFor: 599) != nil && SessionCLI.compactHold([shell], heldFor: 601) == nil)
+        #expect(SessionCLI.compactHold([shell], heldFor: 0)?.text == "compact deferred: 1 background task running; compacts within a minute (they keep running)")
+        #expect(SessionCLI.compactHold([shell], heldFor: 59) != nil && SessionCLI.compactHold([shell], heldFor: 61) == nil)
         #expect(SessionCLI.compactHold([agent, shell], heldFor: 5 * 3600)?.others == [])
         // Clearing the draft never interrupts.
         #expect(!SessionCLI.clearDraftKeys.contains { $0.contains("\u{3}") || $0.contains("\u{1b}") })

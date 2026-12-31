@@ -604,7 +604,8 @@ public enum SessionCLI {
             var parts: [String] = []
             if !agents.isEmpty { parts.append("\(agents.count) agent\(agents.count == 1 ? "" : "s")") }
             if !others.isEmpty { parts.append("\(others.count) background task\(others.count == 1 ? "" : "s")") }
-            return "compact deferred: \(parts.joined(separator: ", ")) running; compacts once finished"
+            let when = agents.isEmpty ? "compacts within a minute (they keep running)" : "compacts once finished"
+            return "compact deferred: \(parts.joined(separator: ", ")) running; \(when)"
         }
     }
 
@@ -624,7 +625,9 @@ public enum SessionCLI {
         return hold.agents.isEmpty && hold.others.isEmpty ? nil : hold
     }
 
-    public static let compactOthersHold: TimeInterval = 10 * 60
+    /// Shells, monitors and watchers survive a compaction (a review watcher sleeping 30 minutes
+    /// held ReleaseGate at 96 % for 10 minutes): one minute, then it goes ahead.
+    public static let compactOthersHold: TimeInterval = 60
     /// With agents still running after this long, a deferred `/compact` is given up (logged).
     public static let compactHoldLimit: TimeInterval = 6 * 3600
 
