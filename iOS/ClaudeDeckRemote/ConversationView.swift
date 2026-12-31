@@ -450,7 +450,7 @@ struct ConversationView: View {
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         title
-                        queueBulkButtons(queue.count, sendBlocker: sendBlocker)
+                        VStack(alignment: .leading, spacing: 8) { queueBulkButtons(queue.count, sendBlocker: sendBlocker) }
                     }
                 }
                 .buttonStyle(.borderless)

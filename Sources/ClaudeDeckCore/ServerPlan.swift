@@ -496,6 +496,8 @@ public struct ServerPlanEvent: Decodable, Sendable, Equatable {
         /// v1.4, edge-triggered on the panel: the Namecheap balance fell under its threshold / recovered.
         case registrarLowBalance = "registrar.low_balance"
         case registrarBalanceOK = "registrar.balance_ok"
+        /// A domain of the Namecheap account was renewed for a year (from the balance).
+        case domainRenewed = "domain.renewed"
         /// 1.6 `container_events` (a 2-minute poller on the panel; the first tick is silent):
         /// `{server_id,server_name,name,id,exit_code,oom_killed}`. A deliberate stop fires it too
         /// (exit 0, 137 or 143).

@@ -25,6 +25,9 @@ public enum QueueAction: Codable, Sendable, Equatable {
     case sendAll
     /// The whole queue removed; the prompt id is ignored. Hosts with `Feature.queueAll`.
     case removeAll
+
+    /// Send Now and Send All type text in; the others only change the list.
+    public var sends: Bool { self == .sendNow || self == .sendAll }
 }
 
 extension [QueuedPrompt] {
@@ -56,5 +59,36 @@ extension [QueuedPrompt] {
             break
         }
         return (queue, nil)
+    }
+}
+
+/// Why a queued message can't be typed in right now (Send All / Send Now are off with this as
+/// the reason). Checked in this order: the first that holds wins.
+public enum QueueSendBlock: Equatable, Sendable {
+    case notRunning
+    /// Just launched: Claude Code hasn't reported since, so its prompt may not take text yet.
+    case starting
+    case promptOnScreen
+    case compacting
+    /// The last text typed in is still being checked in the transcript (it may still sit in the
+    /// input box: more text now would join it).
+    case confirmingSend
+    case movingAccount
+
+    public static func of(running: Bool, starting: Bool, promptOnScreen: Bool, compacting: Bool, confirmingSend: Bool = false,
+                          movingAccount: Bool) -> QueueSendBlock? {
+        if !running { return .notRunning }
+        if starting { return .starting }
+        if promptOnScreen { return .promptOnScreen }
+        if compacting { return .compacting }
+        if confirmingSend { return .confirmingSend }
+        if movingAccount { return .movingAccount }
+        return nil
+    }
+
+    /// Whether `action` may change `queue` while `block` holds: removing and editing always may;
+    /// Send Now / Send All never (the queue stays as it was, nothing is typed or marked delivered).
+    public static func allows(_ action: QueueAction, while block: QueueSendBlock?) -> Bool {
+        block == nil || !action.sends
     }
 }

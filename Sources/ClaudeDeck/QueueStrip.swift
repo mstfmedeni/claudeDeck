@@ -18,13 +18,13 @@ struct QueueStrip: View {
                     title
                     hint
                     Spacer(minLength: 6)
-                    bulkButtons.buttonStyle(.borderless).font(.caption)
+                    HStack(spacing: 12) { bulkButtons }.buttonStyle(.borderless).font(.caption)
                     addButton
                 }
                 HStack(spacing: 6) {
                     title
                     Spacer(minLength: 6)
-                    bulkButtons.buttonStyle(.borderless).font(.caption)
+                    HStack(spacing: 12) { bulkButtons }.buttonStyle(.borderless).font(.caption)
                     addButton
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -33,7 +33,7 @@ struct QueueStrip: View {
                         Spacer(minLength: 6)
                         addButton
                     }
-                    HStack(spacing: 10) { bulkButtons }.buttonStyle(.borderless).font(.caption)
+                    HStack(spacing: 12) { bulkButtons }.buttonStyle(.borderless).font(.caption)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {

@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The last message is still going in; try again in a moment." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son mesaj hâlâ iletiliyor; birazdan yeniden deneyin."
+          }
+        }
+      }
+    },
+    "It is still starting; the queue goes in once it's ready." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum henüz açılıyor; hazır olunca kuyruk gönderilir."
+          }
+        }
+      }
+    },
     "It is compacting; the queue goes in after that.": {
       "localizations": {
         "tr": {
@@ -11067,7 +11087,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önce ekrandaki soruyu yanıtla."
+            "value": "Önce ekrandaki soruyu yanıtlayın."
           }
         }
       }

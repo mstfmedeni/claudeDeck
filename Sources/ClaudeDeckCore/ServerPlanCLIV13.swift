@@ -23,6 +23,8 @@ extension ServerPlanCLI.Runner {
             return ServerPlanCLI.Outcome(json: data, text: ServerPlanCLI.domainCheckText(data))
         case "domain-buy":
             return try await domainBuy(command, form)
+        case "domain-renew":
+            return try await domainRenew(command, form)
         case "balance":
             // v1.4. 412: no Namecheap in the panel; 502: Namecheap didn't answer.
             let query = form["refresh"] == "1" ? [URLQueryItem(name: "refresh", value: "1")] : []
@@ -75,6 +77,57 @@ extension ServerPlanCLI.Runner {
         let charged = ServerPlanCLI.value(object, "charged_amount").map { "\($0) \(ServerPlanCLI.value(object, "currency") ?? "")" } ?? "?"
         log("domain buy \(domain): bought for \(years) year(s), charged \(charged), order \(ServerPlanCLI.value(object, "order_id") ?? "?"), approval \(approval)")
         return ServerPlanCLI.Outcome(status: status, json: data, text: ServerPlanCLI.domainPurchaseText(data))
+    }
+
+    /// `server domain renew NAME --approval d_x [--yes]`: one domain of the Namecheap account for one
+    /// more year. Without `--yes` only the panel's free quote (its 428: price, balance, expiry).
+    /// With it the quote goes to the owner's purchase dialog, as for a purchase, and only a yes
+    /// sends `confirm` = the name.
+    private func domainRenew(_ command: ServerPlanCLI.Command, _ form: [String: String]) async throws -> ServerPlanCLI.Outcome {
+        let domain = try ServerPlanCLI.domainName(form["domain"])
+        let approval = (form["approval"] ?? "").trimmingCharacters(in: .whitespaces)
+        let decision = Decisions.isValidID(approval) ? await self.decision(approval) : nil
+        if let problem = ServerPlanCLI.approvalProblem(id: approval, decision: decision, domain: domain) {
+            log("domain renew \(domain): refused, \(problem)")
+            throw Refusal(outcome: .error(400, "bad_approval", "\(problem); \(Self.approvalHint)", exit: .usage))
+        }
+        var body: [String: Any] = ["domain": domain, "approval_ref": approval]
+        var (status, data) = try await exchange("POST", "/domains/renew", json: body, timeout: 180)
+        if status == ServerPlanContract.confirmRequiredStatus {
+            let gate = ServerPlanError.ErrorBody.parse(data)
+            guard gate.confirm == nil || gate.confirm == domain else {
+                log("domain renew \(domain): refused, the panel asked to confirm \(gate.confirm ?? "")")
+                throw Refusal(outcome: .error(502, "serverplan_error", "the panel asked to confirm another name: \(gate.confirm ?? "")", exit: .failed))
+            }
+            let summary = gate.summary ?? gate.message ?? "\(domain), 1 year"
+            guard form["yes"] == "1" else {
+                return ServerPlanCLI.Outcome(json: data, text: ServerPlanCLI.domainRenewQuoteText(domain: domain, summary: summary))
+            }
+            guard await approve(command.name, domain, "Renew for 1 year: " + summary) else {
+                log("domain renew \(domain): the owner refused or didn't answer")
+                throw Refusal(outcome: .error(403, "owner_refused", "the owner didn't approve the renewal in ClaudeDeck; nothing was charged", exit: .refused))
+            }
+            log("domain renew \(domain): approved by the owner (\(summary))")
+            body["confirm"] = domain
+            (status, data) = try await exchange("POST", "/domains/renew", json: body, timeout: 180)
+        }
+        guard (200..<300).contains(status), status != ServerPlanContract.confirmRequiredStatus else {
+            var failure = Self.domainFailure(status, data, buying: true)
+            if status == 409 {
+                failure = .error(409, "domain_expired", (ServerPlanError.ErrorBody.parse(data).message ?? "expired")
+                    + "; an expired domain needs reactivating, the owner does it in Namecheap", exit: .refused)
+            } else if status == 403, ServerPlanError.ErrorBody.parse(data).code != "premium_domain", ServerPlanError.ErrorBody.parse(data).code != "price_cap" {
+                failure = .error(403, ServerPlanError.ErrorBody.parse(data).code ?? "not_ours",
+                                 (ServerPlanError.ErrorBody.parse(data).message ?? "refused")
+                                     + "; only domains of our Namecheap account (not premium) renew here, with a domains_buy admin token", exit: .refused)
+            }
+            log("domain renew \(domain): refused, \(failure.text)")
+            throw Refusal(outcome: failure)
+        }
+        let object = ServerPlanCLI.object(data) ?? [:]
+        let charged = ServerPlanCLI.amount(object["charged_amount"]).map { "\($0) \(ServerPlanCLI.value(object, "currency") ?? "")" } ?? "?"
+        log("domain renew \(domain): renewed, charged \(charged), until \(ServerPlanCLI.value(object, "new_expiry") ?? "?"), order \(ServerPlanCLI.value(object, "order_id") ?? "?"), approval \(approval)")
+        return ServerPlanCLI.Outcome(status: status, json: data, text: ServerPlanCLI.domainRenewText(data))
     }
 
     /// A request whose HTTP status is the answer (the purchase's 402, 403, 412 codes matter).
@@ -213,6 +266,23 @@ extension ServerPlanCLI {
             lines.append("low: no")
         }
         if let checked = value(object, "checked_at") { lines.append("checked: \(checked)") }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The free quote of `/domains/renew` (its 428), and how to go on.
+    public static func domainRenewQuoteText(domain: String, summary: String) -> String {
+        ["quote: \(domain), 1 more year", summary, "nothing was charged; add --yes to renew (the owner approves the price in ClaudeDeck)"]
+            .joined(separator: "\n")
+    }
+
+    /// The 200 of `/domains/renew`.
+    public static func domainRenewText(_ data: Data) -> String {
+        guard let object = object(data) else { return String(decoding: data, as: UTF8.self) }
+        let currency = value(object, "currency").map { " \($0)" } ?? ""
+        var lines = ["renewed: \(value(object, "domain") ?? "?") for 1 year",
+                     "charged: \(amount(object["charged_amount"]) ?? "?")\(currency)",
+                     "expires: \(value(object, "new_expiry") ?? "?")" + (value(object, "previous_expiry").map { " (was \($0))" } ?? "")]
+        if let order = value(object, "order_id") { lines.append("order: \(order)") }
         return lines.joined(separator: "\n")
     }
 

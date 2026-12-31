@@ -357,8 +357,11 @@ final class RemoteController {
             server.onPeersChanged = { [weak self] names in
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    let arrived = !names.isEmpty && names != self.connectedRemotes
                     self.connectedRemotes = names
                     RemotePhoneFeeds.shared.setConnected(!names.isEmpty, model: self.model) { [weak self] in self?.publishSnapshot() }
+                    // The idle tick may have skipped a while: a phone that comes in gets the present.
+                    if arrived { self.publishSnapshot() }
                 }
             }
             server.onAnswerDecision = { [weak self] id, answer in
@@ -746,7 +749,7 @@ final class RemoteController {
             server.start()
             // Names, details and times change without a count change; resend when they do.
             snapshotTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.publishSnapshot() }
+                MainActor.assumeIsolated { self?.snapshotTick() }
             }
         }
         publishSnapshot()
@@ -855,6 +858,20 @@ final class RemoteController {
         server?.disconnectAll(reason: String(localized: "The pairing key changed on the other Mac."))
         publishPairing()
         if server == nil { refresh() }
+    }
+
+    /// When the idle timer last rebuilt the snapshot with no phone connected.
+    @ObservationIgnored private var idleSnapshotAt = Date.distantPast
+
+    /// The 2 s timer. Building the snapshot walks every session (a few percent of the main thread
+    /// with forty of them), so with no phone connected it runs every 30 s only; a phone that
+    /// connects gets a fresh one at once (onPeersChanged).
+    private func snapshotTick() {
+        if connectedRemotes.isEmpty {
+            guard Date().timeIntervalSince(idleSnapshotAt) >= 30 else { return }
+            idleSnapshotAt = Date()
+        }
+        publishSnapshot()
     }
 
     private func publishSnapshot() {

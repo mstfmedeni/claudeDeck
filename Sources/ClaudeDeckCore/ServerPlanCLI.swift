@@ -124,6 +124,8 @@ public enum ServerPlanCLI {
             // v1.3 (ServerPlanCLIV13.swift). A purchase spends money: always the owner's dialog.
             Command("domain-check", "GET", v11: true, scope: "read", feature: "domain_check", minMinor: 3),
             Command("domain-buy", "POST", v11: true, scope: "domains_buy", gate: .owner, feature: "domain_purchase", minMinor: 3),
+            // A renewal spends money too: the quote is free, `--yes` goes through the owner's dialog.
+            Command("domain-renew", "POST", v11: true, scope: "domains_buy", gate: .owner, minMinor: 3),
             // v1.4: the Namecheap balance (read only).
             Command("balance", "GET", v11: true, scope: "read", feature: ServerPlanContract.Feature.registrarBalance, minMinor: 4),
             // v1.5: Cloudflare rate limiting (ServerPlanCLIRateLimit.swift). Replacing a zone's rule
@@ -183,7 +185,7 @@ public enum ServerPlanCLI {
         "branches", "refresh", "git-pull", "git-push", "switch-branch", "build", "pull-deploy", "diagnose", "diagnose-fix",
         "domain-set", "domain-apply", "domain-nginx", "domain-purge", "zone-purge", "ssl", "ssl-full",
         "pg-databases", "pg-users", "pg-user-add", "pg-clone", "server-env-get", "server-env-set",
-        "domain-check", "domain-buy", "balance",
+        "domain-check", "domain-buy", "domain-renew", "balance",
     ]
 
     /// What the app sends back for one command.
@@ -507,7 +509,7 @@ public enum ServerPlanCLI {
                 let domain = try await domainID(form["domain"])
                 let data = try await gated(command, "POST", "/domains/\(domain.id)/namecheap/nameservers", target: domain.base)
                 return Outcome(json: data, text: ServerPlanCLI.objectText(data))
-            case "domain-check", "domain-buy", "balance":
+            case "domain-check", "domain-buy", "domain-renew", "balance":
                 return try await performV13(command, form: form)
             case "container-inspect", "stats", "container-env", "container-stats", "container-recreate", "container-pull",
                  "container-remove", "disk", "prune":
@@ -658,6 +660,7 @@ public enum ServerPlanCLI {
             let name = form["container"] ?? ""
             guard ServerPlanClient.isValidContainerName(name) else { throw Refusal(outcome: .error(400, "bad_container", exit: .usage)) }
             let tail = min(max(Int(form["tail"] ?? "") ?? 200, 0), 5000)
+            if form["saved"] == "1" { return try await savedLogs(server: server, container: name, file: form["file"] ?? "", tail: tail) }
             let window = min(SessionCLI.maxWaitWindow, max(0, Int(form["follow"] ?? "") ?? 0))
             // `--since` / `--until` / `--timestamps` need the panel (its log lines carry no time);
             // `--grep` is the panel's with `log_query`, else applied here to the fetched tail. The
@@ -727,6 +730,20 @@ public enum ServerPlanCLI {
             timer.cancel()
             return Outcome(json: ServerPlanCLI.data(["lines": lines, "ended": ended]), text: lines.joined(separator: "\n"),
                            exit: ended ? .ok : .timeout)
+        }
+
+        /// `server logs SERVER CONTAINER --saved [--file F]`: the log files ServerPlan saved for a
+        /// container (read only). Without a file the panel lists them; with one, its last `tail` lines.
+        private func savedLogs(server: Int, container: String, file: String, tail: Int) async throws -> Outcome {
+            let file = file.trimmingCharacters(in: .whitespaces)
+            guard ServerPlanCLI.isValidSavedLogFile(file) else {
+                throw Refusal(outcome: .error(400, "bad_file", "--file: a file name from the list (no slashes, at most 200 characters)", exit: .usage))
+            }
+            var query = [URLQueryItem(name: "tail", value: String(tail))]
+            if !file.isEmpty { query.append(URLQueryItem(name: "file", value: file)) }
+            let data = try await raw("GET", "/servers/\(server)/containers/\(container)/saved-logs", query: query,
+                                     accept: "application/json, text/plain")
+            return ServerPlanCLI.savedLogsOutcome(data)
         }
 
         /// Throws the CLI's unknown-container refusal (exit 5) when `name` isn't on the server.
@@ -825,7 +842,7 @@ public enum ServerPlanCLI {
     /// scans): they get 3 minutes instead of the default 20 s. The script's curl waits longer.
     public static func slowCallTimeout(method: String, path: String) -> TimeInterval? {
         let slow = method == "POST" && (
-            path == "/domains" || path == "/domains/quick-static" || path == "/domains/purchase"
+            path == "/domains" || path == "/domains/quick-static" || path == "/domains/purchase" || path == "/domains/renew"
                 || path.wholeMatch(of: /\/domains\/\d+\/(sync|apply|deploy-nginx)/) != nil
                 || path.wholeMatch(of: /\/projects\/\d+\/auto-create-db/) != nil
                 || path.wholeMatch(of: /\/servers\/\d+\/pg\/databases\/[^\/]+\/clone(-for-local)?/) != nil

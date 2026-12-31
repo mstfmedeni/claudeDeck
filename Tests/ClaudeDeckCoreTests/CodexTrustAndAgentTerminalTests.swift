@@ -112,3 +112,34 @@ struct QueueAllTests {
         }
     }
 }
+
+@Suite struct QueueSendBlockTests {
+    private func block(running: Bool = true, starting: Bool = false, prompt: Bool = false, compacting: Bool = false, moving: Bool = false) -> QueueSendBlock? {
+        QueueSendBlock.of(running: running, starting: starting, promptOnScreen: prompt, compacting: compacting, movingAccount: moving)
+    }
+
+    @Test func aSessionThatIsJustStartingTakesNoQueue() { #expect(block(starting: true) == .starting) }
+    @Test func aCompactingSessionTakesNoQueue() { #expect(block(compacting: true) == .compacting) }
+    @Test func aSessionMovingAccountsTakesNoQueue() { #expect(block(moving: true) == .movingAccount) }
+    @Test func anIdleRunningSessionTakesTheQueue() { #expect(block() == nil) }
+    @Test func aSendStillBeingCheckedHoldsTheQueue() {
+        #expect(QueueSendBlock.of(running: true, starting: false, promptOnScreen: false, compacting: false, confirmingSend: true, movingAccount: false) == .confirmingSend)
+    }
+
+    /// Starting, compacting, moving accounts: Send All / Send Now leave the queue as it was (the
+    /// app returns before applying, typing or marking anything delivered); remove and edit still work.
+    @Test func blockedSendsLeaveTheQueueAlone() {
+        for block in [QueueSendBlock.starting, .compacting, .movingAccount, .confirmingSend] {
+            #expect(!QueueSendBlock.allows(.sendAll, while: block))
+            #expect(!QueueSendBlock.allows(.sendNow, while: block))
+            #expect(QueueSendBlock.allows(.remove, while: block))
+            #expect(QueueSendBlock.allows(.removeAll, while: block))
+        }
+        #expect(QueueSendBlock.allows(.sendAll, while: nil))
+    }
+
+    @Test func notRunningWinsOverEverything() {
+        #expect(block(running: false, starting: true, prompt: true, compacting: true, moving: true) == .notRunning)
+        #expect(block(starting: true, prompt: true) == .starting)
+    }
+}

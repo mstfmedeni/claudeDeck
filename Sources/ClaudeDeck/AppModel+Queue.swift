@@ -39,19 +39,29 @@ extension AppModel {
     /// keeps the messages meanwhile: not into a stopped session, a prompt or question on screen,
     /// a compaction (its clearDraft would wipe the text) or a move to another account.
     func queueSendBlocker(_ id: UUID) -> String? {
-        if !terminals.isRunning(id) { return String(localized: "This session isn't running.") }
-        if status(of: id).display.isBlocked { return String(localized: "Answer the prompt on screen first.") }
-        if compactionUnderway(id) { return String(localized: "It is compacting; the queue goes in after that.") }
-        if pendingAccountMoves.contains(id) || switchingAccounts.contains(id) {
-            return String(localized: "It is moving to another account; the queue goes in after that.")
+        switch queueSendBlock(id) {
+        case nil: return nil
+        case .notRunning: return String(localized: "This session isn't running.")
+        case .starting: return String(localized: "It is still starting; the queue goes in once it's ready.")
+        case .promptOnScreen: return String(localized: "Answer the prompt on screen first.")
+        case .compacting: return String(localized: "It is compacting; the queue goes in after that.")
+        case .confirmingSend: return String(localized: "The last message is still going in; try again in a moment.")
+        case .movingAccount: return String(localized: "It is moving to another account; the queue goes in after that.")
         }
-        return nil
+    }
+
+    /// Why Send Now / Send All can't type into `id` right now (nil: they can).
+    func queueSendBlock(_ id: UUID) -> QueueSendBlock? {
+        let starting = launchedAt[id].map { (hookStatuses[id]?.updatedAt ?? .distantPast) < $0 } ?? false
+        let block = QueueSendBlock.of(running: terminals.isRunning(id), starting: starting,
+                                      promptOnScreen: status(of: id).display.isBlocked, compacting: compactionUnderway(id),
+                                      confirmingSend: sendsConfirming.contains(id), movingAccount: pendingAccountMoves.contains(id) || switchingAccounts.contains(id))
+        return block
     }
 
     func queueAction(_ id: UUID, prompt: UUID, action: QueueAction) {
         guard let session = deck.session(id) else { return }
-        let sends = action == .sendNow || action == .sendAll
-        if sends, queueSendBlocker(id) != nil { return }
+        guard QueueSendBlock.allows(action, while: queueSendBlock(id)) else { return }
         let result = session.queue.applying(action, to: prompt)
         mutate(userInitiated: false) { $0.updateSession(id) { $0.queue = result.queue } }
         guard let sent = result.sent else { return }

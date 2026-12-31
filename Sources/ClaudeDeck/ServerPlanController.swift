@@ -385,6 +385,9 @@ final class ServerPlanController {
             model?.onCountsChanged?()
         case .containerDied, .containerUnhealthy, .containerRestarted, .containerRecreated:
             containerEvent(event)
+        case .domainRenewed:
+            // The renewal came out of the balance: read it again.
+            Task { await refreshBalance(force: true) }
         case .unknown:
             break
         }

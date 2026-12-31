@@ -238,6 +238,7 @@ extension SessionCLI {
       claudedeck server list | projects | dirs | features | cloudflare | deployments [--project P]
       claudedeck server health|containers|ports SERVER
       claudedeck server logs SERVER CONTAINER [--tail N] [--follow] [--grep TEXT] [--since 10m|TIME] [--until 5m|TIME] [--timestamps]
+      claudedeck server logs SERVER CONTAINER --saved [--file F] [--tail N]   (the log files ServerPlan saved: without --file the list)
       claudedeck server deploy PROJECT [--server S] [--force] [--wait]
       claudedeck server deploy-status DEPLOYMENT [--wait]
       claudedeck server container SERVER CONTAINER start|stop|restart   (no card; logged)
@@ -257,6 +258,7 @@ extension SessionCLI {
       claudedeck server domain list [--server S]
       claudedeck server domain check DOMAIN      (available? the price, renewal, premium, whether an agent may buy it)
       claudedeck server domain buy DOMAIN --approval DECISION_ID [--years 1|2] [--no-dns]
+      claudedeck server domain renew DOMAIN --approval DECISION_ID [--yes]   (one of ours, 1 year; without --yes the free quote)
           Spends money (the Namecheap balance). DECISION_ID: a claudedeck decide the owner answered
           that names DOMAIN; then the owner confirms the price in ClaudeDeck.
       claudedeck server balance [--refresh]   (the Namecheap balance: available, account, threshold, LOW; --refresh asks Namecheap now)
@@ -1670,7 +1672,7 @@ extension SessionCLI {
       tail=""; server=""; sproject=""; sname=""; port=""; volume=""; dockerfile=""; target=""
       local_db=0; write=0; no_cache=0; revoke=0; database=""; ws=""; clean_set=""; ssl=""
       approval=""; years=""; no_dns=0; refresh=0; dry_run=0
-      since=""; until_t=""; timestamps=0; grep_text=""; images=""; volumes=0; no_build_cache=0; no_containers=0; rl_paths=""; rl_rate=""
+      since=""; until_t=""; timestamps=0; saved=0; renew_yes=0; log_file=""; grep_text=""; images=""; volumes=0; no_build_cache=0; no_containers=0; rl_paths=""; rl_rate=""
       while [ $# -gt 0 ]; do
         case "$1" in
           --json) json=1 ;;
@@ -1698,10 +1700,12 @@ extension SessionCLI {
           --from-file) [ $# -ge 2 ] || die "server $sub: --from-file needs a file"; file=$2; shift ;;
           -) stdin=1 ;;
           --timestamps) timestamps=1 ;;
-          --tail|--server|--project|--name|--port|--volume|--dockerfile|--target|--database|--approval|--years|--since|--until|--grep|--images|--paths|--rate)
+          --saved) saved=1 ;;
+          --yes) renew_yes=1 ;;
+          --tail|--server|--project|--name|--port|--volume|--dockerfile|--target|--database|--approval|--years|--since|--until|--grep|--images|--paths|--rate|--file)
             [ $# -ge 2 ] || die "server $sub: $1 needs a value"
             case "$1" in
-              --tail) tail=$2 ;; --server) server=$2 ;; --project) sproject=$2 ;; --name) sname=$2 ;;
+              --file) log_file=$2 ;; --tail) tail=$2 ;; --server) server=$2 ;; --project) sproject=$2 ;; --name) sname=$2 ;;
               --port) port=$2 ;; --volume) volume=$2 ;; --dockerfile) dockerfile=$2 ;; --target) target=$2 ;;
               --database) database=$2 ;; --approval) approval=$2 ;; --years) years=$2 ;;
               --since) since=$2 ;; --until) until_t=$2 ;; --grep) grep_text=$2 ;; --images) images=$2 ;;
@@ -1773,7 +1777,9 @@ extension SessionCLI {
           buy) args 2 "domain buy DOMAIN --approval DECISION_ID"
             [ -n "$approval" ] || die "server domain buy: --approval DECISION_ID (ask the owner first with claudedeck decide, then pass its id)"
             case "$years" in ""|1|2) ;; *) die "server domain buy: --years is 1 or 2" ;; esac ;;
-          *) die "server domain: list, add, set, apply, nginx, purge, check, buy or rm" ;; esac ;;
+          renew) args 2 "domain renew DOMAIN --approval DECISION_ID [--yes]"
+            [ -n "$approval" ] || die "server domain renew: --approval DECISION_ID (ask the owner first with claudedeck decide, then pass its id)" ;;
+          *) die "server domain: list, add, set, apply, nginx, purge, check, buy, renew or rm" ;; esac ;;
         static) [ "$p1" = add ] || die "server static: try server static add SERVER BASE"; args 3 "static add SERVER BASE" ;;
         sync) args 2 "sync DOMAIN FOLDER"
           [ -d "$p2" ] || die "server sync: not a folder: $p2"
@@ -1820,6 +1826,13 @@ extension SessionCLI {
           srv prune --data-urlencode "server=$p1" --data-urlencode "images=${images:-dangling}" --data-urlencode "volumes=$volumes" \
             --data-urlencode "build_cache=$((1 - no_build_cache))" --data-urlencode "containers=$((1 - no_containers))" ;;
         logs)
+          if [ "$saved" = 1 ]; then
+            [ "$follow" = 0 ] || die "server logs: --saved doesn't go with --follow"
+            srv logs GET --data-urlencode "server=$p1" --data-urlencode "container=$p2" --data-urlencode "tail=$tail" \
+              --data-urlencode "saved=1" --data-urlencode "file=$log_file"
+            finish
+          fi
+          [ -z "$log_file" ] || die "server logs: --file goes with --saved"
           if [ "$follow" = 1 ]; then
             first=${tail:-100}
             while :; do
@@ -1961,6 +1974,10 @@ extension SessionCLI {
           elif [ "$p1" = rm ]; then max_time=330; srv domain-rm --data-urlencode "domain=$p2"
           elif [ "$p1" = list ]; then srv domain-list GET --data-urlencode "server=$server"
           elif [ "$p1" = check ]; then max_time=75; srv domain-check GET --data-urlencode "domain=$p2"
+          elif [ "$p1" = renew ]; then
+            # Without --yes only the free quote; with it the owner's card, then the registrar.
+            max_time=330
+            srv domain-renew --data-urlencode "domain=$p2" --data-urlencode "approval=$approval" --data-urlencode "yes=$renew_yes"
           elif [ "$p1" = buy ]; then
             # The owner's card answers "pending approval" at once (followed below); then the
             # registrar takes up to 3 minutes.
