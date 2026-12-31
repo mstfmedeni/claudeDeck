@@ -240,13 +240,13 @@ extension SessionCLI {
       claudedeck server logs SERVER CONTAINER [--tail N] [--follow] [--grep TEXT] [--since 10m|TIME] [--until 5m|TIME] [--timestamps]
       claudedeck server deploy PROJECT [--server S] [--force] [--wait]
       claudedeck server deploy-status DEPLOYMENT [--wait]
-      claudedeck server container SERVER CONTAINER start|stop|restart   (the owner confirms)
+      claudedeck server container SERVER CONTAINER start|stop|restart   (no card; logged)
       claudedeck server container SERVER CONTAINER status|inspect|env|stats|logs [--tail N] [--follow] [--grep TEXT]
-      claudedeck server container SERVER CONTAINER recreate|pull|remove   (the owner confirms; newer panels)
+      claudedeck server container SERVER CONTAINER recreate|pull|remove   (remove: the owner confirms; newer panels)
       claudedeck server stats SERVER | disk SERVER   (CPU, memory, disk; per container and docker's disk on newer panels)
       claudedeck server prune SERVER [--images dangling|unused|none] [--volumes] [--no-build-cache] [--no-containers]   (the owner confirms)
       claudedeck server ratelimit show HOST | ratelimit clear HOST   (Cloudflare rate limiting; clear: the owner confirms)
-      claudedeck server ratelimit set HOST [--paths /init,/v1/*] [--rate 20/10s]   (replacing the zone's rule: the owner confirms)
+      claudedeck server ratelimit set HOST [--paths /init,/v1/*] [--rate 20/10s]   (replacing the zone's rule: no card; logged)
       claudedeck server scan DIR-ID|PATH
       claudedeck server project show PROJECT
       claudedeck server project set PROJECT [--server S] [--port N] [--volume PATH] [--dockerfile PATH]
@@ -266,7 +266,7 @@ extension SessionCLI {
       claudedeck server sync DOMAIN FOLDER          (upload a static site's files)
       claudedeck server paths relocate OLD_PREFIX NEW_PREFIX [--dry-run]   (ServerPlan's stored local paths
           under OLD_PREFIX, on whole path components, move to NEW_PREFIX; ids stay. --dry-run lists them;
-          a real run: the owner confirms. project rename --folder does this by itself)
+          a real run goes ahead, logged. project rename --folder does this by itself)
       claudedeck server dns sync DOMAIN | zone add NAME | ns set DOMAIN
       claudedeck server env rescan PROJECT [--dry-run]   (new keys from .env.example)
       claudedeck server env rm PROJECT ENV_ID   (one row by its id from env get; the owner confirms)
@@ -281,13 +281,13 @@ extension SessionCLI {
       claudedeck server local-env unset PROJECT KEY...
       claudedeck server db clone-for-local PROJECT [--server S] [--database DB] [--target NAME] [--wait]
       claudedeck server db clone-status JOB [--wait]
-      claudedeck server git branches|pull|push PROJECT | git switch PROJECT BRANCH   (push, switch: the owner confirms)
+      claudedeck server git branches|pull|push PROJECT | git switch PROJECT BRANCH   (push, switch: no card; logged)
       claudedeck server refresh PROJECT | build PROJECT [--no-cache]
       claudedeck server pull-deploy PROJECT [--server S] [--force] [--wait]
-      claudedeck server diagnose PROJECT | diagnose fix PROJECT ACTION   (fix: the owner confirms)
-      claudedeck server deploy-cancel DEPLOYMENT   (the owner confirms)
+      claudedeck server diagnose PROJECT | diagnose fix PROJECT ACTION   (fix: no card; logged)
+      claudedeck server deploy-cancel DEPLOYMENT   (no card; logged)
       claudedeck server domain set DOMAIN [--server S] [--port N] [--target T] [--project P]
-          [--[no-]websocket] [--[no-]clean-urls] [--[no-]ssl]   (replacing an A record: the owner confirms)
+          [--[no-]websocket] [--[no-]clean-urls] [--[no-]ssl]   (replacing an A record: no card; logged)
       claudedeck server domain apply|nginx|purge DOMAIN
       claudedeck server cloudflare purge|ssl|ssl-full BASE
       claudedeck server pg databases|users SERVER | pg user-add SERVER USERNAME PROJECT

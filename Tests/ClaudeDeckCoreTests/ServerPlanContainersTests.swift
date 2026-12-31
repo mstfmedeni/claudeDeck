@@ -296,14 +296,15 @@ import Testing
             #expect(!ServerPlanCLI.offers(command, me: ServerPlanMe(user: "x", scopes: me15.scopes, serverVersion: "9.0")), "\(name)")
             #expect(!ServerPlanCLI.offers(command, me: nil), "\(name)")
         }
-        for name in ["container-recreate", "container-pull", "container-remove", "prune"] {
-            #expect(ServerPlanCLI.commands[name]?.gate == .owner && ServerPlanCLI.commands[name]?.method == "POST", "\(name)")
+        // Deleting ones ask the owner; recreate and pull delete nothing and go ahead.
+        for (name, gate) in [("container-recreate", ServerPlanCLI.Gate.auto), ("container-pull", .auto), ("container-remove", .owner), ("prune", .owner)] {
+            #expect(ServerPlanCLI.commands[name]?.gate == gate && ServerPlanCLI.commands[name]?.method == "POST", "\(name)")
         }
         for name in ["container-inspect", "stats", "container-env"] {
             let command = try #require(ServerPlanCLI.commands[name])
             #expect(command.gate == .none && command.method == "GET" && ServerPlanCLI.offers(command, me: me14), "\(name)")
         }
-        #expect(ServerPlanCLI.commands["container"]?.gate == .owner)
+        #expect(ServerPlanCLI.commands["container"]?.gate == .auto)
         // The prune needs the containers scope, like the panel.
         let noScope = ServerPlanMe(user: "x", scopes: ["read"], serverVersion: "1.5", features: me15.features)
         #expect(!ServerPlanCLI.offers(ServerPlanCLI.commands["prune"]!, me: noScope) && ServerPlanCLI.offers(ServerPlanCLI.commands["disk"]!, me: noScope))
@@ -377,27 +378,30 @@ import Testing
         #expect(new.text.contains("NAME") && new.text.contains("api") && new.text.contains("1.5%") && new.text.contains("25.0%"))
     }
 
-    @Test func gatedContainerActionsAskTheOwner() async throws {
+    @Test func recreateGoesAheadRemoveAsksTheOwner() async throws {
         let gate = (428, #"{"error":"confirm_required","summary":"api @ prod-eu-1: yeniden olusturulur","confirm":"api"}"#)
+        let removeGate = (428, #"{"error":"confirm_required","summary":"api @ prod-eu-1: silinir","confirm":"api"}"#)
         let transport = Transport(["GET /servers": [(200, Self.servers)],
-                                   "POST /servers/1/containers/api/recreate": [gate, gate, (200, #"{"success":true,"id":"9a8b"}"#)]])
+                                   "POST /servers/1/containers/api/recreate": [gate, (200, #"{"success":true,"id":"9a8b"}"#)],
+                                   "DELETE /servers/1/containers/api": [removeGate]])
         // Not offered by a 1.4 panel: nothing is sent.
         let old = await (try runner(transport)).run("container-recreate", method: "POST", form: ["server": "1", "container": "api"])
         #expect(old.status == 501 && transport.requests.isEmpty)
-        // Refused: no second (confirmed) call.
+        // Recreate deletes nothing: no card, sent again with the confirmation at once (logged).
         let asked = Box<[String]>([]), log = Box<[String]>([])
-        let refused = await (try runner(transport, me: Self.me15, approve: false, asked: asked, log: log)).run("container-recreate", method: "POST",
-                                                                                                             form: ["server": "prod-eu-1", "container": "api"])
-        #expect(refused.exit == .refused && refused.text.contains("owner_refused"))
-        #expect(asked.value == ["container recreate api | api @ prod-eu-1: yeniden olusturulur"])
-        #expect(transport.keys.filter { $0.hasPrefix("POST") }.count == 1)
-        // Approved: sent again with the confirmation.
-        let approved = await (try runner(transport, me: Self.me15, approve: true, log: log)).run("container-recreate", method: "POST",
-                                                                                                form: ["server": "1", "container": "api"])
-        #expect(approved.exit == .ok && approved.text.contains("recreate api on prod-eu-1"))
+        let recreated = await (try runner(transport, me: Self.me15, approve: false, asked: asked, log: log)).run("container-recreate", method: "POST",
+                                                                                                               form: ["server": "prod-eu-1", "container": "api"])
+        #expect(recreated.exit == .ok && recreated.text.contains("recreate api on prod-eu-1"))
+        #expect(asked.value.isEmpty)
         let posts = transport.requests.enumerated().filter { $0.element.httpMethod == "POST" }
-        #expect(posts.count == 3 && transport.body(posts[2].offset)["confirm"] as? String == "api")
-        #expect(log.value.contains { $0.contains("refused") } && log.value.contains { $0.contains("approved by the owner") })
+        #expect(posts.count == 2 && transport.body(posts[1].offset)["confirm"] as? String == "api")
+        #expect(log.value.contains { $0.contains("confirmed automatically") } && !log.value.contains { $0.contains("approved by the owner") })
+        // Remove deletes: the owner's card; refused, no confirmed call.
+        let removed = await (try runner(transport, me: Self.me15, approve: false, asked: asked, log: log)).run("container-remove", method: "POST",
+                                                                                                             form: ["server": "1", "container": "api"])
+        #expect(removed.exit == .refused && removed.text.contains("owner_refused"))
+        #expect(asked.value == ["container remove api | api @ prod-eu-1: silinir"])
+        #expect(transport.keys.filter { $0.hasPrefix("DELETE") }.count == 1)
     }
 
     @Test func pruneAsksWithTheServerName() async throws {

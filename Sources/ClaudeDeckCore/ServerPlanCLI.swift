@@ -58,7 +58,11 @@ public enum ServerPlanCLI {
             Command("deploy", "POST", gate: .auto),
             Command("deploy-status", "GET"),
             Command("deployments", "GET"),
-            Command("container", "POST", gate: .owner),
+            // Non-deleting changes (start/stop/restart, recreate, pull, cancel, relocate, rate-limit
+            // set, A-record replace, git switch/push, diagnose fix) go ahead without a card and are
+            // logged (owner, 2026-12-31: "container recreate gibi silme olmayan işlerde onay gelmesini
+            // istemiyorum", d_ceedc13ff6). Deletions, data loss (sql --write) and money keep `.owner`.
+            Command("container", "POST", gate: .auto),
             Command("features", "GET"),
             // v1.1
             Command("ports", "GET", v11: true),
@@ -96,14 +100,14 @@ public enum ServerPlanCLI {
             Command("branches", "GET", v11: true),
             Command("refresh", "POST", v11: true, scope: "projects_write"),
             Command("git-pull", "POST", v11: true, scope: "projects_write"),
-            Command("git-push", "POST", v11: true, scope: "projects_write", gate: .owner),
-            Command("switch-branch", "POST", v11: true, scope: "projects_write", gate: .owner),
+            Command("git-push", "POST", v11: true, scope: "projects_write", gate: .auto),
+            Command("switch-branch", "POST", v11: true, scope: "projects_write", gate: .auto),
             Command("build", "POST", v11: true, scope: "deploy"),
             Command("pull-deploy", "POST", v11: true, scope: "deploy"),
             Command("diagnose", "GET", v11: true),
-            Command("diagnose-fix", "POST", v11: true, scope: "projects_write", gate: .owner),
-            Command("deploy-cancel", "POST", v11: true, scope: "deploy", gate: .owner),
-            Command("domain-set", "POST", v11: true, scope: "domains", gate: .owner),
+            Command("diagnose-fix", "POST", v11: true, scope: "projects_write", gate: .auto),
+            Command("deploy-cancel", "POST", v11: true, scope: "deploy", gate: .auto),
+            Command("domain-set", "POST", v11: true, scope: "domains", gate: .auto),
             Command("domain-apply", "POST", v11: true, scope: "domains"),
             Command("domain-nginx", "POST", v11: true, scope: "domains"),
             Command("domain-purge", "POST", v11: true, scope: "dns"),
@@ -123,9 +127,9 @@ public enum ServerPlanCLI {
             // v1.4: the Namecheap balance (read only).
             Command("balance", "GET", v11: true, scope: "read", feature: ServerPlanContract.Feature.registrarBalance, minMinor: 4),
             // v1.5: Cloudflare rate limiting (ServerPlanCLIRateLimit.swift). Replacing a zone's rule
-            // and clearing it: the owner.
+            // goes ahead (logged); clearing it removes the protection: the owner.
             Command("ratelimit-show", "GET", v11: true, scope: "read", feature: "ratelimit", minMinor: 5),
-            Command("ratelimit-set", "POST", v11: true, scope: "dns", gate: .owner, feature: "ratelimit", minMinor: 5),
+            Command("ratelimit-set", "POST", v11: true, scope: "dns", gate: .auto, feature: "ratelimit", minMinor: 5),
             Command("ratelimit-clear", "POST", v11: true, scope: "dns", gate: .owner, feature: "ratelimit", minMinor: 5),
             // Containers (ServerPlanCLIContainers.swift). Status and server stats work on any panel
             // (the container list, health); env needs v1.1. The rest is ServerPlan's proposed
@@ -134,16 +138,16 @@ public enum ServerPlanCLI {
             Command("stats", "GET"),
             Command("container-env", "GET", v11: true),
             Command("container-stats", "GET", scope: "read", feature: ServerPlanContract.Feature.containerStats, featureOnly: true),
-            Command("container-recreate", "POST", scope: "containers", gate: .owner,
+            Command("container-recreate", "POST", scope: "containers", gate: .auto,
                     feature: ServerPlanContract.Feature.containerRecreate, featureOnly: true),
-            Command("container-pull", "POST", scope: "containers", gate: .owner, feature: ServerPlanContract.Feature.imageUpdate, featureOnly: true),
+            Command("container-pull", "POST", scope: "containers", gate: .auto, feature: ServerPlanContract.Feature.imageUpdate, featureOnly: true),
             Command("container-remove", "POST", scope: "containers", gate: .owner,
                     feature: ServerPlanContract.Feature.containerRemove, featureOnly: true),
             Command("disk", "GET", scope: "read", feature: ServerPlanContract.Feature.dockerPrune, featureOnly: true),
             Command("prune", "POST", scope: "containers", gate: .owner, feature: ServerPlanContract.Feature.dockerPrune, featureOnly: true),
             // Stored local paths following a moved folder (ServerPlanPathRelocation.swift). It rewrites
-            // every user's projects: the owner approves a real run (the panel's 428 summary).
-            Command("paths-relocate", "POST", scope: "projects_write", gate: .owner,
+            // every user's projects; it deletes nothing, so a real run goes ahead (logged).
+            Command("paths-relocate", "POST", scope: "projects_write", gate: .auto,
                     feature: ServerPlanContract.Feature.pathsRelocate, featureOnly: true),
             // 1.7 decommission deletes (ServerPlanCLIDecom.swift): admin token, one owner approval each.
             Command("project-rm", "POST", scope: "projects_write", gate: .owner, feature: ServerPlanContract.Feature.decomDelete, featureOnly: true),
@@ -567,8 +571,19 @@ public enum ServerPlanCLI {
             }
         }
 
+        /// Whether a confirmed action may go ahead: `.owner` asks for the card, `.auto` goes ahead
+        /// and is logged.
+        func allowed(_ gate: Gate, _ label: String, _ confirm: String, _ summary: String?) async -> Bool {
+            switch gate {
+            case .owner: return await approve(label, confirm, summary)
+            case .auto, .none:
+                log("\(label) \(confirm): confirmed automatically")
+                return true
+            }
+        }
+
         /// A request that may answer 428: sent again with the panel's `confirm` once the gate
-        /// allows it (deploys automatically; the rest only with the owner's yes).
+        /// allows it (`.auto` at once; `.owner` only with the owner's yes).
         func gated(_ command: Command, _ method: String, _ path: String, query: [URLQueryItem] = [], body: [String: Any] = [:],
                    target: String, timeout: TimeInterval = 20) async throws -> Data {
             do {
@@ -730,13 +745,14 @@ public enum ServerPlanCLI {
             guard let verb = ServerPlanAction.ContainerVerb(rawValue: form["action"] ?? "") else { throw Refusal(outcome: .error(400, "bad_action", exit: .usage)) }
             let action = ServerPlanAction.container(serverID: server.id, serverName: server.name, name: name, verb: verb)
             let preview = try await client.preview(action)
-            guard await approve("container \(verb.rawValue)", preview.expected ?? name, preview.summary ?? "\(verb.rawValue) \(name) on \(server.name)") else {
+            let gate = ServerPlanCLI.commands["container"]?.gate ?? .owner
+            guard await allowed(gate, "container \(verb.rawValue)", preview.expected ?? name, preview.summary ?? "\(verb.rawValue) \(name) on \(server.name)") else {
                 log("container \(verb.rawValue) \(name) on \(server.name): the owner refused or didn't answer")
                 return .error(403, "owner_refused", "the owner didn't approve it in ClaudeDeck", exit: .refused)
             }
             guard let confirmation = ServerPlanConfirmation(action, expected: preview.expected) else { throw ServerPlanError.confirmationMissing }
             _ = try await client.perform(confirmation)
-            log("container \(verb.rawValue) \(name) on \(server.name): approved by the owner, done")
+            log("container \(verb.rawValue) \(name) on \(server.name): \(gate == .owner ? "approved by the owner, " : "")done")
             return Outcome(json: ServerPlanCLI.data(["done": true]), text: "\(verb.rawValue): \(name) on \(server.name)")
         }
 

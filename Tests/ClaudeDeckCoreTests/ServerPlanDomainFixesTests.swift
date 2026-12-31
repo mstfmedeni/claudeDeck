@@ -139,7 +139,7 @@ import Testing
     @Test func rateLimitOfferedAndParsed() throws {
         let show = try #require(ServerPlanCLI.commands["ratelimit-show"]), set = try #require(ServerPlanCLI.commands["ratelimit-set"])
         let clear = try #require(ServerPlanCLI.commands["ratelimit-clear"])
-        #expect(show.gate == .none && set.gate == .owner && clear.gate == .owner && set.scope == "dns" && show.scope == "read")
+        #expect(show.gate == .none && set.gate == .auto && clear.gate == .owner && set.scope == "dns" && show.scope == "read")
         func me(_ version: String?, features: [String] = [], scopes: [String] = ["read", "dns"]) -> ServerPlanMe {
             ServerPlanMe(user: "x", scopes: scopes, serverVersion: version, features: features)
         }
@@ -173,17 +173,21 @@ import Testing
         #expect(await (try runner(empty)).run("ratelimit-show", method: "GET", form: ["host": "x.com"]).text.contains("no rate-limit rule"))
     }
 
-    @Test func rateLimitReplaceAndClearAskTheOwner() async throws {
+    @Test func rateLimitReplaceGoesAheadClearAsksTheOwner() async throws {
         let gate = (428, #"{"error":"confirm_required","message":"Onay gerekli","summary":"zone'daki mevcut rate-limit kurali degisecek","confirm":"api.x.com"}"#)
-        let transport = Transport(["POST /ratelimit": [gate, gate, (200, #"{"rule":\#(Self.rule)}"#)],
-                                   "POST /ratelimit/clear": [(428, #"{"error":"confirm_required","summary":"kaldirilacak","confirm":"api.x.com"}"#), (200, #"{"cleared":true}"#)]])
+        let clearGate = (428, #"{"error":"confirm_required","summary":"kaldirilacak","confirm":"api.x.com"}"#)
+        let transport = Transport(["POST /ratelimit": [gate, (200, #"{"rule":\#(Self.rule)}"#)],
+                                   "POST /ratelimit/clear": [clearGate, clearGate, (200, #"{"cleared":true}"#)]])
         let asked = Box<[String]>([])
-        let refused = await (try runner(transport, asked: asked)).run("ratelimit-set", method: "POST",
-                                                                       form: ["host": "api.x.com", "paths": "/init,/v1/*", "rate": "100/1m"])
-        #expect(refused.exit == .refused && asked.value == ["ratelimit-set api.x.com | zone'daki mevcut rate-limit kurali degisecek"])
-        #expect(transport.requests.count == 1 && transport.body(0)["paths"] as? [String] == ["/init", "/v1/*"] && transport.body(0)["period"] as? Int == 60)
-        let approved = await (try runner(transport, approve: true)).run("ratelimit-set", method: "POST", form: ["host": "api.x.com"])
-        #expect(approved.exit == .ok && transport.body(2)["confirm"] as? String == "api.x.com")
+        // Replacing a rule deletes nothing: no card, confirmed at once.
+        let set = await (try runner(transport, asked: asked)).run("ratelimit-set", method: "POST",
+                                                                   form: ["host": "api.x.com", "paths": "/init,/v1/*", "rate": "100/1m"])
+        #expect(set.exit == .ok && asked.value.isEmpty)
+        #expect(transport.requests.count == 2 && transport.body(0)["paths"] as? [String] == ["/init", "/v1/*"] && transport.body(0)["period"] as? Int == 60)
+        #expect(transport.body(1)["confirm"] as? String == "api.x.com")
+        // Clearing removes the protection: the owner's card.
+        let refused = await (try runner(transport, asked: asked)).run("ratelimit-clear", method: "POST", form: ["host": "api.x.com"])
+        #expect(refused.exit == .refused && asked.value == ["ratelimit-clear api.x.com | kaldirilacak"] && transport.requests.count == 3)
         let cleared = await (try runner(transport, approve: true)).run("ratelimit-clear", method: "POST", form: ["host": "api.x.com"])
         #expect(cleared.exit == .ok && cleared.text.contains("cleared") && transport.body(4)["confirm"] as? String == "api.x.com")
     }

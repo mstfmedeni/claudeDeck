@@ -40,11 +40,11 @@ extension ServerPlanCLI.Runner {
         if status == ServerPlanContract.confirmRequiredStatus {
             let parsed = ServerPlanError.ErrorBody.parse(data)
             let confirm = parsed.confirm ?? host
-            guard await approve(command.name, confirm, parsed.summary ?? parsed.message) else {
+            guard await allowed(command.gate, command.name, confirm, parsed.summary ?? parsed.message) else {
                 log("\(command.name) \(host): the owner refused or didn't answer")
                 throw Refusal(outcome: .error(403, "owner_refused", "the owner didn't approve it in ClaudeDeck", exit: .refused))
             }
-            log("\(command.name) \(host): approved by the owner")
+            if command.gate == .owner { log("\(command.name) \(host): approved by the owner") }
             var confirmed = body
             confirmed["confirm"] = confirm
             (status, data) = try await exchange("POST", path, json: confirmed, timeout: 90)

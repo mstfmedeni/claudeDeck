@@ -2050,10 +2050,18 @@ calls they make and their 428 handling is `ServerPlanCLI.commands` (ClaudeDeckCo
 
 ### Owner approvals (`claudedeck approval …`)
 
+**Which commands ask** (owner, 2026-12-31: nothing that doesn't delete asks). A card for
+deletions, data loss and money: `container … remove`, `prune`, `env rm`, `project rm`,
+`domain rm`, `pg drop`, `image rm`, `ratelimit clear`, `sql --write`, `domain buy`, and the DNS
+changes `domain add`, `dns sync`, `ns set`. No card (the panel's 428 is confirmed at once and
+logged in the Activity Log as "confirmed automatically"): `deploy`, `container … start|stop|
+restart|recreate|pull`, `deploy-cancel`, `paths relocate`, `ratelimit set`, `domain set`,
+`git switch|push`, `diagnose fix`.
+
 A `claudedeck server` command the owner must approve (a ServerPlan 428 gate, a domain purchase)
 puts a card in the Mac's **Approvals** tab (a sidebar tray, a notification, and the **Approvals**
 row on the iPhone and iPad, which also lists the last 7 days of answered, refused, expired and
-cancelled ones). The Mac card and the paired phone approve everything (the phone asks once more for a purchase or a refusal); a notification never approves a purchase; nothing is ever approved automatically.
+cancelled ones). The Mac card and the paired phone approve everything (the phone asks once more for a purchase or a refusal); a notification never approves a purchase; a card is never approved automatically.
 
 - **How long:** Settings › Agents › **Approval wait time** ("Onay bekleme süresi"): 15 min, 1 hour,
   4 hours, **24 hours** (default) or no limit. Purchases use the same setting. No answer by then:

@@ -5,9 +5,9 @@ import Foundation
 ///
 /// What a 1.4 panel can answer is built from its container list, domains, projects, health and
 /// project env (`container-inspect`, `stats`, `container-env`). The rest is ServerPlan's proposed
-/// 1.5 (docs/serverplan-containers.md §5), offered only once `/me` lists the feature. Everything
-/// that changes a container or the server's docker goes through the owner (gate `.owner`): the
-/// panel's 428 summary becomes a card in the Onaylar queue.
+/// 1.5 (docs/serverplan-containers.md §5), offered only once `/me` lists the feature. Recreate and
+/// pull go ahead without a card (gate `.auto`, logged); remove and prune delete, so they go
+/// through the owner (gate `.owner`): the panel's 428 summary becomes a card in the Onaylar queue.
 extension ServerPlanCLI.Runner {
     func performContainers(_ command: ServerPlanCLI.Command, form: [String: String]) async throws -> ServerPlanCLI.Outcome {
         switch command.name {
@@ -46,7 +46,7 @@ extension ServerPlanCLI.Runner {
             let server = try pick(form["server"], servers.map { ($0.id, $0.name) }, what: "server")
             let name = try containerName(form)
             return try await ownerAction(.containerOp(serverID: server.id, serverName: server.name, name: name, op: op),
-                                         label: "container \(op.rawValue)", what: "\(op.rawValue) \(name) on \(server.name)")
+                                         label: "container \(op.rawValue)", what: "\(op.rawValue) \(name) on \(server.name)", gate: command.gate)
         case "disk":
             let server = try await serverID(form["server"])
             let data = try await raw("GET", "/servers/\(server)/docker/disk")
@@ -59,7 +59,7 @@ extension ServerPlanCLI.Runner {
             let options = ServerPlanPruneOptions(images: images, containers: form["containers"] != "0",
                                                  volumes: form["volumes"] == "1", buildCache: form["build_cache"] != "0")
             return try await ownerAction(.prune(serverID: server.id, serverName: server.name, options: options),
-                                         label: "prune", what: "prune \(options.summary) on \(server.name)")
+                                         label: "prune", what: "prune \(options.summary) on \(server.name)", gate: command.gate)
         default:
             return .error(404, "unknown_command", exit: .usage)
         }
@@ -86,16 +86,17 @@ extension ServerPlanCLI.Runner {
         return (server, container)
     }
 
-    /// A destructive action: the panel's 428 summary goes to the owner; only a yes sends it.
-    private func ownerAction(_ action: ServerPlanAction, label: String, what: String) async throws -> ServerPlanCLI.Outcome {
+    /// A confirmed action: with gate `.owner` the panel's 428 summary goes to the owner and only a
+    /// yes sends it; `.auto` sends it at once (logged).
+    private func ownerAction(_ action: ServerPlanAction, label: String, what: String, gate: ServerPlanCLI.Gate) async throws -> ServerPlanCLI.Outcome {
         let preview = try await client.preview(action)
-        guard await approve(label, preview.expected ?? action.confirmTarget, preview.summary ?? what) else {
+        guard await allowed(gate, label, preview.expected ?? action.confirmTarget, preview.summary ?? what) else {
             log("\(what): the owner refused or didn't answer")
             return .error(403, "owner_refused", "the owner didn't approve it in ClaudeDeck", exit: .refused)
         }
         guard let confirmation = ServerPlanConfirmation(action, expected: preview.expected) else { throw ServerPlanError.confirmationMissing }
         let result = try await client.perform(confirmation)
-        log("\(what): approved by the owner, done")
+        log("\(what): \(gate == .owner ? "approved by the owner, " : "")done")
         var object: [String: Any] = ["done": true]
         var text = "done: \(what)"
         if case .answer(let answer) = result {

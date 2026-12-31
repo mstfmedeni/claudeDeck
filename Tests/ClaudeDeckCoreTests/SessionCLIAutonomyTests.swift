@@ -47,6 +47,13 @@ private final class Box<T>: @unchecked Sendable {
 }
 
 @Suite struct SessionCLIAutonomyTests {
+    /// Confirmed actions that go ahead without a card (owner, 2026-12-31, d_ceedc13ff6: nothing
+    /// that deletes asks; container recreate and the like don't).
+    static let autoConfirmed: Set<String> = ["deploy", "container", "container-recreate", "container-pull", "deploy-cancel",
+                                             "paths-relocate", "ratelimit-set", "domain-set", "git-push", "switch-branch", "diagnose-fix"]
+    /// The owner's card: deletions, data loss, money, and the DNS/domain changes the directive didn't name.
+    static let ownerConfirmed: Set<String> = ["container-remove", "prune", "env-rm", "project-rm", "domain-rm", "pg-drop", "image-rm",
+                                              "ratelimit-clear", "sql", "domain-buy", "domain-add", "dns-sync", "ns-set"]
     private func request(_ method: String, _ path: String, token: String) -> AgentHTTPRequest {
         AgentHTTPRequest(method: method, path: path, query: [:], headers: ["authorization": "Bearer \(token)"], body: Data())
     }
@@ -217,19 +224,18 @@ private final class Box<T>: @unchecked Sendable {
         #expect(second.text == "302" && plain.posts.count == 1)
     }
 
-    @Test func containerActionsWaitForTheOwner() async throws {
+    @Test func containerActionsGoAheadWithoutACard() async throws {
         let replies: [String: [(Int, String)]] = [
             "GET /servers": [(200, fixture("servers.json"))],
             "POST /servers/1/containers/api/restart": [(428, #"{"error":"confirm_required","summary":"api restarts","confirm":"api"}"#), (200, "{}")],
         ]
-        let refused = RouteTransport(replies)
+        // Start/stop/restart delete nothing (owner, 2026-12-31): no card, confirmed at once.
+        let auto = RouteTransport(replies)
         let asked = Box<[String]>([])
-        let outcome = await (try runner(refused, approve: false, asked: asked)).run("container", method: "POST",
-                                                                                 form: ["server": "prod-eu-1", "container": "api", "action": "restart"])
-        #expect(outcome.exit == .refused && outcome.status == 403)
-        #expect(asked.value == ["container restart api"])
-        // Only the preview went out; never a confirm.
-        #expect(refused.posts.count == 1 && refused.posts.allSatisfy { $0["confirm"] == nil })
+        let outcome = await (try runner(auto, approve: false, asked: asked)).run("container", method: "POST",
+                                                                              form: ["server": "prod-eu-1", "container": "api", "action": "restart"])
+        #expect(outcome.exit == .ok && asked.value.isEmpty)
+        #expect(auto.posts.count == 2 && auto.posts.last?["confirm"] as? String == "api")
 
         let approved = RouteTransport(replies)
         let done = await (try runner(approved, approve: true)).run("container", method: "POST", form: ["server": "1", "container": "api", "action": "restart"])
@@ -254,7 +260,9 @@ private final class Box<T>: @unchecked Sendable {
         // ns: confirmed with the base domain when the panel doesn't name it.
         #expect(asked.value == ["dns-sync api.example.com", "ns-set example.com"])
         #expect(transport.posts.allSatisfy { $0["confirm"] == nil })
-        #expect(ServerPlanCLI.commands.values.filter { $0.gate == .auto }.map(\.name) == ["deploy"])
+        // Only deletions, data loss and money ask; the rest of the confirmed actions go ahead.
+        #expect(Set(ServerPlanCLI.commands.values.filter { $0.gate == .auto }.map(\.name)) == Self.autoConfirmed)
+        #expect(Set(ServerPlanCLI.commands.values.filter { $0.gate == .owner }.map(\.name)) == Self.ownerConfirmed)
     }
 
     @Test func olderPanelsDontOfferV11() async throws {
@@ -660,10 +668,10 @@ private final class Box<T>: @unchecked Sendable {
             "GET /projects": [(200, Self.projects)],
             "GET /projects/9/settings": [(200, fixture("v11-settings.json"))],
             "GET /projects/9/branches": [(200, #"{"branches":["main","develop"],"current_branch":"main"}"#)],
-            "POST /projects/9/git-push": [gate],
-            "POST /projects/9/switch-branch": [gate],
-            "POST /projects/9/diagnose/fix": [gate],
-            "POST /deployments/301/cancel": [(428, #"{"error":"confirm_required","summary":"new-api deploy #301 iptal edilecek","confirm":"new-api"}"#)],
+            "POST /projects/9/git-push": [gate, (200, #"{"success":true,"log":"To origin"}"#)],
+            "POST /projects/9/switch-branch": [gate, (200, #"{"success":true}"#)],
+            "POST /projects/9/diagnose/fix": [gate, (200, #"{"success":true}"#)],
+            "POST /deployments/301/cancel": [(428, #"{"error":"confirm_required","summary":"new-api deploy #301 iptal edilecek","confirm":"new-api"}"#), (200, #"{"success":true}"#)],
             "POST /projects/9/pull-deploy": [(200, #"{"success":true,"deployment_id":302}"#)],
             "POST /projects/9/diagnose": [(200, #"{"project":"new-api","server":"hetzner-1","container_name":"new-api","checks":[{"label":"Network","status":"error","message":"not on traefik-net","fix_available":true,"fix_action":"fix_network"}]}"#)],
             "POST /projects/9/build": [(200, #"{"success":true,"output":"Step 1\nStep 2","image":"new-api:latest"}"#)],
@@ -673,12 +681,13 @@ private final class Box<T>: @unchecked Sendable {
         let r = try runner(transport, me: fixture("v12-me.json"), approve: false, asked: asked)
         let branches = await r.run("branches", method: "GET", form: ["project": "9"])
         #expect(branches.text == "* main\n  develop")
-        #expect(await r.run("git-push", method: "POST", form: ["project": "new-api"]).exit == .refused)
-        #expect(await r.run("switch-branch", method: "POST", form: ["project": "9", "branch": "develop"]).exit == .refused)
-        #expect(await r.run("diagnose-fix", method: "POST", form: ["project": "9", "action": "fix_network"]).exit == .refused)
-        #expect(await r.run("deploy-cancel", method: "POST", form: ["id": "301"]).exit == .refused)
-        #expect(asked.value == ["git-push new-api", "switch-branch new-api", "diagnose-fix new-api", "deploy-cancel new-api"])
-        #expect(transport.posts.allSatisfy { $0["confirm"] == nil })
+        // None of these deletes anything: no card, each sent again with the panel's confirmation.
+        #expect(await r.run("git-push", method: "POST", form: ["project": "new-api"]).exit == .ok)
+        #expect(await r.run("switch-branch", method: "POST", form: ["project": "9", "branch": "develop"]).exit == .ok)
+        #expect(await r.run("diagnose-fix", method: "POST", form: ["project": "9", "action": "fix_network"]).exit == .ok)
+        #expect(await r.run("deploy-cancel", method: "POST", form: ["id": "301"]).exit == .ok)
+        #expect(asked.value.isEmpty)
+        #expect(transport.posts.filter { $0["confirm"] as? String == "new-api" }.count == 4)
         #expect(await r.run("diagnose-fix", method: "POST", form: ["project": "9", "action": "rm -rf"]).exit == .usage)
         #expect(await r.run("switch-branch", method: "POST", form: ["project": "9", "branch": "--force"]).exit == .usage)
 
@@ -689,7 +698,6 @@ private final class Box<T>: @unchecked Sendable {
         #expect(diagnose.text.contains("new-api on hetzner-1") && diagnose.text.contains("fix_network"))
         let build = await r.run("build", method: "POST", form: ["project": "9", "no_cache": "1"])
         #expect(build.text == "Step 1\nStep 2\nimage: new-api:latest" && transport.requests.last?.timeoutInterval == 1200)
-        #expect(ServerPlanCLI.commands.values.filter { $0.gate == .auto }.map(\.name) == ["deploy"])
 
         // Approved: sent again with the panel's confirmation.
         let approved = RouteTransport(replies.merging(["POST /projects/9/git-push": [gate, (200, #"{"success":true,"log":"To origin"}"#)]]) { $1 })
@@ -718,7 +726,8 @@ private final class Box<T>: @unchecked Sendable {
         let r = try runner(transport, me: fixture("v12-me.json"), approve: true, asked: asked)
         // domain set: the current row, the change, everything else as it is.
         let set = await r.run("domain-set", method: "POST", form: ["domain": "api.example.com", "server": "prod-eu-1", "clean_urls": "1"])
-        #expect(set.exit == .ok && asked.value == ["domain-set api.example.com"])
+        // Replacing the record deletes nothing: no card.
+        #expect(set.exit == .ok && asked.value.isEmpty)
         let put = try #require(transport.posts.last)
         #expect(put["server_id"] as? Int == 1 && put["port"] as? Int == 6079 && put["websocket_enabled"] as? Bool == true)
         #expect(put["clean_urls"] as? Bool == true && put["target"] as? String == "new-api" && put["confirm"] as? String == "api.example.com")
