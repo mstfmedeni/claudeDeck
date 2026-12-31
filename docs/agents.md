@@ -378,8 +378,12 @@ in the inbox).
 `send` types into a plain terminal the caller opened, or one in a pane beside it. Another Claude
 session gets the text **as a note** unless **May type into Claude: sessions may send text to other
 Claude sessions** is on (off by default); then it's typed like `/v1/sessions/{id}/prompt` would
-(`409` while a permission or question is on screen). Anyone else's terminal, and the caller itself,
-are refused. The output starts with what happened: `terminal:`, `claude:` or `note:`. A stopped
+(`409` while a permission or question is on screen). An agent terminal (Codex, Antigravity) the
+owner opened takes text from sessions of its project and from coordinator sessions, unless he
+turns off **Agents of This Project May Type Here** in its menu (only he can); `409 blocked` while
+it asks for an approval, so no agent answers one. Its own `claudedeck send` to a Claude session of
+its project is typed in. Anyone else's terminal (the owner's plain terminals included), and the
+caller itself, are refused. The output starts with what happened: `terminal:`, `claude:` or `note:`. A stopped
 Claude session the caller may resume (see [Resuming sessions](#resuming-sessions)) is resumed
 for the text when a session closed it: `resumed:` or `resume_queued:` (`--json`:
 `{"delivered":"resumed"}`, `{"delivered":"resume_queued","queue_id":"q_…"}`). A Claude session
