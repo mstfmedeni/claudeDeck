@@ -1344,6 +1344,9 @@ final class RemoteStore {
     func sendTerminalInput(_ id: UUID, data: Data) {
         guard terminalStates[id] == .live else { return }
         hostConnection?.sendInput(id, data: data)
+        // A Mac that says when it drops keys needs no guessing: silence there is a hidden
+        // prompt (a password or key isn't echoed), not lost keys.
+        guard snapshot?.supports(RemoteSnapshot.Feature.droppedInputNotice) != true else { return }
         guard inputPending[id] == nil else { return }
         let sent = Date()
         inputPending[id] = sent

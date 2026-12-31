@@ -548,7 +548,11 @@ public struct RemoteSnapshot: Codable, Sendable, Equatable {
         public static let settings = "settings"
         /// `input` / `inputStatus`: the phone as the Mac's trackpad and keyboard.
         public static let input = "input"
-        public static let all: Set<String> = [input, settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
+        /// The host writes a notice into the phone's terminal whenever it drops keys (a read-only
+        /// or ended terminal), so a remote doesn't guess from silence: a hidden prompt (a password
+        /// or key that isn't echoed) answers nothing and is not a dropped key.
+        public static let droppedInputNotice = "droppedInputNotice"
+        public static let all: Set<String> = [droppedInputNotice, input, settings, terminalAgents, projectStatus, inbox, portfolio, files, permissionMode, projectActions, sessionActions, addProject, transfer, queue, agents, agentApproval,
                                               agentDetails, agentCompletion, homeFiles, renameFolder, edits,
                                               historyUpdates, conversationPush, programStatus, serverPlan,
                                               serverPlanRepair, dashboard, simulators, decisions, agenda, dismissDecision,
