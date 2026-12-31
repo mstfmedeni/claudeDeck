@@ -1433,3 +1433,28 @@ enum LocalAlerts {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: session.id.uuidString, content: content, trigger: nil))
     }
 }
+
+#if DEBUG || targetEnvironment(simulator)
+extension RemoteStore {
+    /// Simulator screenshots only (DebugHooks `queuedemo.txt`): shows a made-up host with one
+    /// session and a three-message queue, with no Mac and no pairing. `blocked`: a question on
+    /// screen (Send All off, with the reason).
+    func debugShowQueueDemo(blocked: Bool) {
+        let id = UUID(uuidString: "C0000000-0000-0000-0000-000000000002")!
+        var session = RemoteSession(id: id, name: "acme-storefront · 2", project: "acme-storefront",
+                                    state: blocked ? .needsAnswer : .running,
+                                    detail: blocked ? "Which retry strategy should the webhook worker use?" : "Edit: src/checkout/Checkout.tsx",
+                                    updatedAt: Date())
+        session.kind = RemoteSession.claudeKind
+        session.queue = ["Run the checkout tests again once the fix is in",
+                         "Then update the PR description with what changed",
+                         "Ping me when CI is green"].map { QueuedPrompt(text: $0) }
+        if blocked { session.queueSendBlocker = String(localized: "Answer the prompt on screen first.") }
+        var demo = RemoteSnapshot(hostName: "Demo Mac", sessions: [session])
+        demo.features = RemoteSnapshot.Feature.all
+        connection = .connected
+        received(demo)
+        open(id)
+    }
+}
+#endif

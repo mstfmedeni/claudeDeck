@@ -7,7 +7,7 @@ import UIKit
 
 /// Simulator testing: with `CLAUDEDECK_DEBUG=1` in the launch environment, files dropped into
 /// `tmp/debug/` drive the app and `tmp/debug/remote.txt` reports its state.
-///   agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
+///   queuedemo.txt (working / blocked: a made-up queued session, no Mac) · agents.txt (load the Agents screen's data) · <agent-id>.agentapprove / .agentreject · <session-id>.askagent (an agent id) ·
 ///   fix.txt (a ServerPlan deploy id: Fix with Claude) · clear.txt ("all" or deploy ids: clear failed deploys) · <decision-id>.decide (the answer) · <approval-id>.reapprove (Approve anyway) · show.txt also takes dashboard / servers / simulators / decisions / agenda / connectionlog ·
 ///   agy.txt (a prompt: Antigravity in the first project) ·
 ///   input.txt (JSON [RemoteInput]: sent to the Mac) · inputs.txt (written: the touchpad's key and text inputs, one JSON line each) · touchpadpreview.txt (on / locked / off) · show.txt "touchpad" · track.txt (seconds: the main run loop stays in tracking mode, as while a finger is on the screen) · show.txt "inbox" · search.txt / filter.txt (the session list's search text / filter) · <m_id>.inbox (the inbox at it) · <m_id>.inboxreply (quote it) · inboxsend.txt (send the composer text) · inboxbeside.txt (iPad Both: 1/0) · show.txt "portfolio" · portfoliopush.txt (the digest's tap: Waiting on you) ·
@@ -101,6 +101,11 @@ final class DebugHooks {
             } else if file.hasSuffix(".askagent"), let id, let agent = (try? String(contentsOf: url, encoding: .utf8)).flatMap({ UUID(uuidString: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
                 try? FileManager.default.removeItem(at: url)
                 store.askAgents(id, agents: [agent], request: "debug ask from the phone")
+            } else if file == "queuedemo.txt" {
+                // "working" or "blocked": a made-up host with a queued session (screenshots, no Mac).
+                let mode = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                try? FileManager.default.removeItem(at: url)
+                store.debugShowQueueDemo(blocked: mode == "blocked")
             } else if file == "agents.txt" {
                 try? FileManager.default.removeItem(at: url)
                 store.loadAgentDetails()

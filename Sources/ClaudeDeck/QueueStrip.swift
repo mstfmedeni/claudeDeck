@@ -67,6 +67,13 @@ struct QueueStrip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(.bar)
+        // On the strip, not the button: it stays up if the queue drops below two meanwhile.
+        .confirmationDialog(Text("Remove the \(session.queue.count) queued messages?"), isPresented: $confirmRemoveAll) {
+            Button("Remove All", role: .destructive) { model.queueAction(session.id, prompt: UUID(), action: .removeAll) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone.")
+        }
         .onAppear {
             // Demo screenshots only: open the Remove All question.
             if AppModel.isDemo, ProcessInfo.processInfo.environment["CLAUDEDECK_DEMO_ASK_REMOVE_QUEUE"] != nil,
@@ -104,12 +111,6 @@ struct QueueStrip: View {
             Button("Remove All") { confirmRemoveAll = true }
                 .help("Remove every queued message")
                 .fixedSize()
-                .confirmationDialog(Text("Remove the \(session.queue.count) queued messages?"), isPresented: $confirmRemoveAll) {
-                    Button("Remove All", role: .destructive) { model.queueAction(session.id, prompt: UUID(), action: .removeAll) }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("This can't be undone.")
-                }
         }
     }
 

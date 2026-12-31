@@ -448,6 +448,10 @@ struct ConversationView: View {
                         title
                         HStack(spacing: 16) { queueBulkButtons(queue.count, sendBlocker: sendBlocker) }
                     }
+                    VStack(alignment: .leading, spacing: 0) {
+                        title
+                        queueBulkButtons(queue.count, sendBlocker: sendBlocker)
+                    }
                 }
                 .buttonStyle(.borderless)
                 if let sendBlocker {
@@ -480,6 +484,15 @@ struct ConversationView: View {
         }
         .padding(8)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        // On the list, not the button: it stays up if the queue drops below two meanwhile.
+        .confirmationDialog(Text("Remove the \(confirmRemoveQueue ?? queue.count) queued messages?"),
+                            isPresented: Binding(get: { confirmRemoveQueue != nil }, set: { if !$0 { confirmRemoveQueue = nil } }),
+                            titleVisibility: .visible) {
+            Button("Remove All", role: .destructive) { store.queueAction(sessionID, prompt: UUID(), .removeAll) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone.")
+        }
         .alert("Edit Queued Message", isPresented: Binding(get: { editingPrompt != nil }, set: { if !$0 { editingPrompt = nil } })) {
             TextField("Message", text: $editText, axis: .vertical)
             Button("Save") {
@@ -494,24 +507,16 @@ struct ConversationView: View {
     /// first, with the count: there is no undo). 44 pt tall targets.
     @ViewBuilder
     private func queueBulkButtons(_ count: Int, sendBlocker: String?) -> some View {
-        Button("Send All") { store.queueAction(sessionID, prompt: UUID(), .sendAll) }
-            .font(.subheadline.weight(.semibold))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .disabled(sendBlocker != nil || store.connection != .connected)
-        Button("Remove All", role: .destructive) { confirmRemoveQueue = count }
-            .font(.subheadline)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .disabled(store.connection != .connected)
-            .confirmationDialog(Text("Remove the \(confirmRemoveQueue ?? count) queued messages?"),
-                                isPresented: Binding(get: { confirmRemoveQueue != nil }, set: { if !$0 { confirmRemoveQueue = nil } }),
-                                titleVisibility: .visible) {
-                Button("Remove All", role: .destructive) { store.queueAction(sessionID, prompt: UUID(), .removeAll) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This can't be undone.")
-            }
+        Button { store.queueAction(sessionID, prompt: UUID(), .sendAll) } label: {
+            Text("Send All").font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .disabled(sendBlocker != nil || store.connection != .connected)
+        Button(role: .destructive) { confirmRemoveQueue = count } label: {
+            Text("Remove All").font(.subheadline)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .disabled(store.connection != .connected)
     }
 
     private func add(_ attachment: Attachment?) {
