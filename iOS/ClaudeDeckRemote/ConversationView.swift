@@ -20,6 +20,7 @@ struct ConversationView: View {
     /// Optional: while Claude works, messages wait in the Mac's queue and go in one per turn.
     @AppStorage("composer.queue") private var queueMode = false
     @State private var editingPrompt: QueuedPrompt?
+    @State private var confirmRemoveQueue: Int?
     @State private var editText = ""
     /// A message's text in the "Select Text" sheet.
     @State private var selecting: SelectableText?
@@ -200,7 +201,7 @@ struct ConversationView: View {
         let blocked = session?.state.isBlocked == true
         let sending = store.sendingFiles.contains(sessionID)
         VStack(alignment: .leading, spacing: 6) {
-            if let queue = session?.queue, !queue.isEmpty { queueList(queue) }
+            if let queue = session?.queue, !queue.isEmpty { queueList(queue, sendBlocker: session?.queueSendBlocker) }
             if let error = attachError ?? store.promptError {
                 Text(error).font(.caption).foregroundStyle(.red).padding(.horizontal, 4)
             }
@@ -431,26 +432,37 @@ struct ConversationView: View {
     }
 
     @ViewBuilder
-    private func queueList(_ queue: [QueuedPrompt]) -> some View {
+    private func queueList(_ queue: [QueuedPrompt], sendBlocker: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 12) {
-                Label("Queue · \(queue.count)", systemImage: "text.line.first.and.arrowtriangle.forward")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                if queue.count > 1, store.snapshot?.supports(RemoteSnapshot.Feature.queueAll) == true {
-                    Button("Send All") { store.queueAction(sessionID, prompt: UUID(), .sendAll) }
-                        .font(.caption.weight(.semibold))
-                    Button("Remove All", role: .destructive) { store.queueAction(sessionID, prompt: UUID(), .removeAll) }
-                        .font(.caption)
+            let title = Label("Queue · \(queue.count)", systemImage: "text.line.first.and.arrowtriangle.forward")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            if queue.count > 1, store.snapshot?.supports(RemoteSnapshot.Feature.queueAll) == true {
+                // Large text: the buttons go under the title.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        title.fixedSize()
+                        Spacer(minLength: 0)
+                        queueBulkButtons(queue.count, sendBlocker: sendBlocker)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        title
+                        HStack(spacing: 16) { queueBulkButtons(queue.count, sendBlocker: sendBlocker) }
+                    }
                 }
+                .buttonStyle(.borderless)
+                if let sendBlocker {
+                    Text(sendBlocker).font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                title
             }
-            .buttonStyle(.borderless)
             ForEach(Array(queue.enumerated()), id: \.element.id) { index, prompt in
                 HStack(spacing: 6) {
                     Text("\(index + 1).").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     Text(prompt.text).font(.subheadline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     Menu {
                         Button { store.queueAction(sessionID, prompt: prompt.id, .sendNow) } label: { Label("Send Now", systemImage: "arrow.up.circle") }
+                            .disabled(sendBlocker != nil)
                         Button {
                             editText = prompt.text
                             editingPrompt = prompt
@@ -476,6 +488,30 @@ struct ConversationView: View {
             }
             Button("Cancel", role: .cancel) { editingPrompt = nil }
         }
+    }
+
+    /// Send All (off while the Mac says the session can't take text) and Remove All (asks
+    /// first, with the count: there is no undo). 44 pt tall targets.
+    @ViewBuilder
+    private func queueBulkButtons(_ count: Int, sendBlocker: String?) -> some View {
+        Button("Send All") { store.queueAction(sessionID, prompt: UUID(), .sendAll) }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .disabled(sendBlocker != nil || store.connection != .connected)
+        Button("Remove All", role: .destructive) { confirmRemoveQueue = count }
+            .font(.subheadline)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .disabled(store.connection != .connected)
+            .confirmationDialog(Text("Remove the \(confirmRemoveQueue ?? count) queued messages?"),
+                                isPresented: Binding(get: { confirmRemoveQueue != nil }, set: { if !$0 { confirmRemoveQueue = nil } }),
+                                titleVisibility: .visible) {
+                Button("Remove All", role: .destructive) { store.queueAction(sessionID, prompt: UUID(), .removeAll) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This can't be undone.")
+            }
     }
 
     private func add(_ attachment: Attachment?) {

@@ -939,6 +939,7 @@ final class RemoteController {
             remote.kind = session.kind == .shell ? RemoteSession.terminalKind : RemoteSession.claudeKind
             remote.terminalAgent = session.terminalAgent?.rawValue
             remote.queue = session.queue.isEmpty ? nil : session.queue
+            if !session.queue.isEmpty { remote.queueSendBlocker = model.queueSendBlocker(session.id) }
             remote.notesRevision = model.agentNotesRevision[session.id]
             if model.remoteControlOn.contains(session.id) { remote.remoteControl = true }
             if session.kind == .claude, session.startedBy != nil || starters.contains(session.id) {

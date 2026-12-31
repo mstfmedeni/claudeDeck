@@ -7,26 +7,34 @@ struct QueueStrip: View {
     @Environment(AppModel.self) private var model
     let session: DeckSession
 
+    @State private var confirmRemoveAll = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: "text.line.first.and.arrowtriangle.forward").foregroundStyle(.secondary)
-                Text("Queue · \(session.queue.count)").font(.caption.weight(.semibold))
-                Text("Sent one at a time, when it's your turn").font(.caption).foregroundStyle(.tertiary)
-                Spacer()
-                if session.queue.count > 1 {
-                    Button("Send All") { model.queueAction(session.id, prompt: UUID(), action: .sendAll) }
-                        .buttonStyle(.borderless)
-                        .font(.caption)
-                        .help("Send every queued message now, as one message")
-                    Button("Remove All") { model.queueAction(session.id, prompt: UUID(), action: .removeAll) }
-                        .buttonStyle(.borderless)
-                        .font(.caption)
-                        .help("Remove every queued message")
+            // Narrow panes (a split down to ~240 pt): the hint goes first, then the buttons move
+            // to a second row.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    title
+                    hint
+                    Spacer(minLength: 6)
+                    bulkButtons.buttonStyle(.borderless).font(.caption)
+                    addButton
                 }
-                Button { QueueStrip.askToQueue(session.id, model: model) } label: { Image(systemName: "plus") }
-                    .buttonStyle(.borderless)
-                    .help("Queue a Message…")
+                HStack(spacing: 6) {
+                    title
+                    Spacer(minLength: 6)
+                    bulkButtons.buttonStyle(.borderless).font(.caption)
+                    addButton
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        title
+                        Spacer(minLength: 6)
+                        addButton
+                    }
+                    HStack(spacing: 10) { bulkButtons }.buttonStyle(.borderless).font(.caption)
+                }
             }
             ForEach(Array(session.queue.enumerated()), id: \.element.id) { index, prompt in
                 HStack(spacing: 6) {
@@ -38,8 +46,10 @@ struct QueueStrip: View {
                         Button { model.queueAction(session.id, prompt: prompt.id, action: .moveUp) } label: { Image(systemName: "arrow.up") }
                             .help("Move Up")
                     }
+                    let blocker = model.queueSendBlocker(session.id)
                     Button { model.queueAction(session.id, prompt: prompt.id, action: .sendNow) } label: { Image(systemName: "paperplane") }
-                        .help("Send Now (Claude takes it in while working)")
+                        .disabled(blocker != nil)
+                        .help(blocker ?? String(localized: "Send Now (Claude takes it in while working)"))
                     Button { model.queueAction(session.id, prompt: prompt.id, action: .remove) } label: { Image(systemName: "xmark") }
                         .help("Remove")
                 }
@@ -50,6 +60,46 @@ struct QueueStrip: View {
         .padding(.vertical, 6)
         .background(.bar)
     }
+
+    private var title: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "text.line.first.and.arrowtriangle.forward").foregroundStyle(.secondary)
+            Text("Queue · \(session.queue.count)").font(.caption.weight(.semibold)).fixedSize()
+        }
+    }
+
+    private var hint: some View {
+        Text("Sent one at a time, when it's your turn").font(.caption).foregroundStyle(.tertiary).lineLimit(1).fixedSize()
+    }
+
+    private var addButton: some View {
+        Button { QueueStrip.askToQueue(session.id, model: model) } label: { Image(systemName: "plus") }
+            .buttonStyle(.borderless)
+            .help("Queue a Message…")
+    }
+
+    /// Send All / Remove All, with two or more queued. Send All is off (and says why) while the
+    /// session can't take text; Remove All asks first (no undo).
+    @ViewBuilder
+    private var bulkButtons: some View {
+        if session.queue.count > 1 {
+            let blocker = model.queueSendBlocker(session.id)
+            Button("Send All") { model.queueAction(session.id, prompt: UUID(), action: .sendAll) }
+                .disabled(blocker != nil)
+                .help(blocker ?? String(localized: "Send every queued message now, as one message"))
+                .fixedSize()
+            Button("Remove All") { confirmRemoveAll = true }
+                .help("Remove every queued message")
+                .fixedSize()
+                .confirmationDialog(Text("Remove the \(session.queue.count) queued messages?"), isPresented: $confirmRemoveAll) {
+                    Button("Remove All", role: .destructive) { model.queueAction(session.id, prompt: UUID(), action: .removeAll) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This can't be undone.")
+                }
+        }
+    }
+
 
     private func edit(_ prompt: QueuedPrompt) {
         if let text = TextPrompt.ask(title: String(localized: "Edit Queued Message"), placeholder: String(localized: "Message"), initial: prompt.text) {

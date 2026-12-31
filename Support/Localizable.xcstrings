@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "It is compacting; the queue goes in after that.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıkıştırılıyor; kuyruk ondan sonra gider."
+          }
+        }
+      }
+    },
+    "It is moving to another account; the queue goes in after that.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir hesaba taşınıyor; kuyruk ondan sonra gider."
+          }
+        }
+      }
+    },
+    "Remove the %lld queued messages?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuyruktaki %lld mesaj kaldırılsın mı?"
+          }
+        }
+      }
+    },
+    "This can't be undone.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu geri alınamaz."
+          }
+        }
+      }
+    },
     "Send All": {
       "localizations": {
         "tr": {

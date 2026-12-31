@@ -786,6 +786,9 @@ public struct RemoteSession: Codable, Sendable, Equatable, Identifiable {
     public var permissionStamp: Double?
     /// Messages waiting for "your turn" (hosts with `Feature.queue`).
     public var queue: [QueuedPrompt]?
+    /// Why Send Now / Send All can't go in right now (a prompt on screen, a compaction…), in
+    /// the host's language; nil when they can. Sent with a non-empty queue (`Feature.queueAll`).
+    public var queueSendBlocker: String?
     /// Changes whenever the session's agent notes do: a remote with the conversation open asks
     /// for the page (the notes come with it).
     public var notesRevision: Int?

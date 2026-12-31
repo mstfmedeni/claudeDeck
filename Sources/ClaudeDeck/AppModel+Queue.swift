@@ -35,13 +35,30 @@ extension AppModel {
         return "delivered"
     }
 
+    /// Why Send Now / Send All can't type into the session right now (nil: it can). The queue
+    /// keeps the messages meanwhile: not into a stopped session, a prompt or question on screen,
+    /// a compaction (its clearDraft would wipe the text) or a move to another account.
+    func queueSendBlocker(_ id: UUID) -> String? {
+        if !terminals.isRunning(id) { return String(localized: "This session isn't running.") }
+        if status(of: id).display.isBlocked { return String(localized: "Answer the prompt on screen first.") }
+        if compactionUnderway(id) { return String(localized: "It is compacting; the queue goes in after that.") }
+        if pendingAccountMoves.contains(id) || switchingAccounts.contains(id) {
+            return String(localized: "It is moving to another account; the queue goes in after that.")
+        }
+        return nil
+    }
+
     func queueAction(_ id: UUID, prompt: UUID, action: QueueAction) {
         guard let session = deck.session(id) else { return }
-        // Not into a permission prompt or a question: it stays queued.
-        if action == .sendNow || action == .sendAll, !terminals.isRunning(id) || status(of: id).display.isBlocked { return }
+        let sends = action == .sendNow || action == .sendAll
+        if sends, queueSendBlocker(id) != nil { return }
         let result = session.queue.applying(action, to: prompt)
         mutate(userInitiated: false) { $0.updateSession(id) { $0.queue = result.queue } }
-        guard let sent = result.sent, typePrompt(sent.text, into: id) == nil else { return }
+        guard let sent = result.sent else { return }
+        let queuedBefore = deck.session(id)?.queue.count ?? 0
+        guard typePrompt(sent.text, into: id) == nil,
+              // typePrompt put it back in the queue (an account move it started): not delivered yet.
+              (deck.session(id)?.queue.count ?? 0) <= queuedBefore else { return }
         // Send All: each message's inbox post or decision is marked delivered.
         let parts = action == .sendAll ? session.queue.map(\.text) : [sent.text]
         for text in parts { queuedMessageTyped(text, into: id) }
