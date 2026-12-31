@@ -35,6 +35,14 @@ struct QueueStrip: View {
                     }
                     HStack(spacing: 10) { bulkButtons }.buttonStyle(.borderless).font(.caption)
                 }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        title
+                        Spacer(minLength: 6)
+                        addButton
+                    }
+                    VStack(alignment: .leading, spacing: 2) { bulkButtons }.buttonStyle(.borderless).font(.caption)
+                }
             }
             ForEach(Array(session.queue.enumerated()), id: \.element.id) { index, prompt in
                 HStack(spacing: 6) {
