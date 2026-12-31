@@ -544,7 +544,7 @@ public enum ServerPlanCLI {
         // MARK: Requests
 
         func raw(_ method: String, _ path: String, query: [URLQueryItem] = [], json: [String: Any]? = nil,
-                 accept: String = "application/json", timeout: TimeInterval = 20) async throws -> Data {
+                 accept: String = "application/json", timeout: TimeInterval = ServerPlanClient.defaultTimeout) async throws -> Data {
             let wait = max(timeout, ServerPlanCLI.slowCallTimeout(method: method, path: path) ?? 0)
             return try await client.raw(method, path, query: query, json: json, accept: accept, timeout: wait)
         }
@@ -585,7 +585,7 @@ public enum ServerPlanCLI {
         /// A request that may answer 428: sent again with the panel's `confirm` once the gate
         /// allows it (`.auto` at once; `.owner` only with the owner's yes).
         func gated(_ command: Command, _ method: String, _ path: String, query: [URLQueryItem] = [], body: [String: Any] = [:],
-                   target: String, timeout: TimeInterval = 20) async throws -> Data {
+                   target: String, timeout: TimeInterval = ServerPlanClient.defaultTimeout) async throws -> Data {
             do {
                 return try await raw(method, path, query: query, json: body, timeout: timeout)
             } catch ServerPlanError.confirmRequired(let summary, let expected) {
@@ -1035,7 +1035,7 @@ extension ServerPlanClient {
     /// Any method and path under the agent API, the body as it came (tolerant of shape changes).
     /// `timeout`: longer for what the panel does over SSH or docker (SQL, builds, git).
     public func raw(_ method: String, _ path: String, query: [URLQueryItem] = [], json: [String: Any]? = nil,
-                    accept: String = "application/json", timeout: TimeInterval = 20) async throws -> Data {
+                    accept: String = "application/json", timeout: TimeInterval = defaultTimeout) async throws -> Data {
         try await send(try request(path, method: method, query: query, json: json, accept: accept, timeout: timeout)).0
     }
 }

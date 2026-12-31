@@ -215,9 +215,13 @@ public struct ServerPlanClient: Sendable {
         return url
     }
 
+    /// How long a panel call may take. The panel answers some reads (project lists, deploy
+    /// lookups) only after SSH round trips to its servers, which took over 20 s under load.
+    public static let defaultTimeout: TimeInterval = 60
+
     /// A request with the bearer token.
     public func request(_ path: String, method: String = "GET", query: [URLQueryItem] = [], json: [String: Any]? = nil,
-                        accept: String = "application/json", timeout: TimeInterval = 20) throws -> URLRequest {
+                        accept: String = "application/json", timeout: TimeInterval = defaultTimeout) throws -> URLRequest {
         var request = URLRequest(url: try url(path, query: query))
         request.httpMethod = method
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
@@ -342,7 +346,7 @@ public struct ServerPlanClient: Sendable {
         // Recreating, pulling and pruning run docker on the server: give them time.
         let timeout: TimeInterval = switch action {
         case .containerOp, .prune: 180
-        default: 20
+        default: Self.defaultTimeout
         }
         let (data, _) = try await send(try request(action.path, method: action.method, json: action.body(confirm: confirmation.target), timeout: timeout))
         switch action {
